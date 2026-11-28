@@ -1388,7 +1388,7 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
                 invalid(instruction,"Invalid DBNull value");
             break;
         case Op::countries_call:
-            if(instruction.operand>static_cast<std::size_t>(CountriesMethod::get_hash_code)
+            if(instruction.operand>static_cast<std::size_t>(CountriesMethod::to_string)
                 || !countries_method_valid(program.types,type,static_cast<CountriesMethod>(instruction.operand)))
                 invalid(instruction,"Invalid Countries call metadata");
             break;

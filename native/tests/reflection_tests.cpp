@@ -26,6 +26,16 @@ void execute(std::string_view source) {
 }
 
 int main() {
+    for(const auto source:{
+        "uses Countries;begin var value:=new Country;end.",
+        "uses Countries;type Derived=class(Country)end;begin var value:=new Derived('A');end.",
+        "uses Countries;type Derived=class(Country)constructor Create;begin inherited Create('A');end;end;begin end.",
+        "uses Countries;type Derived=class(Country)constructor Create;begin inherited Create('A','B','wrong','C');end;end;begin end."})
+        expect_error([&]{(void)abc::compile(source);},"E_TYPE");
+    auto native_constructor=abc::compile("uses Countries;type Derived=class(Country)end;begin var value:=new Derived('A','B',1,'C');Writeln(value.Название);end.");
+    auto invalid_country_constructor=native_constructor;
+    for(auto& routine:invalid_country_constructor.routines)if(routine.name.ends_with(".$constructor"))routine.parameters[3].type=abc::Type::real;
+    expect_error([&]{abc::verify(invalid_country_constructor);},"E_BYTECODE");
     for(const auto call:{"Equals(nil)","GetHashCode","GetHashCode()"})
         expect_error([&]{execute(std::string("uses Countries;begin var value:Country;Writeln(value.")+call+");end.");},"E_NIL");
     for(const auto call:{"Equals()","Equals(1,2)","GetHashCode(1)"})

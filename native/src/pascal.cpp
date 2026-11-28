@@ -5754,6 +5754,10 @@ private:
             return result;
         }
         if(countries_object(receiver,result->location,country_class_name)){
+            if(!dynamic_dispatch && source.token.text=="tostring" && source.arguments.empty()){
+                result->arguments.push_back(std::move(result->left));
+                countries_expression(*result,receiver,CountriesMethod::to_string);return result;
+            }
             if(source.token.text=="equals" || source.token.text=="gethashcode"){
                 const auto method=source.token.text=="equals" ? CountriesMethod::equals : CountriesMethod::get_hash_code;
                 if(method==CountriesMethod::equals)(void)object_type(result->location);
@@ -5898,6 +5902,10 @@ private:
                 const auto inherited=ini_instance_method(source.token.text);
                 property|=inherited==IniMethod::file_name;
                 method|=inherited.has_value() && inherited!=IniMethod::file_name;
+            }
+            if(info(owner,source.token.location).name==country_class_name){
+                property|=country_property(source.token.text).has_value();
+                method|=source.token.text=="equals" || source.token.text=="gethashcode" || source.token.text=="tostring";
             }
         }
         const auto& fields=info(current_owner_,source.token.location).fields;
@@ -8945,8 +8953,43 @@ private:
         for (auto& argument:result.arguments) argument=convert(std::move(argument),element);
         result.kind=hir::ExprKind::array_literal; result.type=sequence_type(CompoundKind::array,element);
     }
-    std::optional<std::size_t> find_user_constructor(Type type,std::size_t count)const{
+    std::size_t country_constructor(Type owner,std::size_t count) {
+        const auto key=std::pair{owner,count};
+        if(const auto found=country_constructor_routines_.find(key);found!=country_constructor_routines_.end())return found->second;
+        if(module_.routines.size()>=256)throw Error("E_LIMIT",{},"Routine limit exceeded");
+        hir::RoutineBody helper;helper.signature.name=info(owner,{}).name+(count ? ".$constructor" : ".$default_constructor");
+        helper.signature.owner=owner;helper.signature.constructor=true;helper.signature.result=Type::unit;
+        const auto local=[&](std::string name,Type type){
+            const auto id=module_.locals.size();module_.locals.push_back({std::move(name),type,false});
+            helper.signature.locals.push_back(id);lambda_locals_.insert(id);return id;
+        };
+        const auto self=local("$self",owner);helper.signature.parameters.push_back({self,owner});
+        const auto value=[](std::size_t id,Type type){
+            auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::local;result->type=type;result->local=id;return result;
+        };
+        const auto fields=info(owner,{}).fields;
+        constexpr std::array<std::string_view,4> names{"fnm","fcap","finh","fcont"};
+        for(std::size_t index=0;index<fields.size();++index){
+            hir::Stmt assign;assign.kind=hir::StmtKind::assign;
+            assign.target=std::make_unique<hir::Expr>();assign.target->kind=hir::ExprKind::field;
+            assign.target->type=fields[index].type;assign.target->local=index;assign.target->left=value(self,owner);
+            if(count){
+                const auto slot=local(std::string(names[index]),fields[index].type);
+                helper.signature.parameters.push_back({slot,fields[index].type,false,false,false,std::string(names[index])});
+                assign.expression=value(slot,fields[index].type);
+            }else{
+                assign.expression=std::make_unique<hir::Expr>();assign.expression->kind=hir::ExprKind::literal;
+                assign.expression->type=fields[index].type;
+                assign.expression->value=index==2 ? Value{std::int32_t{0}} : Value{std::u16string{}};
+            }
+            helper.body.statements.push_back(std::move(assign));
+        }
+        const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));
+        country_constructor_routines_[key]=id;return id;
+    }
+    std::optional<std::size_t> find_user_constructor(Type type,std::size_t count){
         for(auto parent=type;parent!=Type::invalid;parent=class_parent(module_.types,parent)){
+            if(info(parent,{}).name==country_class_name && (count==0 || count==4))return country_constructor(parent,count);
             const auto found=class_constructors_.find(parent);
             if(found==class_constructors_.end() || implicit_class_constructors_.contains(parent))continue;
             const auto id=found->second;
@@ -11696,6 +11739,7 @@ private:
     std::map<Type,std::map<Type,std::map<std::string,std::vector<std::size_t>>>> class_explicit_methods_;
     std::map<Type,std::size_t> class_constructors_;
     std::set<Type> implicit_class_constructors_;
+    std::map<std::pair<Type,std::size_t>,std::size_t> country_constructor_routines_;
     std::set<const SyntaxExpr*> inherited_constructor_calls_;
     std::map<std::size_t,std::size_t> builtin_routines_;
     std::map<Type,std::size_t> client_server_routines_;

@@ -43,15 +43,7 @@ std::optional<Value> class_to_string_override(Values& values,const Value& value,
             return values.invoke(id,arguments);
         }
         if(type_info(values.program,type).name==country_class_name){
-            const auto& object=std::get<std::shared_ptr<Aggregate>>(value);
-            std::u16string text=u"(";
-            for(std::size_t i=0;i<4;++i){
-                const auto field=format_field(object->items[i]->value,0,std::nullopt,values.location);
-                if(field.size()>1'048'574-text.size())throw runtime_error(RuntimeError::string_limit,values.location);
-                if(i)text+=u',';
-                text+=field;
-            }
-            return text+u')';
+            return country_text(value,values.location);
         }
         if(type_info(values.program,type).name==property_info_class_name || type_info(values.program,type).name==parameter_info_class_name){
             const std::array<Value,1> arguments{value};

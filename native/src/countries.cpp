@@ -5,6 +5,8 @@
 #include "runtime_values.hpp"
 #include "stdlib.hpp"
 #include "value_hash.hpp"
+#include "formatting.hpp"
+#include "interfaces.hpp"
 #include <bit>
 
 namespace abc {
@@ -107,7 +109,7 @@ bool countries_class_shape(const std::vector<TypeInfo>& types,const TypeInfo& sh
 }
 
 bool countries_method_valid(const std::vector<TypeInfo>& types,Type owner,CountriesMethod method) {
-    if(!compound(owner) || static_cast<unsigned>(owner)-64U>=types.size() || method>CountriesMethod::get_hash_code)return false;
+    if(!compound(owner) || static_cast<unsigned>(owner)-64U>=types.size() || method>CountriesMethod::to_string)return false;
     const auto& shape=types[static_cast<unsigned>(owner)-64U];
     if(method==CountriesMethod::load){
         if(shape.kind!=CompoundKind::array || shape.rank!=1 || !compound(shape.element)
@@ -132,6 +134,7 @@ Type countries_result(Type owner,CountriesMethod method) {
     if(method==CountriesMethod::construct || method==CountriesMethod::load)return owner;
     if(method==CountriesMethod::equals)return Type::boolean;
     if(method==CountriesMethod::get_hash_code)return Type::integer;
+    if(method==CountriesMethod::to_string)return Type::string;
     return country_parameters[static_cast<std::size_t>(method)-static_cast<std::size_t>(CountriesMethod::name)];
 }
 
@@ -141,12 +144,25 @@ std::optional<CountriesMethod> country_property(std::string_view name) {
     return static_cast<CountriesMethod>(static_cast<std::size_t>(CountriesMethod::name)+(property-property_names.begin()));
 }
 
+std::u16string country_text(const Value& value,SourceLocation location) {
+    const auto& object=std::get<std::shared_ptr<Aggregate>>(value);
+    if(!object || object->nil)throw runtime_error(RuntimeError::nil_reference,location);
+    std::u16string text=u"(";
+    for(std::size_t index=0;index<4;++index){
+        const auto field=format_field(object->items[index]->value,0,std::nullopt,location);
+        if(field.size()>1'048'574-text.size())throw runtime_error(RuntimeError::string_limit,location);
+        if(index)text+=u',';
+        text+=field;
+    }
+    return text+u')';
+}
 Value countries_invoke(Values& values,FileContext& files,const ExecutionOptions& options,
     Type owner,CountriesMethod method,std::span<const Value> arguments) {
     if(method==CountriesMethod::construct)return construct(values,owner,arguments);
     if(method==CountriesMethod::load)return load_countries(values,files,options,owner);
     const auto& object=std::get<std::shared_ptr<Aggregate>>(arguments.front());
     if(!object || object->nil)throw runtime_error(RuntimeError::nil_reference,values.location);
+    if(method==CountriesMethod::to_string)return country_text(arguments.front(),values.location);
     if(method==CountriesMethod::get_hash_code){
         ValueHashWork work{values,options};
         return std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(value_hash(work,arguments.front())));
@@ -155,7 +171,8 @@ Value countries_invoke(Values& values,FileContext& files,const ExecutionOptions&
         const auto& other=std::get<std::shared_ptr<Aggregate>>(arguments[1]);
         if(!other || other->nil || other->items.empty())return false;
         const auto& item=*other->items.front();
-        return item.type==owner && object==std::get<std::shared_ptr<Aggregate>>(item.value);
+        return (item.type==owner || class_reference_compatible(values.program.types,item.type,owner))
+            && object==std::get<std::shared_ptr<Aggregate>>(item.value);
     }
     const auto index=static_cast<std::size_t>(method)-static_cast<std::size_t>(CountriesMethod::name);
     return object->items[index]->value;
