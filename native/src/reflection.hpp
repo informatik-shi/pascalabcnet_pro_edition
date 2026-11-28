@@ -10,7 +10,7 @@ inline constexpr std::string_view member_info_class_name="$system.reflection.mem
 inline constexpr std::string_view parameter_info_class_name="$system.reflection.parameterinfo";
 inline constexpr std::uint32_t property_info_runtime_implementation=22,parameter_info_runtime_implementation=23;
 enum class ReflectionMethod {
-    get_property, get_property_typed, get_properties, name, property_type, declaring_type, reflected_type,
+    get_property, get_property_typed, get_property_indices, get_property_typed_indices, get_properties, name, property_type, declaring_type, reflected_type,
     can_read, can_write, get_value, get_value_indexed, attributes, attributes_typed,
     is_defined, to_string, base_type, set_value, set_value_indexed, get_index_parameters, parameter_type, parameter_position, parameter_member,
     attribute_equals, attribute_hash, attribute_default, attribute_type_id

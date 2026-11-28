@@ -2549,6 +2549,7 @@ private:
         (void)countries_type(country_attribute_name,location);
         const auto objects=object_type(location);
         (void)sequence_type(CompoundKind::array,objects);
+        (void)sequence_type(CompoundKind::array,Type::type_descriptor);
         if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
         module_.types.push_back(property_info_class(parent));
         const auto property=static_cast<Type>(63+module_.types.size());
@@ -2563,9 +2564,28 @@ private:
         const bool member=compound(receiver) && info(receiver,result.location).name==member_info_class_name;
         if(!descriptor && !parameter && !member && (!compound(receiver) || info(receiver,result.location).name!=property_info_class_name))return false;
         std::optional<M> method;
+        std::unique_ptr<hir::Expr> lookup_filter;
         bool property=false;
         if(descriptor){
-            if(source.token.text=="getproperty")method=source.arguments.size()==2 ? M::get_property_typed : M::get_property;
+            if(source.token.text=="getproperty"){
+                method=M::get_property;
+                if(source.arguments.size()==2){
+                    lookup_filter=expression(*source.arguments[1]);
+                    if(lookup_filter->type==Type::nil)throw Error("E_TYPE",lookup_filter->location,"GetProperty is ambiguous for an untyped nil filter",
+                        "Вызов GetProperty неоднозначен для нетипизированного фильтра nil");
+                    const auto type=lookup_filter->type;
+                    method=compound(type) && info(type,lookup_filter->location).kind==CompoundKind::array
+                        && info(type,lookup_filter->location).rank==1 && info(type,lookup_filter->location).element==Type::type_descriptor
+                        ? M::get_property_indices : M::get_property_typed;
+                }
+                if(source.arguments.size()==3){
+                    if(source.arguments[1]->kind==SyntaxExprKind::literal && source.arguments[1]->token.text=="nil"
+                        && source.arguments[2]->kind==SyntaxExprKind::literal && source.arguments[2]->token.text=="nil")
+                        throw Error("E_TYPE",result.location,"GetProperty is ambiguous for untyped nil filters",
+                            "Вызов GetProperty неоднозначен для нетипизированных фильтров nil");
+                    method=M::get_property_typed_indices;
+                }
+            }
             if(source.token.text=="getproperties")method=M::get_properties;
             if(source.token.text=="basetype"){method=M::base_type;property=true;}
         }else if(parameter){
@@ -2601,15 +2621,7 @@ private:
             "Wrong reflection method argument count","Неверное число аргументов метода отражения");
         result.arguments.push_back(std::move(result.left));
         for(std::size_t i=0;i<source.arguments.size();++i){
-            auto argument=expression(*source.arguments[i],signature.parameters[i+1]);
-            if(*method==M::get_property_typed && i==1){
-                if(argument->type==Type::nil)throw Error("E_TYPE",argument->location,"GetProperty is ambiguous for an untyped nil filter",
-                    "Вызов GetProperty неоднозначен для нетипизированного фильтра nil");
-                if(compound(argument->type) && info(argument->type,argument->location).kind==CompoundKind::array
-                    && info(argument->type,argument->location).element==Type::type_descriptor)
-                    throw Error("E_UNSUPPORTED",argument->location,"Property lookup by index types is not implemented",
-                        "Поиск свойства по типам индексов ещё не перенесён");
-            }
+            auto argument=i==1 && lookup_filter ? std::move(lookup_filter) : expression(*source.arguments[i],signature.parameters[i+1]);
             result.arguments.push_back(convert(std::move(argument),signature.parameters[i+1]));
         }
         result.kind=hir::ExprKind::reflection_call;

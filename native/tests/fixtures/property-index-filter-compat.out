@@ -1,0 +1,22 @@
+Int32 Item [Int32]|BaseProbe
+Int32 Item [Int32]|BaseProbe
+Int32 Item [Int64]|WideProbe
+nil
+nil
+Int32 Item [PropertyIndexSelectionCompatibility.ParentItem]|ClassBase
+Int32 Item [PropertyIndexSelectionCompatibility.ParentItem]|ClassBase
+Int32 Item [System.Object]|ClassChild
+Int32 Item [System.Object]|ClassChild
+Int32 Plain|BaseProbe
+nil
+Int32 Item [Int32]|BaseProbe
+True
+Byte
+Plain
+Int32 Item [Int64, Int32]|MixedChild
+Int32 Item [UInt16]|WordChild
+Int32 Item [UInt16]|CharWordChild
+Int32 Item [Char]|CharBase
+Int32 Item [UInt16]|CharWordChild
+Int32 Item [PropertyIndexSelectionCompatibility.IItem]|InterfaceProbe
+Int32 Item [System.IComparable`1[System.Int32]]|ComparableProbe

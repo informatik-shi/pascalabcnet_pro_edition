@@ -24,6 +24,13 @@ void execute(std::string_view source) {
 }
 
 int main() {
+    for(const auto suffix:{
+        "var filters:array of System.Type;typeof(C).GetProperty('Value',filters);",
+        "var filters:=new System.Type[1];typeof(C).GetProperty('Value',filters);",
+        "typeof(C).GetProperty('Value',typeof(integer),nil);",
+        "var filters:array of System.Type;typeof(C).GetProperty('Value',typeof(integer),filters);"})
+        expect_error([&]{execute(std::string("type C=class public property Value:integer read 1;end;begin ")+suffix+"end.");},"E_ARGUMENT");
+    expect_error([]{(void)abc::compile("type C=class public property Value:integer read 1;end;begin typeof(C).GetProperty('Value',nil,nil);end.");},"E_TYPE");
     expect_error([]{execute("type C=class public property Value:integer read 1;end;begin var filter:System.Type;typeof(C).GetProperty('Value',filter);end.");},"E_ARGUMENT");
     expect_error([]{execute("type C=class public property Value:integer read 1;end;begin typeof(C).GetProperty(nil,typeof(integer));end.");},"E_ARGUMENT");
     for(const auto filter:{"nil","1","True"})

@@ -160,6 +160,58 @@ Value primitive_index_value(Type type,const Value& value,SourceLocation location
         throw runtime_error(RuntimeError::invalid_bytecode,location);
     },value);
 }
+bool lookup_index_compatible(Values& values,ReflectedType input,Type target) {
+    if(input.target==target)return true;
+    if(compound(target) && type_info(values.program,target).kind==CompoundKind::boxed_object)return true;
+    if(input.implementation)return class_reference_compatible(values.program.types,input.target,target)
+        || interface_compatible(values.program.types,input.target,target);
+    if(primitive_index_widen(input.target,target))return true;
+    if(compound(target) && scalar(input.target)){
+        const auto& shape=type_info(values.program,target);
+        if((shape.kind==CompoundKind::comparable_interface || shape.kind==CompoundKind::equatable_interface)
+            && shape.element==input.target)return true;
+    }
+    if(interface_compatible(values.program.types,input.target,target))return true;
+    if(compound(target) && compound(input.target)
+        && type_info(values.program,target).kind==CompoundKind::array && type_info(values.program,input.target).kind==CompoundKind::array)
+        throw Error("E_UNSUPPORTED",values.location,"Array covariance in property index type filters is not implemented",
+            "Ковариантность массивов в фильтрах типов индексов свойства ещё не перенесена");
+    return false;
+}
+std::vector<ReflectedType> lookup_indices(Values& values,const Value& value,const ExecutionOptions& options) {
+    const auto& array=std::get<std::shared_ptr<Aggregate>>(value);
+    if(!array || array->nil)throw Error("E_ARGUMENT",values.location,"Property index type filter cannot be null",
+        "Массив типов индексов в фильтре свойства не может быть nil");
+    if(array->items.size()>options.instruction_limit)throw runtime_error(RuntimeError::instruction_limit,values.location);
+    std::vector<ReflectedType> result;result.reserve(std::min<std::size_t>(14,array->items.size()));
+    for(std::size_t index=0;index<array->items.size();++index){
+        if(options.cancelled && options.cancelled())throw runtime_error(RuntimeError::cancelled,values.location);
+        const auto type=std::get<ReflectedType>(array->items[index]->value);
+        if(type.target==Type::invalid)throw Error("E_ARGUMENT",values.location,"Property index type cannot be null",
+            "Тип индекса в фильтре свойства не может быть nil");
+        if(!reflected_type_valid(values.program,type))throw runtime_error(RuntimeError::invalid_bytecode,values.location);
+        if(index<15)result.push_back(type);
+    }
+    return result;
+}
+bool lookup_more_specific(Values& values,const PropertyMetadata& candidate,const PropertyMetadata& current,std::span<const ReflectedType> inputs) {
+    int preference=0;
+    for(std::size_t index=0;index<candidate.indices.size();++index){
+        const auto left=candidate.indices[index],right=current.indices[index];
+        if(left==right)continue;
+        int next=0;
+        if(inputs[index]==ReflectedType{left})next=1;
+        else if(inputs[index]==ReflectedType{right})next=-1;
+        else {
+            const auto left_to_right=lookup_index_compatible(values,{left},right);
+            const auto right_to_left=lookup_index_compatible(values,{right},left);
+            next=left_to_right==right_to_left ? 0 : left_to_right ? 1 : -1;
+        }
+        if(next && preference && next!=preference)return false;
+        if(next)preference=next;
+    }
+    return preference==1;
+}
 Value property_argument(Values& values,Type type,const Value& value) {
     const auto& types=values.program.types;
     if(compound(type) && type_info(values.program,type).kind==CompoundKind::boxed_object)return value;
@@ -369,6 +421,12 @@ std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeIn
     switch(method){
     case M::get_property:return ReflectionSignature{{Type::type_descriptor,Type::string},owner};
     case M::get_property_typed:return ReflectionSignature{{Type::type_descriptor,Type::string,Type::type_descriptor},owner};
+    case M::get_property_indices:case M::get_property_typed_indices:{
+        const auto index_types=array_type(types,Type::type_descriptor);
+        if(index_types==Type::invalid)return {};
+        if(method==M::get_property_indices)return ReflectionSignature{{Type::type_descriptor,Type::string,index_types},owner};
+        return ReflectionSignature{{Type::type_descriptor,Type::string,Type::type_descriptor,index_types},owner};
+    }
     case M::get_properties:return ReflectionSignature{{Type::type_descriptor},properties};
     case M::get_index_parameters:{
         const auto parameter=named_type(types,parameter_info_class_name);
@@ -447,21 +505,38 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
         if(shape.kind!=CompoundKind::object_class)unsupported(values.location);
         return ReflectedType{shape.key==Type::invalid ? named_type(types,"object") : shape.key};
     }
-    if(method==M::get_property || method==M::get_property_typed || method==M::get_properties){
+    if(method==M::get_property || method==M::get_property_typed || method==M::get_property_indices
+        || method==M::get_property_typed_indices || method==M::get_properties){
         const auto target=descriptor(values,arguments[0]);
         if(target.implementation || !compound(target.target))unsupported(values.location);
         const auto members=properties(values,target.target);
         if(method!=M::get_properties){
             if(std::holds_alternative<NilString>(arguments[1]))
                 throw Error("E_ARGUMENT",values.location,"Property name cannot be null","Имя свойства не может быть nil");
-            const auto filter=method==M::get_property_typed ? std::optional{std::get<ReflectedType>(arguments[2])} : std::nullopt;
+            auto filter=method==M::get_property_typed || method==M::get_property_typed_indices
+                ? std::optional{std::get<ReflectedType>(arguments[2])} : std::nullopt;
+            if(method==M::get_property_typed_indices && filter->target==Type::invalid)filter.reset();
             if(filter && filter->target==Type::invalid)
                 throw Error("E_ARGUMENT",values.location,"Property result type filter cannot be null","Тип результата в фильтре свойства не может быть nil");
+            const bool indexed=method==M::get_property_indices || method==M::get_property_typed_indices;
+            const auto indices=indexed ? lookup_indices(values,arguments[method==M::get_property_indices ? 2U : 3U],options)
+                : std::vector<ReflectedType>{};
             std::optional<std::size_t> found;
             for(std::size_t index=0;index<members.size();++index){
                 const auto& member=members[index];
                 if(filter && *filter!=ReflectedType{member.type})continue;
                 if(from_utf8(member.display_name.empty() ? member.name : member.display_name)==string_text(arguments[1])){
+                    if(indexed){
+                        if(member.indices.size()!=indices.size())continue;
+                        bool matches=true;
+                        for(std::size_t position=0;position<indices.size();++position)
+                            if(!lookup_index_compatible(values,indices[position],member.indices[position])){matches=false;break;}
+                        if(!matches)continue;
+                        if(found){
+                            if(lookup_more_specific(values,member,members[*found],indices))found=index;
+                            continue;
+                        }
+                    }
                     if(found && filter && member.owner!=members[*found].owner)continue;
                     if(found)throw Error("E_AMBIGUOUS",values.location,"More than one property matches the requested name",
                         "Указанному имени соответствует несколько свойств");
