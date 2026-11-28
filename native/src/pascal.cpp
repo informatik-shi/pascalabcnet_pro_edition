@@ -5701,6 +5701,32 @@ private:
         result.local=static_cast<std::size_t>(found->second);
         return true;
     }
+    std::size_t country_method_routine(Type owner,CountriesMethod method,SourceLocation location) {
+        const auto key=std::pair{owner,method};
+        if(const auto found=country_method_routines_.find(key);found!=country_method_routines_.end())return found->second;
+        if(module_.routines.size()>=256)throw Error("E_LIMIT",location,"Routine limit exceeded");
+        hir::RoutineBody helper;
+        const auto id=module_.routines.size();
+        helper.signature.name=info(owner,location).name+".$method_"+std::to_string(static_cast<unsigned>(method));
+        helper.signature.owner=owner;helper.signature.result=countries_result(owner,method);helper.signature.virtual_root=id;
+        const auto local=[&](std::string name,Type type){
+            const auto slot=module_.locals.size();module_.locals.push_back({std::move(name),type,false});
+            helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;
+        };
+        auto call=std::make_unique<hir::Expr>();call->location=location;
+        const auto parameters=countries_parameters(module_.types,owner,info(owner,location),method);
+        for(std::size_t index=0;index<parameters.size();++index){
+            const auto slot=local(index ? "$argument" : "$self",parameters[index]);
+            helper.signature.parameters.push_back({slot,parameters[index]});
+            auto argument=std::make_unique<hir::Expr>();argument->kind=hir::ExprKind::local;
+            argument->type=parameters[index];argument->local=slot;argument->location=location;
+            call->arguments.push_back(std::move(argument));
+        }
+        countries_expression(*call,owner,method);
+        helper.signature.result_local=local("$result",helper.signature.result);
+        helper.body.kind=hir::StmtKind::return_stmt;helper.body.location=location;helper.body.expression=std::move(call);
+        module_.routines.push_back(std::move(helper));country_method_routines_[key]=id;return id;
+    }
     std::unique_ptr<hir::Expr> bound_method_value(std::unique_ptr<hir::Expr> receiver,std::size_t target,
         Type expected,SourceLocation location,bool dynamic_dispatch) {
         const auto signature=module_.routines[target].signature;
@@ -5762,6 +5788,21 @@ private:
                 const auto method=source.token.text=="equals" ? CountriesMethod::equals : CountriesMethod::get_hash_code;
                 if(method==CountriesMethod::equals)(void)object_type(result->location);
                 const auto parameters=countries_parameters(module_.types,receiver,info(receiver,result->location),method);
+                if(source.kind==SyntaxExprKind::field && (callable_type(expected)
+                    || (expected==Type::invalid && method==CountriesMethod::equals))){
+                    const auto output=countries_result(receiver,method);
+                    std::vector<CallableParameter> arguments;
+                    for(std::size_t index=1;index<parameters.size();++index)arguments.push_back({parameters[index],false,false});
+                    if(expected==Type::invalid)expected=function_type(output,arguments,result->location);
+                    const auto& wanted=info(expected,result->location);
+                    if(wanted.element!=output || wanted.parameters.size()!=arguments.size()
+                        || !std::ranges::equal(wanted.parameters,arguments,[](const auto& left,const auto& right){
+                            return left.type==right.type && left.by_reference==right.by_reference && left.variadic==right.variadic;
+                        }))throw Error("E_TYPE",result->location,"Country method does not match the callable type",
+                            "Метод Country не соответствует типу подпрограммы");
+                    const auto target=country_method_routine(receiver,method,result->location);
+                    return bound_method_value(std::move(result->left),target,expected,result->location,dynamic_dispatch);
+                }
                 if(source.arguments.size()+1!=parameters.size())throw Error("E_TYPE",result->location,
                     "Wrong Country method argument count","Неверное число аргументов метода Country");
                 result->arguments.push_back(std::move(result->left));
@@ -11740,6 +11781,7 @@ private:
     std::map<Type,std::size_t> class_constructors_;
     std::set<Type> implicit_class_constructors_;
     std::map<std::pair<Type,std::size_t>,std::size_t> country_constructor_routines_;
+    std::map<std::pair<Type,CountriesMethod>,std::size_t> country_method_routines_;
     std::set<const SyntaxExpr*> inherited_constructor_calls_;
     std::map<std::size_t,std::size_t> builtin_routines_;
     std::map<Type,std::size_t> client_server_routines_;

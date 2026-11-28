@@ -26,6 +26,15 @@ void execute(std::string_view source) {
 }
 
 int main() {
+    for(const auto declaration:{"var callback:(Object)->boolean:=value.Equals;","var callback:=value.Equals;","var callback:()->integer:=value.GetHashCode;"})
+        expect_error([&]{execute(std::string("uses Countries;begin var value:Country;")+declaration+"end.");},"E_NIL");
+    for(const auto parameter:{"Country","string","integer"})
+        expect_error([&]{(void)abc::compile(std::string("uses Countries;begin var value:Country;var callback:(")+parameter+")->boolean:=value.Equals;end.");},"E_TYPE");
+    expect_error([]{(void)abc::compile("uses Countries;begin var value:Country;var callback:()->int64:=value.GetHashCode;end.");},"E_TYPE");
+    auto method_value_program=abc::compile("uses Countries;begin var value:=new Country('A','B',1,'C');var callback:(Object)->boolean:=value.Equals;Writeln(callback(value));end.");
+    auto invalid_country_method=method_value_program;
+    for(auto& routine:invalid_country_method.routines)if(routine.name.find(".$method_")!=std::string::npos)routine.virtual_root.reset();
+    expect_error([&]{abc::verify(invalid_country_method);},"E_BYTECODE");
     for(const auto source:{
         "uses Countries;begin var value:=new Country;end.",
         "uses Countries;type Derived=class(Country)end;begin var value:=new Derived('A');end.",
