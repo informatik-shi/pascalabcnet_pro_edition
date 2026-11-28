@@ -368,6 +368,7 @@ std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeIn
         || !countries_class_shape(types,types[static_cast<unsigned>(attribute)-64U]))return {};
     switch(method){
     case M::get_property:return ReflectionSignature{{Type::type_descriptor,Type::string},owner};
+    case M::get_property_typed:return ReflectionSignature{{Type::type_descriptor,Type::string,Type::type_descriptor},owner};
     case M::get_properties:return ReflectionSignature{{Type::type_descriptor},properties};
     case M::get_index_parameters:{
         const auto parameter=named_type(types,parameter_info_class_name);
@@ -446,17 +447,22 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
         if(shape.kind!=CompoundKind::object_class)unsupported(values.location);
         return ReflectedType{shape.key==Type::invalid ? named_type(types,"object") : shape.key};
     }
-    if(method==M::get_property || method==M::get_properties){
+    if(method==M::get_property || method==M::get_property_typed || method==M::get_properties){
         const auto target=descriptor(values,arguments[0]);
         if(target.implementation || !compound(target.target))unsupported(values.location);
         const auto members=properties(values,target.target);
-        if(method==M::get_property){
+        if(method!=M::get_properties){
             if(std::holds_alternative<NilString>(arguments[1]))
                 throw Error("E_ARGUMENT",values.location,"Property name cannot be null","Имя свойства не может быть nil");
+            const auto filter=method==M::get_property_typed ? std::optional{std::get<ReflectedType>(arguments[2])} : std::nullopt;
+            if(filter && filter->target==Type::invalid)
+                throw Error("E_ARGUMENT",values.location,"Property result type filter cannot be null","Тип результата в фильтре свойства не может быть nil");
             std::optional<std::size_t> found;
             for(std::size_t index=0;index<members.size();++index){
                 const auto& member=members[index];
+                if(filter && *filter!=ReflectedType{member.type})continue;
                 if(from_utf8(member.display_name.empty() ? member.name : member.display_name)==string_text(arguments[1])){
+                    if(found && filter && member.owner!=members[*found].owner)continue;
                     if(found)throw Error("E_AMBIGUOUS",values.location,"More than one property matches the requested name",
                         "Указанному имени соответствует несколько свойств");
                     found=index;

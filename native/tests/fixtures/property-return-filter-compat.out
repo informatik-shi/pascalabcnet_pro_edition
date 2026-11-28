@@ -1,0 +1,23 @@
+Number>Boolean|nil
+Number>Char|nil
+Number>SByte|nil
+Number>Byte|nil
+Number>Int16|nil
+Number>UInt16|nil
+Number>Int32|Int32 Number|Probe
+Number>UInt32|nil
+Number>Int64|nil
+Number>UInt64|nil
+Number>Single|nil
+Number>Double|nil
+Number>Object|nil
+Text>String|System.String Text|Probe
+Text>Object|nil
+Item>ChildItem|PropertyReturnFilterCompatibility.ChildItem Item|Probe
+Item>ParentItem|nil
+Item>Object|nil
+Number>Int32|Int32 Number|Probe
+Number>String|System.String Number|ChildProbe
+Number>Object|nil
+missing>Int32|nil
+Indexed>Int32|Int32 Indexed [System.String]|IndexChild

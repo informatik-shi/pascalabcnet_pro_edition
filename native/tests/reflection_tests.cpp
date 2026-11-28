@@ -24,6 +24,10 @@ void execute(std::string_view source) {
 }
 
 int main() {
+    expect_error([]{execute("type C=class public property Value:integer read 1;end;begin var filter:System.Type;typeof(C).GetProperty('Value',filter);end.");},"E_ARGUMENT");
+    expect_error([]{execute("type C=class public property Value:integer read 1;end;begin typeof(C).GetProperty(nil,typeof(integer));end.");},"E_ARGUMENT");
+    for(const auto filter:{"nil","1","True"})
+        expect_error([&]{(void)abc::compile(std::string("type C=class public property Value:integer read 1;end;begin typeof(C).GetProperty('Value',")+filter+");end.");},"E_TYPE");
     for(const auto member:{"Name","DeclaringType","ReflectedType","ToString","GetCustomAttributes(False)","IsDefined(typeof(Attribute),False)"})
         expect_error([&]{execute(std::string("uses System,System.Reflection;begin var m:MemberInfo;Writeln(m.")+member+");end.");},"E_NIL");
     expect_error([]{execute("uses System.Reflection;begin var p:ParameterInfo;Writeln(p.Member);end.");},"E_NIL");

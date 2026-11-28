@@ -2565,7 +2565,7 @@ private:
         std::optional<M> method;
         bool property=false;
         if(descriptor){
-            if(source.token.text=="getproperty")method=M::get_property;
+            if(source.token.text=="getproperty")method=source.arguments.size()==2 ? M::get_property_typed : M::get_property;
             if(source.token.text=="getproperties")method=M::get_properties;
             if(source.token.text=="basetype"){method=M::base_type;property=true;}
         }else if(parameter){
@@ -2600,8 +2600,18 @@ private:
         if(source.arguments.size()+1!=signature.parameters.size())throw Error("E_TYPE",result.location,
             "Wrong reflection method argument count","Неверное число аргументов метода отражения");
         result.arguments.push_back(std::move(result.left));
-        for(std::size_t i=0;i<source.arguments.size();++i)
-            result.arguments.push_back(convert(expression(*source.arguments[i],signature.parameters[i+1]),signature.parameters[i+1]));
+        for(std::size_t i=0;i<source.arguments.size();++i){
+            auto argument=expression(*source.arguments[i],signature.parameters[i+1]);
+            if(*method==M::get_property_typed && i==1){
+                if(argument->type==Type::nil)throw Error("E_TYPE",argument->location,"GetProperty is ambiguous for an untyped nil filter",
+                    "Вызов GetProperty неоднозначен для нетипизированного фильтра nil");
+                if(compound(argument->type) && info(argument->type,argument->location).kind==CompoundKind::array
+                    && info(argument->type,argument->location).element==Type::type_descriptor)
+                    throw Error("E_UNSUPPORTED",argument->location,"Property lookup by index types is not implemented",
+                        "Поиск свойства по типам индексов ещё не перенесён");
+            }
+            result.arguments.push_back(convert(std::move(argument),signature.parameters[i+1]));
+        }
         result.kind=hir::ExprKind::reflection_call;
         result.type=signature.result;
         result.operation_type=owner;
