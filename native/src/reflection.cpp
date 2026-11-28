@@ -42,12 +42,15 @@ ReflectedType descriptor(Values& values,const Value& value) {
     return result;
 }
 struct ReflectedProperty:PropertyMetadata {bool static_member=false;};
+Type metadata_type(Type type) {return short_string(type) ? Type::string : type;}
 std::vector<ReflectedProperty> properties(Values& values,Type type) {
     std::vector<ReflectedProperty> result;
     std::set<std::tuple<std::string,Type,std::vector<Type>>> signatures;
     const auto append=[&](const PropertyMetadata& metadata,bool static_member=false,bool include=true){
         const auto& name=metadata.display_name.empty() ? metadata.name : metadata.display_name;
-        if(!signatures.emplace(name,metadata.type,metadata.indices).second)return;
+        auto indices=metadata.indices;
+        for(auto& index:indices)index=metadata_type(index);
+        if(!signatures.emplace(name,metadata_type(metadata.type),std::move(indices)).second)return;
         if(!include || metadata.access!=MemberAccess::public_member)return;
         result.push_back({metadata,static_member});
     };
@@ -114,6 +117,7 @@ const Aggregate& require_property(Values& values,const Value& value) {
     return *result;
 }
 std::u16string property_signature_type(Values& values,Type type,const ExecutionOptions& options) {
+    type=metadata_type(type);
     auto root=type;
     std::u16string suffix;
     while(compound(root) && type_info(values.program,root).kind==CompoundKind::array){
@@ -165,6 +169,7 @@ Value primitive_index_value(Type type,const Value& value,SourceLocation location
     },value);
 }
 bool lookup_index_compatible(Values& values,ReflectedType input,Type target) {
+    input.target=metadata_type(input.target);target=metadata_type(target);
     if(input.target==target)return true;
     if(compound(target) && type_info(values.program,target).kind==CompoundKind::boxed_object)return true;
     if(input.implementation)return class_reference_compatible(values.program.types,input.target,target)
@@ -201,7 +206,7 @@ std::vector<ReflectedType> lookup_indices(Values& values,const Value& value,cons
 bool lookup_more_specific(Values& values,const PropertyMetadata& candidate,const PropertyMetadata& current,std::span<const ReflectedType> inputs) {
     int preference=0;
     for(std::size_t index=0;index<candidate.indices.size();++index){
-        const auto left=candidate.indices[index],right=current.indices[index];
+        const auto left=metadata_type(candidate.indices[index]),right=metadata_type(current.indices[index]);
         if(left==right)continue;
         int next=0;
         if(inputs[index]==ReflectedType{left})next=1;
@@ -220,10 +225,10 @@ Value property_argument(Values& values,Type type,const Value& value) {
     const auto& types=values.program.types;
     if(compound(type) && type_info(values.program,type).kind==CompoundKind::boxed_object)return value;
     const auto& boxed=std::get<std::shared_ptr<Aggregate>>(value);
-    if(!boxed || boxed->nil)return values.zero(type,false,true);
+    if(!boxed || boxed->nil)return short_string(type) ? Value{NilString{}} : values.zero(type,false,true);
     if(boxed->items.empty())throw runtime_error(RuntimeError::invalid_bytecode,values.location);
     const auto& item=*boxed->items[0];
-    if(item.type==type)return values.copy(item.value);
+    if(metadata_type(item.type)==metadata_type(type))return values.copy(item.value);
     if(valid_class_ancestry(types,type) && class_reference_compatible(types,item.type,type))return item.value;
     if(compound(type) && interface_kind(type_info(values.program,type))
         && interface_cast_valid(values.program,item.type,type,true)){
@@ -284,7 +289,7 @@ Value read_property(Values& values,const ReflectedProperty& member,Type result,
         : virtual_method_target(values.program,*member.getter,actual,values.location);
     auto value=values.invoke(target,receiver);
     if(compound(member.type) && type_info(values.program,member.type).kind==CompoundKind::boxed_object)return value;
-    return values.box_value(result,member.type,std::move(value));
+    return values.box_value(result,metadata_type(member.type),std::move(value));
 }
 }
 
@@ -606,7 +611,7 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
             std::optional<std::size_t> found;
             for(std::size_t index=0;index<members.size();++index){
                 const auto& member=members[index];
-                if(filter && *filter!=ReflectedType{member.type})continue;
+                if(filter && *filter!=ReflectedType{metadata_type(member.type)})continue;
                 if(from_utf8(member.display_name.empty() ? member.name : member.display_name)==string_text(arguments[1])){
                     if(indexed){
                         if(member.indices.size()!=indices.size())continue;

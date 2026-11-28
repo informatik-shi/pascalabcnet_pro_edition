@@ -1667,6 +1667,7 @@ public:
             }
             if (current_owner_!=Type::invalid&&!current_static_initializer_) current_self_=routine.signature.parameters.front().local;
             routine.body = statement(syntax.body);
+            normalize_short_parameters(routine,syntax.name.location);
             if (syntax.static_member) guard_static_accessor(routine.body,current_owner_,syntax.name.location);
             for (const auto& parameter:routine.signature.parameters) constant_parameters_.erase(parameter.local);
             for (auto n = first; n < module_.locals.size(); ++n) if (!module_.locals[n].global && !lambda_locals_.contains(n)) routine.signature.locals.push_back(n);
@@ -2095,6 +2096,19 @@ private:
             }
         }
     }
+    void normalize_short_parameters(hir::RoutineBody& routine,SourceLocation location) {
+        hir::Stmt block;block.location=location;
+        for(const auto& parameter:routine.signature.parameters) {
+            if(!short_string(parameter.type) || parameter.by_reference)continue;
+            auto input=std::make_unique<hir::Expr>();input->kind=hir::ExprKind::local;
+            input->type=parameter.type;input->local=parameter.local;input->location=location;
+            hir::Stmt clip;clip.kind=hir::StmtKind::assign;clip.local=parameter.local;clip.location=location;
+            clip.expression=convert(std::move(input),parameter.type);
+            block.statements.push_back(std::move(clip));
+        }
+        if(block.statements.empty())return;
+        block.statements.push_back(std::move(routine.body));routine.body=std::move(block);
+    }
     std::size_t field_property_accessor(Type owner,Type type,std::size_t field,bool write,SourceLocation location) {
         if (module_.routines.size()>=256) throw Error("E_LIMIT",location,"Routine limit exceeded");
         hir::RoutineBody body;body.signature.name=std::string(write ? "$property_set_" : "$property_get_")+std::to_string(module_.routines.size());
@@ -2151,7 +2165,29 @@ private:
             std::optional<std::size_t> selected;for(auto candidate:methods->second.at(accessor.text)){const auto& signature=module_.routines[candidate].signature;if(signature.result!=(write?Type::unit:type)||signature.parameters.size()!=indices.size()+(write?1U:0U))continue;bool matches=true;for(std::size_t n=0;n<signature.parameters.size();++n){const auto expected=n<indices.size()?indices[n]:type;if(signature.parameters[n].type!=expected||signature.parameters[n].by_reference||signature.parameters[n].variadic)matches=false;}if(matches){if(selected)throw Error("E_TYPE",accessor.location,"Ambiguous static property accessor");selected=candidate;}}
             if(!selected)throw Error("E_TYPE",accessor.location,"Static property method accessor has an incompatible signature");return *selected;
         }
-        if(auto field=static_field_expression(owner,accessor);field&&field->type!=type)throw Error("E_TYPE",accessor.location,"Property accessor type must match exactly");
+        if(auto field=static_field_expression(owner,accessor)) {
+            if(field->type!=type || !indices.empty())throw Error("E_TYPE",accessor.location,"Property accessor type must match exactly",
+                "Тип метода свойства должен точно соответствовать объявлению");
+            if(module_.routines.size()>=256)throw Error("E_LIMIT",accessor.location,"Routine limit exceeded");
+            hir::RoutineBody helper;
+            const auto member=std::string(write ? "$property_set_" : "$property_get_")+std::to_string(module_.routines.size());
+            helper.signature.name=info(owner,accessor.location).name+".$static."+member;
+            helper.signature.result=write ? Type::unit : type;
+            helper.signature.access=MemberAccess::public_member;
+            const auto slot=module_.locals.size();module_.locals.push_back({write ? "$value" : "$property_result",type,false});
+            helper.signature.locals.push_back(slot);helper.body.location=accessor.location;
+            if(write) {
+                helper.signature.parameters.push_back({slot,type});
+                helper.body.kind=hir::StmtKind::assign;helper.body.target=std::move(field);
+                helper.body.expression=std::make_unique<hir::Expr>();helper.body.expression->kind=hir::ExprKind::local;
+                helper.body.expression->type=type;helper.body.expression->local=slot;helper.body.expression->location=accessor.location;
+            } else {
+                helper.signature.result_local=slot;helper.body.kind=hir::StmtKind::return_stmt;helper.body.expression=std::move(field);
+            }
+            guard_static_accessor(helper.body,owner,accessor.location);
+            const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));
+            module_.static_methods.push_back({owner,member,id,MemberAccess::private_member});return id;
+        }
         if(!write)return property_expression_accessor(owner,type,property,make_expression(SyntaxExprKind::name,accessor));
         auto body=std::make_shared<SyntaxStmt>();body->kind=SyntaxStmtKind::assignment;body->token=accessor;body->target=make_expression(SyntaxExprKind::name,accessor);body->expression=make_expression(SyntaxExprKind::name,Token{TokenKind::name,"value",accessor.location});return property_expression_accessor(owner,type,property,{},std::move(body));
     }

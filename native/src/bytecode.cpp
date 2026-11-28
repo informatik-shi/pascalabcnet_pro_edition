@@ -2464,7 +2464,12 @@ void verify(const Program& program) {
         const auto check=[&](std::size_t id,bool write){const auto member=std::find_if(program.static_methods.begin(),program.static_methods.end(),[&](const auto& method){return method.routine==id&&method.owner==property.owner;});if(id>=program.routines.size()||member==program.static_methods.end())throw Error("E_BYTECODE",{},"Invalid static property accessor");const auto& routine=program.routines[id];if(routine.result!=(write?Type::unit:property.type)||routine.parameters.size()!=property.indices.size()+(write?1U:0U))throw Error("E_BYTECODE",{},"Invalid static property accessor signature");for(std::size_t n=0;n<routine.parameters.size();++n)if(routine.parameters[n].type!=(n<property.indices.size()?property.indices[n]:property.type)||routine.parameters[n].by_reference||routine.parameters[n].variadic)throw Error("E_BYTECODE",{},"Invalid static property accessor parameter");static_property_accessors.insert(id);};
         if(property.getter)check(*property.getter,false);if(property.setter)check(*property.setter,true);
     }
-    for(std::size_t n=0;n<program.routines.size();++n)if(program.routines[n].name.find(".$static.$property_expression_")!=std::string::npos&&!static_property_accessors.contains(n))throw Error("E_BYTECODE",{},"Missing static property metadata");
+    for(std::size_t n=0;n<program.routines.size();++n){
+        const auto& name=program.routines[n].name;
+        if((name.find(".$static.$property_expression_")!=std::string::npos
+            || name.find(".$static.$property_get_")!=std::string::npos || name.find(".$static.$property_set_")!=std::string::npos)
+            && !static_property_accessors.contains(n))throw Error("E_BYTECODE",{},"Missing static property metadata");
+    }
     verify_property_metadata(program);
     if(!module_name_valid(program.module_name))throw Error("E_BYTECODE",{},"Invalid source module name","Недопустимое имя исходного модуля");
     if(!program.source_namespace.empty() && !module_name_valid(program.source_namespace))

@@ -110,6 +110,8 @@ int main() {
     for(const auto target:{"nil","7"})
         expect_error([&]{execute(std::string("type C=class public x:integer;property Value:integer read x write x;end;begin typeof(C).GetProperty('Value').SetValue(")+target+",1);end.");},"E_TARGET");
     expect_error([]{execute("type C=class public x:integer;property Value:integer read x write x;end;begin var instance:=new C;typeof(C).GetProperty('Value').SetValue(instance,'bad');end.");},"E_ARGUMENT");
+    expect_error([]{execute("type S=string[3];C=class public x:S;property Value:S read x write x;end;begin var instance:=new C;typeof(C).GetProperty('Value').SetValue(instance,7);end.");},"E_ARGUMENT");
+    expect_error([]{execute("type S=string[3];C=class public function Get(n:S):string:=n;property Item[n:S]:string read Get;end;begin var instance:=new C;var indices:=new Object[1];indices[0]:=7;typeof(C).GetProperty('Item').GetValue(instance,indices);end.");},"E_ARGUMENT");
     expect_error([]{execute("type C=class public procedure Put(n:integer;value:integer):=exit;property Item[index:integer]:integer write Put;end;begin var instance:=new C;typeof(C).GetProperty('Item').SetValue(instance,1);end.");},"E_ARGUMENT");
     for(const auto source:{
         "type C=class public x:integer;property Value:integer read x write x;end;begin typeof(C).GetProperty('Value').SetValue(nil);end.",
