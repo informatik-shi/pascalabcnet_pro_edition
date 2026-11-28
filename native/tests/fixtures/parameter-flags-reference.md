@@ -36,3 +36,17 @@ direct conversions and incompatible boxed payloads, preserving EN/RU messages.
 The source also rejects `Low`/`High` for this system enum; these are rejected
 during native compilation and bytecode verification. Remaining general
 `System.Enum` APIs and `Enum.BaseType` are outside this completed stage.
+
+`property-flags-compat.pas` adds all 9 `MemberTypes` values and all 8
+`PropertyAttributes` values. Its reference covers `MemberInfo.MemberType`,
+`PropertyInfo.MemberType`, `Attributes`, `IsSpecialName`, a default indexer,
+a static property and a `Countries` property with a custom attribute.
+`property-flags-qualified-compat.pas` checks flag combinations and Object
+extraction without importing `System.Reflection`. Additional original
+compilations accept `integer(16)` and reject `byte(16)` and `Other.Many`
+for direct conversions to either enum, using the recipe above.
+
+`reflection-enum-properties-compat.pas` checks these enums as reflected
+property results and index parameter types. A default `ParameterAttributes`
+constant remains an enum in `DefaultValue` and `Int32` in `RawDefaultValue`;
+type filters and invocation preserve the same closed type universe.

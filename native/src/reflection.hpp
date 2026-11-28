@@ -9,6 +9,11 @@ inline constexpr std::string_view property_info_class_name="$system.reflection.p
 inline constexpr std::string_view member_info_class_name="$system.reflection.memberinfo";
 inline constexpr std::string_view parameter_info_class_name="$system.reflection.parameterinfo";
 inline constexpr std::string_view parameter_attributes_type_name="system.reflection.parameterattributes";
+inline constexpr std::string_view member_types_type_name="system.reflection.membertypes";
+inline constexpr std::string_view property_attributes_type_name="system.reflection.propertyattributes";
+inline bool native_reflection_enum(std::string_view name) {
+    return name==parameter_attributes_type_name || name==member_types_type_name || name==property_attributes_type_name;
+}
 inline constexpr std::uint32_t property_info_runtime_implementation=22,parameter_info_runtime_implementation=23;
 enum class ReflectionMethod {
     get_property, get_property_typed, get_property_indices, get_property_typed_indices, get_properties, name, property_type, declaring_type, reflected_type,
@@ -16,6 +21,7 @@ enum class ReflectionMethod {
     is_defined, to_string, base_type, set_value, set_value_indexed, get_index_parameters, parameter_type, parameter_position, parameter_member,
     parameter_in, parameter_out, parameter_optional, parameter_has_default, parameter_default, parameter_raw_default,
     parameter_attributes, parameter_retval,
+    member_type, property_attributes, property_special,
     attribute_equals, attribute_hash, attribute_default, attribute_type_id
 };
 struct ReflectionSignature { std::vector<Type> parameters;Type result; };

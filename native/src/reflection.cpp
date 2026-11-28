@@ -294,8 +294,21 @@ Value read_property(Values& values,const ReflectedProperty& member,Type result,
 }
 
 TypeInfo reflection_enum_type(std::string_view name) {
-    if(name!=parameter_attributes_type_name)throw std::logic_error("Unknown native reflection enumeration");
+    if(!native_reflection_enum(name))throw std::logic_error("Unknown native reflection enumeration");
     TypeInfo result{std::string(name),CompoundKind::enumeration,Type::integer,{}};
+    if(name==member_types_type_name){
+        result.display_name="MemberTypes";result.enum_flags=true;
+        result.enum_members={{"constructor","Constructor",1},{"event","Event",2},{"field","Field",4},{"method","Method",8},
+            {"property","Property",16},{"typeinfo","TypeInfo",32},{"custom","Custom",64},{"nestedtype","NestedType",128},{"all","All",191}};
+        return result;
+    }
+    if(name==property_attributes_type_name){
+        result.display_name="PropertyAttributes";result.enum_flags=true;
+        result.enum_members={{"none","None",0},{"specialname","SpecialName",512},{"rtspecialname","RTSpecialName",1024},
+            {"hasdefault","HasDefault",4096},{"reserved2","Reserved2",8192},{"reserved3","Reserved3",16384},
+            {"reserved4","Reserved4",32768},{"reservedmask","ReservedMask",62464}};
+        return result;
+    }
     result.display_name="ParameterAttributes";result.enum_flags=true;
     result.enum_members={{"none","None",0},{"in","In",1},{"out","Out",2},{"lcid","Lcid",4},
         {"retval","Retval",8},{"optional","Optional",16},{"hasdefault","HasDefault",4096},
@@ -304,7 +317,7 @@ TypeInfo reflection_enum_type(std::string_view name) {
     return result;
 }
 bool reflection_enum_shape(const TypeInfo& shape) {
-    if(shape.name!=parameter_attributes_type_name)return false;
+    if(!native_reflection_enum(shape.name))return false;
     const auto expected=reflection_enum_type(shape.name);
     return shape.kind==expected.kind && shape.element==expected.element && shape.key==Type::invalid
         && shape.fields.empty() && !shape.abstract_class && shape.display_name==expected.display_name
@@ -471,7 +484,7 @@ std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeIn
     if(member_info_shape(types[static_cast<unsigned>(owner)-64U])){
         switch(method){
         case M::name:case M::declaring_type:case M::reflected_type:case M::to_string:
-        case M::attributes:case M::attributes_typed:case M::is_defined:{
+        case M::attributes:case M::attributes_typed:case M::is_defined:case M::member_type:{
             auto signature=reflection_signature(types,named_type(types,property_info_class_name),method);
             if(signature)signature->parameters[0]=owner;
             return signature;
@@ -506,7 +519,12 @@ std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeIn
     }
     case M::name:case M::to_string:return ReflectionSignature{{owner},Type::string};
     case M::property_type:case M::declaring_type:case M::reflected_type:return ReflectionSignature{{owner},Type::type_descriptor};
-    case M::can_read:case M::can_write:return ReflectionSignature{{owner},Type::boolean};
+    case M::can_read:case M::can_write:case M::property_special:return ReflectionSignature{{owner},Type::boolean};
+    case M::member_type:case M::property_attributes:{
+        const auto flags=named_type(types,method==M::member_type ? member_types_type_name : property_attributes_type_name);
+        if(flags!=Type::invalid && reflection_enum_shape(types[static_cast<unsigned>(flags)-64U]))return ReflectionSignature{{owner},flags};
+        return {};
+    }
     case M::get_value:return ReflectionSignature{{owner,object},object};
     case M::get_value_indexed:return ReflectionSignature{{owner,object,objects},object};
     case M::set_value:return ReflectionSignature{{owner,object,object},Type::unit};
@@ -521,7 +539,7 @@ std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeIn
     case M::attribute_type_id:return ReflectionSignature{{named_type(types,system_attribute_name)},object};
     case M::parameter_type:case M::parameter_position:case M::parameter_member:
     case M::parameter_in:case M::parameter_out:case M::parameter_optional:case M::parameter_has_default:
-    case M::parameter_default:case M::parameter_raw_default:return {};
+    case M::parameter_default:case M::parameter_raw_default:case M::parameter_attributes:case M::parameter_retval:return {};
     }
     return {};
 }
@@ -673,6 +691,9 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
     const auto& member=members[index];
     const bool native_country=type_info(values.program,member.owner).name==country_class_name;
     switch(method){
+    case M::member_type:return EnumValue{signature.result,16};
+    case M::property_attributes:return EnumValue{signature.result,0};
+    case M::property_special:return false;
     case M::name:return from_utf8(member.display_name.empty() ? member.name : member.display_name);
     case M::property_type:return ReflectedType{short_string(member.type) ? Type::string : member.type};
     case M::declaring_type:return ReflectedType{member.owner};

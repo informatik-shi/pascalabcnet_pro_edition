@@ -25,6 +25,24 @@ void execute(std::string_view source) {
 }
 
 int main() {
+    for(const auto member:{"MemberType","Attributes","IsSpecialName"}){
+        expect_error([&]{execute(std::string("uses System.Reflection;begin var p:PropertyInfo;Writeln(p.")+member+");end.");},"E_NIL");
+        expect_error([&]{(void)abc::compile(std::string("uses System.Reflection;begin var p:PropertyInfo;Writeln(p.")+member+"());end.");},"E_TYPE");
+    }
+    expect_error([]{execute("uses System.Reflection;begin var member:MemberInfo;Writeln(member.MemberType);end.");},"E_NIL");
+    for(const auto source:{
+        "uses System.Reflection;begin var p:PropertyInfo;p.Attributes:=PropertyAttributes.None;end.",
+        "uses System.Reflection;begin var member:MemberInfo;Writeln(member.Attributes);end."})
+        expect_error([&]{(void)abc::compile(source);},"E_TYPE");
+    auto property_flag_metadata=abc::compile("uses System.Reflection;begin Writeln(MemberTypes.Property,'|',PropertyAttributes.None);end.");
+    for(const auto name:{abc::member_types_type_name,abc::property_attributes_type_name}){
+        auto forged=property_flag_metadata;
+        for(auto& type:forged.types)if(type.name==name)type.enum_members.back().value^=1;
+        expect_error([&]{abc::verify(forged);},"E_BYTECODE");
+    }
+    for(const auto type:{"MemberTypes","PropertyAttributes"})
+        for(const auto input:{"byte(16)","Other.Many"})
+            expect_error([&]{(void)abc::compile(std::string("uses System.Reflection;type Other=(Many=16);begin var inputValue:=")+input+";Writeln("+type+"(inputValue));end.");},"E_TYPE");
     for(const auto call:{"GetCustomAttributes(False)","GetCustomAttributes(typeof(integer),False)","IsDefined(typeof(integer),False)"})
         expect_error([&]{execute(std::string("uses System.Reflection;begin var p:ParameterInfo;Writeln(p.")+call+");end.");},"E_NIL");
     for(const auto call:{"GetCustomAttributes(nil,False)","IsDefined(nil,False)"})

@@ -1676,7 +1676,7 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
         case Op::enum_call: {
             const auto method=static_cast<EnumMethod>(instruction.operand&255U);const auto raw_other=instruction.operand>>8U;
             if(!enumeration(program,type) || method>EnumMethod::has_flag_nil)invalid(instruction,"Invalid enumeration call metadata");
-            if(type_info(program,type).name==parameter_attributes_type_name
+            if(native_reflection_enum(type_info(program,type).name)
                 && (method==EnumMethod::low || method==EnumMethod::high || method==EnumMethod::low_value || method==EnumMethod::high_value))
                 invalid(instruction,"Invalid system enumeration bounds operation");
             if(method==EnumMethod::has_flag) {
@@ -2500,7 +2500,7 @@ void verify(const Program& program) {
     if(fixed_owners.size()!=static_cast<std::size_t>(std::count_if(program.types.begin(),program.types.end(),[](const auto& t){return t.kind==CompoundKind::fixed_array;})))throw Error("E_BYTECODE",{},"Missing fixed array shape");
     for (std::size_t i = 0; i < program.types.size(); ++i) {
         const auto& type = program.types[i]; unsigned level = 1;
-        if(type.name==parameter_attributes_type_name && (!reflection_enum_shape(type)
+        if(native_reflection_enum(type.name) && (!reflection_enum_shape(type)
             || std::ranges::count(program.types,type.name,&TypeInfo::name)!=1))
             throw Error("E_BYTECODE",{},"Invalid reflection enumeration metadata","Недопустимое описание перечисления отражения");
         if(type.name==property_info_class_name && (!property_info_shape(program.types,type)

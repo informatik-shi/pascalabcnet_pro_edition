@@ -1,0 +1,6 @@
+System.Reflection.PropertyAttributes FlagValue|System.Reflection.PropertyAttributes|SpecialName
+System.Reflection.ParameterAttributes|Optional, HasDefault|Optional|16
+System.Reflection.ParameterAttributes|System.Int32
+4112|16
+True
+Property|None|False

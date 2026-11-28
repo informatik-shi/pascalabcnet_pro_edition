@@ -736,7 +736,8 @@ private:
                 else if(result->kind=="reflection") {
                     expect(".");
                     result->kind=name().text;
-                    if(result->kind!="propertyinfo" && result->kind!="parameterinfo" && result->kind!="memberinfo" && result->kind!="parameterattributes")throw Error("E_UNSUPPORTED",result->token.location,
+                    if(result->kind!="propertyinfo" && result->kind!="parameterinfo" && result->kind!="memberinfo"
+                        && result->kind!="parameterattributes" && result->kind!="membertypes" && result->kind!="propertyattributes")throw Error("E_UNSUPPORTED",result->token.location,
                         "This System.Reflection type is not implemented","Этот тип System.Reflection ещё не перенесён");
                 }
                 else if(result->kind=="collections"){expect(".");const auto generic=name();if(generic.text!="generic")throw Error("E_UNSUPPORTED",generic.location,"Unknown System.Collections namespace");expect(".");result->kind=name().text;if(result->kind!="dictionary" && result->kind!="sorteddictionary" && result->kind!="sortedlist" && result->kind!="keyvaluepair" && result->kind!="ienumerable" && result->kind!="ienumerator" && result->kind!="list" && result->kind!="hashset" && result->kind!="sortedset" && result->kind!="icomparer" && result->kind!="comparer" && result->kind!="iequalitycomparer" && result->kind!="equalitycomparer" && result->kind!="icollection" && result->kind!="ilist" && result->kind!="iset" && result->kind!="idictionary")throw Error("E_UNSUPPORTED",result->token.location,"Unknown generic collection type");}
@@ -1460,7 +1461,8 @@ private:
             } else if (accept(".")) {
                 // Some standard members share spellings with Pascal keywords.
                 const auto field = is("write") || is("writeln") || is("readln") || is("foreach") || is("default")
-                    || is("array") || is("except") || is("true") || is("false") || is("in") || is("out") ? consume() : name();
+                    || is("array") || is("except") || is("true") || is("false") || is("in") || is("out")
+                    || is("constructor") || is("property") ? consume() : name();
                 result = make_expression(SyntaxExprKind::field, field, std::move(result));
             } else if (accept("(")) {
                 if (result->kind==SyntaxExprKind::name) result->kind=SyntaxExprKind::call;
@@ -2630,7 +2632,7 @@ private:
         enum_ready_members_[type]=module_.types.back().enum_members.size();return type;
     }
     bool reflection_enum_name(const SyntaxExpr& source) const {
-        if(source.token.text!="parameterattributes")return false;
+        if(source.token.text!="parameterattributes" && source.token.text!="membertypes" && source.token.text!="propertyattributes")return false;
         if(source.kind==SyntaxExprKind::name)return !lookup(source.token) && !aliases_.contains(source.token.text)
             && imported_units_.contains("system.reflection");
         return source.left && source.left->kind==SyntaxExprKind::field && source.left->token.text=="reflection"
@@ -2719,7 +2721,8 @@ private:
         }else{
             static const std::map<std::string,M> properties{{"name",M::name},{"propertytype",M::property_type},
                 {"declaringtype",M::declaring_type},{"reflectedtype",M::reflected_type},
-                {"canread",M::can_read},{"canwrite",M::can_write}};
+                {"canread",M::can_read},{"canwrite",M::can_write},{"membertype",M::member_type},
+                {"attributes",M::property_attributes},{"isspecialname",M::property_special}};
             if(const auto found=properties.find(source.token.text);found!=properties.end()){
                 method=found->second;property=true;
             }
@@ -2735,6 +2738,8 @@ private:
             "Reflection property cannot be called","Свойство отражения нельзя вызвать как подпрограмму");
         const auto reflected=reflection_type(result.location);
         if(*method==M::parameter_attributes)(void)reflection_enum("parameterattributes",result.location);
+        if(*method==M::member_type)(void)reflection_enum("membertypes",result.location);
+        if(*method==M::property_attributes)(void)reflection_enum("propertyattributes",result.location);
         if(*method==M::parameter_default || *method==M::parameter_raw_default)(void)dbnull_type(result.location);
         if(parameter && (*method==M::attributes || *method==M::attributes_typed || *method==M::is_defined))
             (void)optional_attribute_type(result.location);
@@ -4787,7 +4792,7 @@ private:
         enum_initializing_=previous;return owner;
     }
     std::unique_ptr<hir::Expr> enum_expression(Type owner,EnumMethod method,std::vector<std::unique_ptr<hir::Expr>> arguments,SourceLocation location) {
-        if(info(owner,location).name==parameter_attributes_type_name
+        if(native_reflection_enum(info(owner,location).name)
             && (method==EnumMethod::low || method==EnumMethod::high || method==EnumMethod::low_value || method==EnumMethod::high_value))
             throw Error("E_TYPE",location,"Low and High do not accept this system enumeration",
                 "Low и High не принимают это системное перечисление");
@@ -4820,7 +4825,7 @@ private:
         if(boxed_object(value->type,location)){
             const auto object=value->type;return object_conversion(std::move(value),target,object);
         }
-        if(info(target,location).name==parameter_attributes_type_name){
+        if(native_reflection_enum(info(target,location).name)){
             if(value->type==target)return value;
             if(value->type!=Type::integer)throw Error("E_TYPE",location,"Reflection enumeration conversion requires Int32 or Object",
                 "Для приведения к перечислению отражения нужно значение Int32 или Object");
@@ -4841,7 +4846,8 @@ private:
         if(!unit.empty() && unit!="pabcsystem")return false;
         const auto alias=aliases_.find(std::string(name));
         const auto enum_owner=alias!=aliases_.end()?alias->second:
-            name=="parameterattributes" && unit.empty() && imported_units_.contains("system.reflection")?reflection_enum(name,result.location):
+            (name=="parameterattributes" || name=="membertypes" || name=="propertyattributes") && unit.empty()
+                && imported_units_.contains("system.reflection")?reflection_enum(name,result.location):
             name=="midpointrounding" && unit.empty()?midpoint_rounding_type(result.location):Type::invalid;
         if(unit.empty() && enumeration(enum_owner)) {
             if(result.arguments.size()!=1)throw Error("E_TYPE",result.location,"Wrong enumeration argument count");
@@ -4972,7 +4978,8 @@ private:
             return reflection_type(syntax.token.location);
         if(syntax.kind=="parameterinfo" && (syntax.system_qualified || imported_units_.contains("system.reflection")))
             return parameter_info_type(syntax.token.location);
-        if(syntax.kind=="parameterattributes" && (syntax.system_qualified || imported_units_.contains("system.reflection")))
+        if((syntax.kind=="parameterattributes" || syntax.kind=="membertypes" || syntax.kind=="propertyattributes")
+            && (syntax.system_qualified || imported_units_.contains("system.reflection")))
             return reflection_enum(syntax.kind,syntax.token.location);
         if(syntax.kind=="memberinfo" && (syntax.system_qualified || imported_units_.contains("system.reflection")))
             return member_info_type(syntax.token.location);
