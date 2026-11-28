@@ -1,0 +1,44 @@
+Number|1|System.Reflection.ParameterInfo[]
+FirstIndex|0|System.Int32|Int32 FirstIndex
+Int32 FirstIndex
+System.Reflection.RuntimeParameterInfo|System.Reflection.ParameterInfo
+System.Reflection.RuntimeParameterInfo
+True
+Text|1|System.Reflection.ParameterInfo[]
+SearchKey|0|System.String|System.String SearchKey
+System.String SearchKey
+System.Reflection.RuntimeParameterInfo|System.Reflection.ParameterInfo
+System.Reflection.RuntimeParameterInfo
+True
+Target|1|System.Reflection.ParameterInfo[]
+LastIndex|0|System.Int32|Int32 LastIndex
+Int32 LastIndex
+System.Reflection.RuntimeParameterInfo|System.Reflection.ParameterInfo
+System.Reflection.RuntimeParameterInfo
+True
+Expression|1|System.Reflection.ParameterInfo[]
+ItemIndex|0|System.Int32|Int32 ItemIndex
+Int32 ItemIndex
+System.Reflection.RuntimeParameterInfo|System.Reflection.ParameterInfo
+System.Reflection.RuntimeParameterInfo
+True
+Pair|2|System.Reflection.ParameterInfo[]
+NumberIndex|0|System.Int32|Int32 NumberIndex
+Int32 NumberIndex
+System.Reflection.RuntimeParameterInfo|System.Reflection.ParameterInfo
+System.Reflection.RuntimeParameterInfo
+TextIndex|1|System.String|System.String TextIndex
+System.String TextIndex
+System.Reflection.RuntimeParameterInfo|System.Reflection.ParameterInfo
+System.Reflection.RuntimeParameterInfo
+True
+Shared|1|System.Reflection.ParameterInfo[]
+SharedIndex|0|System.UInt16|UInt16 SharedIndex
+UInt16 SharedIndex
+System.Reflection.RuntimeParameterInfo|System.Reflection.ParameterInfo
+System.Reflection.RuntimeParameterInfo
+True
+Plain|0|System.Reflection.ParameterInfo[]
+False
+System.Reflection.RuntimePropertyInfo|System.Reflection.RuntimePropertyInfo|System.Reflection.PropertyInfo
+True

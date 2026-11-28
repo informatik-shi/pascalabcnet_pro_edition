@@ -52,7 +52,7 @@ std::optional<Value> class_to_string_override(Values& values,const Value& value,
             }
             return text+u')';
         }
-        if(type_info(values.program,type).name==property_info_class_name){
+        if(type_info(values.program,type).name==property_info_class_name || type_info(values.program,type).name==parameter_info_class_name){
             const std::array<Value,1> arguments{value};
             return reflection_invoke(values,type,ReflectionMethod::to_string,arguments,options);
         }

@@ -727,7 +727,7 @@ private:
                 else if(result->kind=="reflection") {
                     expect(".");
                     result->kind=name().text;
-                    if(result->kind!="propertyinfo")throw Error("E_UNSUPPORTED",result->token.location,
+                    if(result->kind!="propertyinfo" && result->kind!="parameterinfo")throw Error("E_UNSUPPORTED",result->token.location,
                         "This System.Reflection type is not implemented","Этот тип System.Reflection ещё не перенесён");
                 }
                 else if(result->kind=="collections"){expect(".");const auto generic=name();if(generic.text!="generic")throw Error("E_UNSUPPORTED",generic.location,"Unknown System.Collections namespace");expect(".");result->kind=name().text;if(result->kind!="dictionary" && result->kind!="sorteddictionary" && result->kind!="sortedlist" && result->kind!="keyvaluepair" && result->kind!="ienumerable" && result->kind!="ienumerator" && result->kind!="list" && result->kind!="hashset" && result->kind!="sortedset" && result->kind!="icomparer" && result->kind!="comparer" && result->kind!="iequalitycomparer" && result->kind!="equalitycomparer" && result->kind!="icollection" && result->kind!="ilist" && result->kind!="iset" && result->kind!="idictionary")throw Error("E_UNSUPPORTED",result->token.location,"Unknown generic collection type");}
@@ -1603,7 +1603,8 @@ public:
                 if (parameter.variadic && (n+1!=routine->parameters.size() || !compound(type)
                     || info(type,parameter.name.location).kind!=CompoundKind::array || info(type,parameter.name.location).rank!=1))
                     throw Error("E_TYPE",parameter.name.location,"params requires a final rank-one array parameter");
-                body.signature.parameters.push_back({0,type,parameter.by_reference,parameter.variadic,parameter.read_only});
+                body.signature.parameters.push_back({0,type,parameter.by_reference,parameter.variadic,parameter.read_only,
+                    parameter.name.spelling.empty() ? parameter.name.text : parameter.name.spelling});
             }
             if(routine->owner.empty()){
                 auto& overloads=global_overloads_[qualified];
@@ -2125,7 +2126,7 @@ private:
         if(property->static_member){const auto member=helper.signature.name;helper.signature.name=info(owner,property->name.location).name+".$static."+member;module_.static_methods.push_back({owner,member,module_.routines.size(),MemberAccess::private_member});}
         const auto local=[&](std::string name,Type type){const auto id=module_.locals.size();module_.locals.push_back({std::move(name),type,false});helper.signature.locals.push_back(id);return id;};
         if(!property->static_member)helper.signature.parameters.push_back({local("$self",owner),owner,info(owner,property->name.location).kind==CompoundKind::record});
-        for(const auto& index:property->indices){if(setter&&index.first.text=="value")throw Error("E_DUPLICATE",index.first.location,"Property index conflicts with the setter value parameter","Индекс свойства совпадает с параметром value метода записи");const auto type=resolve_type(*index.second);helper.signature.parameters.push_back({local(index.first.text,type),type});}
+        for(const auto& index:property->indices){if(setter&&index.first.text=="value")throw Error("E_DUPLICATE",index.first.location,"Property index conflicts with the setter value parameter","Индекс свойства совпадает с параметром value метода записи");const auto type=resolve_type(*index.second);helper.signature.parameters.push_back({local(index.first.text,type),type,false,false,false,index.first.spelling.empty() ? index.first.text : index.first.spelling});}
         if(setter)helper.signature.parameters.push_back({local("value",result),result});else helper.signature.result_local=local("$result",result);
         const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));property_expression_bindings_.push_back({id,property,std::move(expression),std::move(setter),owner});return id;
     }
@@ -2520,7 +2521,17 @@ private:
             result.arguments.push_back(convert(expression(*source.arguments[i],parameters[i]),parameters[i]));
         countries_expression(result,owner,CountriesMethod::construct);
     }
+    Type parameter_info_type(SourceLocation location) {
+        for(std::size_t index=0;index<module_.types.size();++index)
+            if(module_.types[index].name==parameter_info_class_name)return static_cast<Type>(64+index);
+        if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+        module_.types.push_back(parameter_info_class());
+        const auto type=static_cast<Type>(63+module_.types.size());
+        (void)sequence_type(CompoundKind::array,type);
+        return type;
+    }
     Type reflection_type(SourceLocation location) {
+        (void)parameter_info_type(location);
         for(std::size_t i=0;i<module_.types.size();++i)
             if(module_.types[i].name==property_info_class_name)return static_cast<Type>(64+i);
         (void)countries_type(country_attribute_name,location);
@@ -2536,13 +2547,19 @@ private:
         using M=ReflectionMethod;
         const auto receiver=result.left->type;
         const bool descriptor=receiver==Type::type_descriptor;
-        if(!descriptor && (!compound(receiver) || info(receiver,result.location).name!=property_info_class_name))return false;
+        const bool parameter=compound(receiver) && info(receiver,result.location).name==parameter_info_class_name;
+        if(!descriptor && !parameter && (!compound(receiver) || info(receiver,result.location).name!=property_info_class_name))return false;
         std::optional<M> method;
         bool property=false;
         if(descriptor){
             if(source.token.text=="getproperty")method=M::get_property;
             if(source.token.text=="getproperties")method=M::get_properties;
             if(source.token.text=="basetype"){method=M::base_type;property=true;}
+        }else if(parameter){
+            if(source.token.text=="name"){method=M::name;property=true;}
+            if(source.token.text=="parametertype"){method=M::parameter_type;property=true;}
+            if(source.token.text=="position"){method=M::parameter_position;property=true;}
+            if(source.token.text=="tostring")method=M::to_string;
         }else{
             static const std::map<std::string,M> properties{{"name",M::name},{"propertytype",M::property_type},
                 {"declaringtype",M::declaring_type},{"reflectedtype",M::reflected_type},
@@ -2552,6 +2569,7 @@ private:
             }
             if(source.token.text=="getvalue")method=source.arguments.size()==2 ? M::get_value_indexed : M::get_value;
             if(source.token.text=="setvalue")method=source.arguments.size()==3 ? M::set_value_indexed : M::set_value;
+            if(source.token.text=="getindexparameters")method=M::get_index_parameters;
             if(source.token.text=="getcustomattributes")method=source.arguments.size()==2 ? M::attributes_typed : M::attributes;
             if(source.token.text=="isdefined")method=M::is_defined;
             if(source.token.text=="tostring")method=M::to_string;
@@ -2559,7 +2577,7 @@ private:
         if(!method)return false;
         if(property && source.kind!=SyntaxExprKind::field)throw Error("E_TYPE",result.location,
             "Reflection property cannot be called","Свойство отражения нельзя вызвать как подпрограмму");
-        const auto owner=reflection_type(result.location);
+        const auto owner=parameter ? parameter_info_type(result.location) : reflection_type(result.location);
         const auto signature=*reflection_signature(module_.types,owner,*method);
         if(source.arguments.size()+1!=signature.parameters.size())throw Error("E_TYPE",result.location,
             "Wrong reflection method argument count","Неверное число аргументов метода отражения");
@@ -4765,6 +4783,8 @@ private:
             return countries_type(system_attribute_name,syntax.token.location);
         if(syntax.kind=="propertyinfo" && (syntax.system_qualified || imported_units_.contains("system.reflection")))
             return reflection_type(syntax.token.location);
+        if(syntax.kind=="parameterinfo" && (syntax.system_qualified || imported_units_.contains("system.reflection")))
+            return parameter_info_type(syntax.token.location);
         if (syntax.kind=="shortstring" && syntax.named && syntax.unit.empty() && !syntax.system_qualified)
             return short_string_type(max_short_string_capacity);
         if (syntax.kind=="$short_string") {
@@ -5684,6 +5704,8 @@ private:
         do {
  {
             auto type = resolve_type(*source.constructed);
+            if(!source.array_construction && compound(type) && info(type,result->location).name==parameter_info_class_name)
+                throw Error("E_TYPE",result->location,"ParameterInfo has no accessible constructor","У ParameterInfo нет доступного конструктора");
             if(!source.array_construction && compound(type) && info(type,result->location).abstract_class)
                 throw Error("E_TYPE",result->location,"Cannot create an instance of the abstract class '"+info(type,result->location).display_name+"'",
                     "Нельзя создать экземпляр абстрактного класса '"+info(type,result->location).display_name+"'");

@@ -5,6 +5,7 @@
 #include "runtime_values.hpp"
 #include "file_encoding.hpp"
 #include "dbcs.hpp"
+#include "reflection.hpp"
 #include <new>
 namespace abc {
 namespace {
@@ -79,6 +80,10 @@ bool reflected_type_valid(const Program& program,const ReflectedType& type){
     if(!valid_target(program,type.target))return false;
     if(!type.implementation)return type.source==Type::invalid;
     if(type.implementation==runtime_type_implementation)return type.target==Type::type_descriptor && type.source==Type::invalid;
+    if(type.implementation==property_info_runtime_implementation || type.implementation==parameter_info_runtime_implementation)
+        return compound(type.target) && type.source==Type::invalid
+            && (type.implementation==property_info_runtime_implementation ? property_info_shape(type_info(program,type.target))
+                : parameter_info_shape(type_info(program,type.target)));
     if(type.implementation>=2 && type.implementation<=13)return compound(type.target) && type_info(program,type.target).kind==CompoundKind::encoding && type.source==Type::invalid;
     if(type.implementation>=18 && type.implementation<=21)return compound(type.target) && type_info(program,type.target).kind==CompoundKind::equality_comparer && type.source==Type::invalid && type.implementation==equality_implementation(program,type_info(program,type.target).element);
     if(type.implementation==16 || type.implementation==17)return compound(type.target) && type_info(program,type.target).kind==CompoundKind::comparer && type.source==Type::invalid;
@@ -118,6 +123,10 @@ ReflectedType reflected_value_type(const Program& program,const Value& value,Typ
                 if(!reflected_type_valid(program,descriptor))throw runtime_error(RuntimeError::invalid_bytecode,location);
                 return descriptor.target==Type::invalid ? ReflectedType{} : ReflectedType{Type::type_descriptor,runtime_type_implementation};
             }
+            if(const auto* nested=std::get_if<std::shared_ptr<Aggregate>>(&current->items.front()->value);nested && *nested){
+                const auto& payload=type_info(program,(*nested)->type);
+                if(payload.name==property_info_class_name || payload.name==parameter_info_class_name){current=*nested;continue;}
+            }
             return {current->items.front()->type};
         }
         if(info.kind==CompoundKind::enumerator){
@@ -134,6 +143,8 @@ ReflectedType reflected_value_type(const Program& program,const Value& value,Typ
             const auto kind=current->encoding->kind;
             return {current->type,kind==TextEncodingKind::utf7 ? 13U : kind==TextEncodingKind::utf8 ? 2U : kind==TextEncodingKind::utf16_le || kind==TextEncodingKind::utf16_be ? 3U : kind==TextEncodingKind::utf32_le || kind==TextEncodingKind::utf32_be ? 4U : kind==TextEncodingKind::ascii ? 5U : static_cast<std::uint16_t>(kind)==28591 ? 7U : iso2022_code_page(static_cast<std::uint16_t>(kind)) ? 12U : iscii_code_page(static_cast<std::uint16_t>(kind)) ? 11U : kind==TextEncodingKind::gb18030 ? 10U : static_cast<std::uint16_t>(kind)==51932 ? 9U : double_byte_codec(static_cast<std::uint16_t>(kind)) ? 8U : 6U};
         }
+        if(info.name==property_info_class_name)return {current->type,property_info_runtime_implementation};
+        if(info.name==parameter_info_class_name)return {current->type,parameter_info_runtime_implementation};
         if(info.kind!=CompoundKind::sequence)return {current->type};
         if(!current->sequence)throw runtime_error(RuntimeError::invalid_bytecode,location);
         const auto& sequence=*current->sequence;
@@ -161,6 +172,8 @@ std::u16string reflected_type_name(const Program& program,const ReflectedType& t
     const auto child=[&](Type value,bool reference=false){pending.push_back({value,{},false,reference});};
     if(type.target==Type::invalid)text(u"nil");
     else if(type.implementation==runtime_type_implementation)text(u"RuntimeType");
+    else if(type.implementation==property_info_runtime_implementation)text(u"RuntimePropertyInfo");
+    else if(type.implementation==parameter_info_runtime_implementation)text(u"RuntimeParameterInfo");
     else if(type.implementation>=2 && type.implementation<=13){
         constexpr std::u16string_view names[]={u"UTF8Encoding",u"UnicodeEncoding",u"UTF32Encoding",u"ASCIIEncoding",u"SBCSCodePageEncoding",u"Latin1Encoding",u"DBCSCodePageEncoding",u"EUCJPEncoding",u"GB18030Encoding",u"ISCIIEncoding",u"ISO2022Encoding",u"UTF7Encoding"};text(std::u16string(names[type.implementation-2]));
     }

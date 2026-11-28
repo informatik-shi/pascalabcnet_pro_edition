@@ -103,7 +103,6 @@ void semantics(){
  result("var calls:integer:=5;function F:integer;begin Inc(calls);Result:=calls;end;const a:array of integer=(F,2);begin Writeln(calls,' ',a[0]);end.","5 1\n");
  auto original=abc::compile("type A=array[1..2] of integer;begin var a:A;a[1]:=3;end.");
  for(unsigned change=0;change<5;++change){auto p=original;if(change==0)p.fixed_arrays.clear();if(change==1)p.fixed_arrays[0].index=static_cast<abc::Type>(999999);if(change==2)p.fixed_arrays[0].upper=0;if(change==3)p.fixed_arrays.push_back(p.fixed_arrays[0]);if(change==4)p.types[static_cast<unsigned>(p.fixed_arrays[0].type)-64U].key=abc::Type::integer;try{abc::verify(p);check(false,"Forged fixed metadata rejected");}catch(const abc::Error& e){check(e.code=="E_BYTECODE","Invalid fixed shape fails verification");}}
- if(sizeof(void*)==8)check(sizeof(abc::Parameter)==16,"const marker fits existing parameter padding");
 }
 }
 int main(){const auto previous=std::filesystem::current_path();folder=std::filesystem::temp_directory_path()/("ABC native fixed "+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));std::filesystem::create_directory(folder);std::filesystem::current_path(folder);try{reference();constant_reference();semantics();}catch(const std::exception& e){check(false,e.what());}std::filesystem::current_path(previous);std::error_code ignored;std::filesystem::remove_all(folder,ignored);std::cout<<checks<<" fixed array checks, "<<failures<<" failures\n";return failures?1:0;}

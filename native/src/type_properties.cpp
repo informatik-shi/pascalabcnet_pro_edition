@@ -89,6 +89,10 @@ Definition definition(const Program& program,ReflectedType type,Work& work){
         result.suffix=(info.rank==2 ? u"[,]" : u"[]")+result.suffix;type.target=info.element;
     }
     if(type.implementation==1){result.name=u"RuntimeType";return result;}
+    if(type.implementation==property_info_runtime_implementation || type.implementation==parameter_info_runtime_implementation){
+        result.name=type.implementation==property_info_runtime_implementation ? u"RuntimePropertyInfo" : u"RuntimeParameterInfo";
+        result.name_space=u"System.Reflection";return result;
+    }
     if(type.implementation>=2 && type.implementation<=13){
         constexpr std::u16string_view names[]={u"UTF8Encoding",u"UnicodeEncoding",u"UTF32Encoding",u"ASCIIEncoding",u"SBCSCodePageEncoding",u"Latin1Encoding",u"DBCSCodePageEncoding",u"EUCJPEncoding",u"GB18030Encoding",u"ISCIIEncoding",u"ISO2022Encoding",u"UTF7Encoding"};
         result.name=names[type.implementation-2];result.name_space=u"System.Text";return result;
@@ -152,6 +156,7 @@ Definition definition(const Program& program,ReflectedType type,Work& work){
         if(database_null_type(info)){result.name=u"DBNull";break;}
         if(info.name==system_attribute_name){result.name=u"Attribute";break;}
         if(info.name==property_info_class_name){result.name=u"PropertyInfo";result.name_space=u"System.Reflection";break;}
+        if(info.name==parameter_info_class_name){result.name=u"ParameterInfo";result.name_space=u"System.Reflection";break;}
         if (info.kind==CompoundKind::enumeration && info.name=="system.midpointrounding") {
             result.name=u"MidpointRounding";result.name_space=u"System";break;
         }

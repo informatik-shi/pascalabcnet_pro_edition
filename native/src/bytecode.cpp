@@ -1136,8 +1136,8 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
     for (const auto& instruction : code) {
         const auto type = instruction.type;
         if((instruction.op==Op::get_field || instruction.op==Op::ref_field || instruction.op==Op::store_field)
-            && compound(type) && type_info(program,type).name==property_info_class_name)
-            invalid(instruction,"PropertyInfo fields are private runtime metadata");
+            && compound(type) && (type_info(program,type).name==property_info_class_name || type_info(program,type).name==parameter_info_class_name))
+            invalid(instruction,"Reflection fields are private runtime metadata");
         switch (instruction.op) {
         case Op::combinations: case Op::permutations: case Op::partial_permutations: case Op::cartesian_power: {
             const auto result=instruction.operand>>16,array=instruction.operand&65535U;
@@ -1700,6 +1700,9 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
             if (!compound(type) || !indexed_sequence(type_info(program,type).kind)) invalid(instruction,"Indexed sequence required");
             if (instruction.op==Op::sequence_sort && (!text_scalar(program,type_info(program,type).element) || type_info(program,type).rank!=1 || instruction.operand>1)) invalid(instruction,"Invalid sort"); break;
         case Op::make_default: case Op::store_ref: case Op::drop:
+            if(instruction.op==Op::make_default && (instruction.operand&3U)==1 && compound(type)
+                && type_info(program,type).name==parameter_info_class_name)
+                invalid(instruction,"ParameterInfo cannot be constructed by user code");
             if (!valid_value_type(program,type) || (instruction.op==Op::make_default && ((instruction.operand&3U)>2 || (instruction.operand>>2U)!=((instruction.operand&3U)==2?0:record_initializer_operand(program,type))))) invalid(instruction,"Invalid value type");
             if (instruction.op==Op::make_default && (instruction.operand&3U)==1 && compound(type) && type_info(program,type).kind==CompoundKind::object_class
                     && (type_info(program,type).abstract_class || has_parameterless_constructor(program,type)))
@@ -2491,6 +2494,9 @@ void verify(const Program& program) {
         if(type.name==property_info_class_name && (!property_info_shape(type)
             || std::ranges::count(program.types,type.name,&TypeInfo::name)!=1))
             throw Error("E_BYTECODE",{},"Invalid PropertyInfo metadata","Недопустимое описание PropertyInfo");
+        if(type.name==parameter_info_class_name && (!parameter_info_shape(type)
+            || std::ranges::count(program.types,type.name,&TypeInfo::name)!=1))
+            throw Error("E_BYTECODE",{},"Invalid ParameterInfo metadata","Недопустимое описание ParameterInfo");
         if(type.name=="$system.dbnull" && (!database_null_type(type) || !type.abstract_class
             || type.key!=Type::invalid || !type.fields.empty()
             || std::count_if(program.types.begin(),program.types.end(),database_null_type)!=1))

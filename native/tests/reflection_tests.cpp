@@ -24,6 +24,23 @@ void execute(std::string_view source) {
 }
 
 int main() {
+    for(const auto member:{"Name","Position","ParameterType","ToString"})
+        expect_error([&]{execute(std::string("uses System.Reflection;begin var parameter:ParameterInfo;Writeln(parameter.")+member+");end.");},"E_NIL");
+    for(const auto source:{
+        "uses System.Reflection;begin var parameter:=new ParameterInfo;end.",
+        "uses System.Reflection;begin var parameter:ParameterInfo;Writeln(parameter.Name());end.",
+        "uses System.Reflection;begin var parameter:ParameterInfo;parameter.Position:=1;end."})
+        expect_error([&]{(void)abc::compile(source);},"E_TYPE");
+    auto parameter_program=abc::compile("type C=class public function Get(IndexValue:integer):integer:=IndexValue;property Item[position:integer]:integer read Get;end;begin Writeln(typeof(C).GetProperty('Item').GetIndexParameters[0].Name);end.");
+    auto invalid_parameter_shape=parameter_program;
+    for(auto& type:invalid_parameter_shape.types)if(type.name==abc::parameter_info_class_name)type.fields[2].type=abc::Type::real;
+    expect_error([&]{abc::verify(invalid_parameter_shape);},"E_BYTECODE");
+    auto exposed_parameter=parameter_program;
+    for(auto& instruction:exposed_parameter.code)if(instruction.op==abc::Op::reflection_call
+        && exposed_parameter.types[static_cast<unsigned>(instruction.type)-64U].name==abc::parameter_info_class_name){
+        instruction.op=abc::Op::get_field;instruction.operand=0;break;
+    }
+    expect_error([&]{abc::verify(exposed_parameter);},"E_BYTECODE");
     expect_error([]{execute("type C=class public property Value:integer read 1;end;begin var instance:=new C;typeof(C).GetProperty('Value').SetValue(instance,2);end.");},"E_ARGUMENT");
     for(const auto target:{"nil","7"})
         expect_error([&]{execute(std::string("type C=class public x:integer;property Value:integer read x write x;end;begin typeof(C).GetProperty('Value').SetValue(")+target+",1);end.");},"E_TARGET");

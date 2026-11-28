@@ -89,6 +89,20 @@ std::shared_ptr<Aggregate> property(Values& values,Type owner,ReflectedType targ
     values.reflected_properties[key]=result;
     return result;
 }
+auto parameter_cache_key(Values& values,ReflectedType target,std::int32_t index,std::int32_t position) {
+    const auto serial=static_cast<std::uint64_t>(index)*16U+static_cast<unsigned>(position);
+    if(serial>=INT32_MAX)throw runtime_error(RuntimeError::allocation_limit,values.location);
+    // Nonnegative keys identify properties; negative keys identify their index parameters.
+    return std::pair{target,-1-static_cast<std::int32_t>(serial)};
+}
+std::shared_ptr<Aggregate> parameter_info(Values& values,Type owner,ReflectedType target,std::int32_t index,std::int32_t position) {
+    const auto key=parameter_cache_key(values,target,index,position);
+    if(auto cached=values.reflected_properties[key].lock())return cached;
+    auto result=std::get<std::shared_ptr<Aggregate>>(values.zero(owner,true));
+    result->items[0]->value=target;result->items[1]->value=index;result->items[2]->value=position;
+    values.reflected_properties[key]=result;
+    return result;
+}
 const Aggregate& require_property(Values& values,const Value& value) {
     const auto& result=std::get<std::shared_ptr<Aggregate>>(value);
     if(!result || result->nil)throw runtime_error(RuntimeError::nil_reference,values.location);
@@ -232,6 +246,23 @@ bool property_info_shape(const TypeInfo& shape) {
             return left.name==right.name && left.type==right.type && left.access==right.access && !left.global;
         });
 }
+TypeInfo parameter_info_class() {
+    TypeInfo result{std::string(parameter_info_class_name),CompoundKind::object_class,Type::invalid,
+        {{"$owner",Type::type_descriptor,false,MemberAccess::private_member},
+         {"$index",Type::integer,false,MemberAccess::private_member},
+         {"$position",Type::integer,false,MemberAccess::private_member}}};
+    result.display_name="System.Reflection.ParameterInfo";
+    return result;
+}
+bool parameter_info_shape(const TypeInfo& shape) {
+    const auto expected=parameter_info_class();
+    return shape.name==expected.name && shape.kind==expected.kind && shape.element==Type::invalid
+        && shape.key==Type::invalid && !shape.abstract_class && shape.display_name==expected.display_name
+        && shape.fields.size()==expected.fields.size()
+        && std::ranges::equal(shape.fields,expected.fields,[](const auto& left,const auto& right){
+            return left.name==right.name && left.type==right.type && left.access==right.access && !left.global;
+        });
+}
 
 void verify_property_metadata(const Program& program) {
     std::set<std::pair<Type,std::size_t>> declaration_order;
@@ -286,8 +317,15 @@ void verify_property_metadata(const Program& program) {
 }
 
 std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeInfo>& types,Type owner,ReflectionMethod method) {
-    if(!compound(owner) || static_cast<unsigned>(owner)-64U>=types.size()
-        || !property_info_shape(types[static_cast<unsigned>(owner)-64U]))return {};
+    if(!compound(owner) || static_cast<unsigned>(owner)-64U>=types.size())return {};
+    using M=ReflectionMethod;
+    if(parameter_info_shape(types[static_cast<unsigned>(owner)-64U])){
+        if(method==M::name || method==M::to_string)return ReflectionSignature{{owner},Type::string};
+        if(method==M::parameter_type)return ReflectionSignature{{owner},Type::type_descriptor};
+        if(method==M::parameter_position)return ReflectionSignature{{owner},Type::integer};
+        return {};
+    }
+    if(!property_info_shape(types[static_cast<unsigned>(owner)-64U]))return {};
     const auto object=named_type(types,"object");
     const auto objects=array_type(types,object);
     const auto properties=array_type(types,owner);
@@ -295,10 +333,16 @@ std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeIn
     if(object==Type::invalid || types[static_cast<unsigned>(object)-64U].kind!=CompoundKind::boxed_object
         || objects==Type::invalid || properties==Type::invalid || attribute==Type::invalid
         || !countries_class_shape(types,types[static_cast<unsigned>(attribute)-64U]))return {};
-    using M=ReflectionMethod;
     switch(method){
     case M::get_property:return ReflectionSignature{{Type::type_descriptor,Type::string},owner};
     case M::get_properties:return ReflectionSignature{{Type::type_descriptor},properties};
+    case M::get_index_parameters:{
+        const auto parameter=named_type(types,parameter_info_class_name);
+        const auto parameters=array_type(types,parameter);
+        if(parameter==Type::invalid || parameters==Type::invalid
+            || !parameter_info_shape(types[static_cast<unsigned>(parameter)-64U]))return {};
+        return ReflectionSignature{{owner},parameters};
+    }
     case M::name:case M::to_string:return ReflectionSignature{{owner},Type::string};
     case M::property_type:case M::declaring_type:case M::reflected_type:return ReflectionSignature{{owner},Type::type_descriptor};
     case M::can_read:case M::can_write:return ReflectionSignature{{owner},Type::boolean};
@@ -314,6 +358,7 @@ std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeIn
     case M::attribute_hash:return ReflectionSignature{{named_type(types,system_attribute_name)},Type::integer};
     case M::attribute_default:return ReflectionSignature{{named_type(types,system_attribute_name)},Type::boolean};
     case M::attribute_type_id:return ReflectionSignature{{named_type(types,system_attribute_name)},object};
+    case M::parameter_type:case M::parameter_position:return {};
     }
     return {};
 }
@@ -322,6 +367,26 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
     using M=ReflectionMethod;
     const auto& types=values.program.types;
     const auto signature=*reflection_signature(types,owner,method);
+    if(parameter_info_shape(type_info(values.program,owner))){
+        const auto& metadata=require_property(values,arguments[0]);
+        const auto reflected=std::get<ReflectedType>(metadata.items[0]->value);
+        const auto index=static_cast<std::size_t>(std::get<std::int32_t>(metadata.items[1]->value));
+        const auto position=static_cast<std::size_t>(std::get<std::int32_t>(metadata.items[2]->value));
+        if(!reflected_type_valid(values.program,reflected) || reflected.implementation || !compound(reflected.target))
+            throw runtime_error(RuntimeError::invalid_bytecode,values.location);
+        const auto members=properties(values,reflected.target);
+        if(index>=members.size() || position>=members[index].indices.size())
+            throw runtime_error(RuntimeError::invalid_bytecode,values.location);
+        const auto& member=members[index];
+        if(method==M::parameter_type)return ReflectedType{member.indices[position]};
+        if(method==M::parameter_position)return static_cast<std::int32_t>(position);
+        const auto accessor=member.getter ? *member.getter : *member.setter;
+        const auto& parameter=values.program.routines[accessor].parameters[position+(member.static_member ? 0U : 1U)];
+        const auto name=from_utf8(parameter.display_name.empty() ? values.program.locals[parameter.local].name : parameter.display_name);
+        if(method==M::name)return name;
+        if(method==M::to_string)return property_signature_type(values,member.indices[position],options)+u" "+name;
+        throw runtime_error(RuntimeError::invalid_bytecode,values.location);
+    }
     if(method>=M::attribute_equals){
         const auto& receiver=std::get<std::shared_ptr<Aggregate>>(arguments[0]);
         if(!receiver || receiver->nil)throw runtime_error(RuntimeError::nil_reference,values.location);
@@ -338,6 +403,8 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
     }
     if(method==M::base_type){
         const auto target=descriptor(values,arguments[0]);
+        if(target.implementation==property_info_runtime_implementation || target.implementation==parameter_info_runtime_implementation)
+            return ReflectedType{target.target};
         if(target.implementation || !compound(target.target))unsupported(values.location);
         const auto& shape=type_info(values.program,target.target);
         if(shape.kind==CompoundKind::boxed_object)return ReflectedType{};
@@ -384,6 +451,17 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
     case M::reflected_type:return reflected;
     case M::can_read:return native_country || member.getter.has_value();
     case M::can_write:return member.setter.has_value();
+    case M::get_index_parameters:{
+        const auto parameter=type_info(values.program,signature.result).element;
+        const auto empty_key=parameter_cache_key(values,reflected,static_cast<std::int32_t>(index),15);
+        if(member.indices.empty())if(auto cached=values.reflected_properties[empty_key].lock())return cached;
+        auto result=values.array(signature.result,0);
+        for(std::size_t position=0;position<member.indices.size();++position)
+            result->items.push_back(values.cell(parameter,parameter_info(values,parameter,reflected,
+                static_cast<std::int32_t>(index),static_cast<std::int32_t>(position))));
+        if(member.indices.empty())values.reflected_properties[empty_key]=result;
+        return result;
+    }
     case M::to_string:{
         auto result=property_signature_type(values,member.type,options)+u" "+from_utf8(member.display_name.empty() ? member.name : member.display_name);
         if(!member.indices.empty()){
