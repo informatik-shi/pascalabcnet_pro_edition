@@ -5,12 +5,15 @@
 #include "runtime_values.hpp"
 #include "scalar_serialization.hpp"
 #include "type_names.hpp"
+#include "optional_attribute.hpp"
+#include "value_hash.hpp"
 #include <set>
 #include <tuple>
 #include <limits>
 #include <algorithm>
 #include <type_traits>
 #include <cmath>
+#include <bit>
 
 namespace abc {
 namespace {
@@ -410,6 +413,13 @@ std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeIn
     if(!compound(owner) || static_cast<unsigned>(owner)-64U>=types.size())return {};
     using M=ReflectionMethod;
     if(parameter_info_shape(types[static_cast<unsigned>(owner)-64U])){
+        if(method==M::attributes || method==M::attributes_typed || method==M::is_defined){
+            const auto object=named_type(types,"object"),objects=array_type(types,object),optional=named_type(types,optional_attribute_name);
+            if(object==Type::invalid || types[static_cast<unsigned>(object)-64U].kind!=CompoundKind::boxed_object || objects==Type::invalid
+                || optional==Type::invalid || !optional_attribute_shape(types,types[static_cast<unsigned>(optional)-64U]))return {};
+            if(method==M::attributes)return ReflectionSignature{{owner,Type::boolean},objects};
+            return ReflectionSignature{{owner,Type::type_descriptor,Type::boolean},method==M::is_defined ? Type::boolean : objects};
+        }
         if(method==M::name || method==M::to_string)return ReflectionSignature{{owner},Type::string};
         if(method==M::parameter_type)return ReflectionSignature{{owner},Type::type_descriptor};
         if(method==M::parameter_position)return ReflectionSignature{{owner},Type::integer};
@@ -508,6 +518,24 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
         if(method==M::parameter_position)return static_cast<std::int32_t>(position);
         const auto accessor=member.getter ? *member.getter : *member.setter;
         const auto& parameter=values.program.routines[accessor].parameters[position+(member.static_member ? 0U : 1U)];
+        if(method==M::attributes || method==M::attributes_typed || method==M::is_defined){
+            const auto optional=named_type(types,optional_attribute_name);
+            bool matches=bool(parameter.reflected_default);
+            if(method!=M::attributes){
+                const auto filter=std::get<ReflectedType>(arguments[1]);
+                if(filter.target==Type::invalid)throw Error("E_ARGUMENT",values.location,"Parameter attribute type filter cannot be null",
+                    "Тип атрибута в фильтре параметра не может быть nil");
+                matches=matches && !filter.implementation
+                    && (filter.target==optional || class_reference_compatible(types,optional,filter.target));
+            }
+            if(method==M::is_defined)return matches;
+            auto result=values.array(signature.result,0);
+            if(matches){
+                const auto object=type_info(values.program,signature.result).element;
+                result->items.push_back(values.cell(object,values.box_value(object,optional,values.zero(optional,true))));
+            }
+            return result;
+        }
         if(method==M::parameter_in || method==M::parameter_out)return false;
         if(method==M::parameter_optional || method==M::parameter_has_default)return bool(parameter.reflected_default);
         if(method==M::parameter_default || method==M::parameter_raw_default){
@@ -532,6 +560,14 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
         if(!receiver || receiver->nil)throw runtime_error(RuntimeError::nil_reference,values.location);
         if(method==M::attribute_type_id)return values.box_value(signature.result,Type::type_descriptor,ReflectedType{receiver->type});
         if(method==M::attribute_default)return false;
+        if(type_info(values.program,receiver->type).name==optional_attribute_name){
+            if(method==M::attribute_hash){
+                ValueHashWork work{values,options};
+                return std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(value_hash(work,Value{ReflectedType{receiver->type}})));
+            }
+            const auto& other=std::get<std::shared_ptr<Aggregate>>(arguments[1]);
+            return other && !other->nil && !other->items.empty() && other->items[0]->type==receiver->type;
+        }
         if(type_info(values.program,receiver->type).name!=country_attribute_name)
             throw Error("E_UNSUPPORTED",values.location,"Equality of this attribute type is not implemented",
                 "Равенство атрибутов этого типа ещё не перенесено");

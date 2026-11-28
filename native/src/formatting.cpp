@@ -25,6 +25,7 @@
 #include "ini_file.hpp"
 #include "string_builder.hpp"
 #include "type_names.hpp"
+#include "optional_attribute.hpp"
 #include <array>
 #include <charconv>
 #include <type_traits>
@@ -143,6 +144,7 @@ class ObjectWriter {
             if(const auto rendered=class_to_string_override(values,Value{object},object->type,options))
                 append(string_text(*rendered));
             else if(actual.name==country_attribute_name)append(u"(Countries.Att)");
+            else if(actual.name==optional_attribute_name)append(u"(System.Runtime.InteropServices.OptionalAttribute)");
             else class_contents(object,actual);
         }
         else if(ordinal_range_type(info))append(ordinal_range_text(object));

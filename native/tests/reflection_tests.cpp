@@ -1,5 +1,6 @@
 #include "abc/core.hpp"
 #include "../src/reflection.hpp"
+#include "../src/optional_attribute.hpp"
 #include <iostream>
 #include <sstream>
 
@@ -24,6 +25,20 @@ void execute(std::string_view source) {
 }
 
 int main() {
+    for(const auto call:{"GetCustomAttributes(False)","GetCustomAttributes(typeof(integer),False)","IsDefined(typeof(integer),False)"})
+        expect_error([&]{execute(std::string("uses System.Reflection;begin var p:ParameterInfo;Writeln(p.")+call+");end.");},"E_NIL");
+    for(const auto call:{"GetCustomAttributes(nil,False)","IsDefined(nil,False)"})
+        expect_error([&]{execute(std::string("type C=class public function Get(n:integer:=7):integer:=n;property Item[n:integer]:integer read Get;end;begin var p:=typeof(C).GetProperty('Item').GetIndexParameters[0];p.")+call+";end.");},"E_ARGUMENT");
+    for(const auto call:{"GetHashCode","Equals(nil)","Match(nil)","IsDefaultAttribute","TypeId"})
+        expect_error([&]{execute(std::string("uses System.Runtime.InteropServices;begin var a:OptionalAttribute;Writeln(a.")+call+");end.");},"E_NIL");
+    for(const auto source:{
+        "uses System.Runtime.InteropServices;type Child=class(OptionalAttribute)end;begin end.",
+        "uses System.Runtime.InteropServices;begin var a:=new OptionalAttribute(1);end."})
+        expect_error([&]{(void)abc::compile(source);},"E_TYPE");
+    auto optional_metadata=abc::compile("uses System.Runtime.InteropServices;begin var a:=new OptionalAttribute;Writeln(a.GetType.FullName);end.");
+    auto bad_optional=optional_metadata;
+    for(auto& type:bad_optional.types)if(type.name==abc::optional_attribute_name)type.key=abc::Type::invalid;
+    expect_error([&]{abc::verify(bad_optional);},"E_BYTECODE");
     for(const auto member:{"IsIn","IsOut","IsOptional","HasDefaultValue","DefaultValue","RawDefaultValue"}){
         expect_error([&]{execute(std::string("uses System.Reflection;begin var p:ParameterInfo;Writeln(p.")+member+");end.");},"E_NIL");
         expect_error([&]{(void)abc::compile(std::string("uses System.Reflection;begin var p:ParameterInfo;Writeln(p.")+member+"());end.");},"E_TYPE");

@@ -3469,8 +3469,17 @@ OLE Automation. Присваивание записи переменной `Obje
 по умолчанию, в том числе встроенные. Для `string[3]` метаданные хранят
 полную строку, а обычный вызов сохраняет исходное усечение до трёх символов.
 Константы неизменяемы и проверяются вместе с сигнатурами до исполнения.
+`ParameterInfo.GetCustomAttributes` и `IsDefined` поддерживают исходный
+`OptionalAttribute` у константного параметра. Каждый запрос создаёт новый
+массив и новый атрибут. Фильтры `Attribute`, `OptionalAttribute` и другие
+известные типы сверены с оригиналом; неатрибутный тип даёт пустой результат,
+а `nil` вызывает двуязычную ошибку аргумента. Нативный
+`System.Runtime.InteropServices.OptionalAttribute` имеет открытый пустой
+конструктор и закрыт для наследования. `Equals`, `Match`, `TypeId`,
+`IsDefaultAttribute`, согласованное хеширование и коллекции сохраняют
+семантику исходного атрибута; оператор `=` остаётся сравнением ссылок.
 Пользовательские наследники классов метаданных ещё не перенесены и
-отклоняются явно. Атрибуты параметров, остальные
+отклоняются явно. Произвольные атрибуты параметров, остальные
 виды членов `MemberInfo` ещё переносятся. `ToString` включает типы индексов.
 Аргументы `GetValue` и `SetValue` преобразуют перечисления через исходный
 тип `Integer`: допустимы расширения и преобразования между разными
@@ -3488,6 +3497,8 @@ OLE Automation. Присваивание записи переменной `Obje
 [Тест записи свойств](tests/fixtures/property-set-value-compat.pas).
 [Тест параметров индекса](tests/fixtures/parameter-info-compat.pas).
 [Тест значений по умолчанию](tests/fixtures/parameter-defaults-compat.pas).
+[Тест атрибутов параметров](tests/fixtures/parameter-attributes-compat.pas).
+[Тест атрибута в коллекциях](tests/fixtures/optional-attribute-collections-compat.pas).
 [Тест константных форм](tests/fixtures/parameter-constant-forms-compat.pas).
 [Тест строкового параметра](tests/fixtures/parameter-short-default-compat.pas).
 [Тест владельца параметра](tests/fixtures/parameter-member-compat.pas).

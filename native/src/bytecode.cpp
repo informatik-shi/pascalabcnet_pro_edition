@@ -12,6 +12,7 @@
 #include "sql_binary.hpp"
 #include "countries.hpp"
 #include "reflection.hpp"
+#include "optional_attribute.hpp"
 #include "decimal.hpp"
 #include "binary_file.hpp"
 #include "scalar_serialization.hpp"
@@ -2497,9 +2498,12 @@ void verify(const Program& program) {
         if(type.name==member_info_class_name && (!member_info_shape(type)
             || std::ranges::count(program.types,type.name,&TypeInfo::name)!=1))
             throw Error("E_BYTECODE",{},"Invalid MemberInfo metadata","Недопустимое описание MemberInfo");
+        if(type.name==optional_attribute_name && (!optional_attribute_shape(program.types,type)
+            || std::ranges::count(program.types,type.name,&TypeInfo::name)!=1))
+            throw Error("E_BYTECODE",{},"Invalid OptionalAttribute metadata","Недопустимое описание OptionalAttribute");
         if(type.kind==CompoundKind::object_class && compound(type.key) && valid_value_type(program,type.key)){
             const auto& parent=type_info(program,type.key);
-            if((parent.name==member_info_class_name || parent.name==property_info_class_name || parent.name==parameter_info_class_name)
+            if((parent.name==member_info_class_name || parent.name==property_info_class_name || parent.name==parameter_info_class_name || parent.name==optional_attribute_name)
                 && !(type.name==property_info_class_name && parent.name==member_info_class_name))
                 throw Error("E_BYTECODE",{},"Unsupported reflection metadata subclass","Неподдерживаемый наследник класса метаданных отражения");
         }

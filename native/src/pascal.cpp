@@ -23,6 +23,7 @@
 #include "sql_binary.hpp"
 #include "countries.hpp"
 #include "reflection.hpp"
+#include "optional_attribute.hpp"
 #include "decimal.hpp"
 #include "fixed_array.hpp"
 #include "type_names.hpp"
@@ -387,7 +388,7 @@ public:
         if (accept("uses")) {
             do {
                 auto module = name();while(accept("."))module.text+="."+name().text;
-                if (module.text != "pabcsystem" && module.text != "arrays" && module.text != "collections" && module.text != "system.reflection"
+                if (module.text != "pabcsystem" && module.text != "arrays" && module.text != "collections" && module.text != "system.reflection" && module.text != "system.runtime.interopservices"
                     && module.text != "filesoperations" && module.text != "events" && module.text != "pointrect" && module.text != "school" && module.text != "system" && module.text != "system.text" && module.text != "system.numerics" && module.text != "system.data.sqltypes" && module.text != "inifile" && module.text != "oberon00system" && module.text != "sockets" && module.text != "clientserver" && module.text != "utils" && module.text != "countries")
                     throw Error("E_UNSUPPORTED", module.location, "Unit is not ported yet: '" + module.text + "'");
                 if (module.text == "collections") root.collections_imported = true;
@@ -723,6 +724,14 @@ private:
                     result->kind=name().text;
                     if(result->kind!="complex")
                         throw Error("E_UNSUPPORTED",result->token.location,"Unknown or unsupported System.Numerics type");
+                }
+                else if(result->kind=="runtime") {
+                    expect(".");const auto ns=name();
+                    if(ns.text!="interopservices")throw Error("E_UNSUPPORTED",ns.location,"This System.Runtime namespace is not implemented",
+                        "Это пространство имён System.Runtime ещё не перенесено");
+                    expect(".");result->kind=name().text;
+                    if(result->kind!="optionalattribute")throw Error("E_UNSUPPORTED",result->token.location,"This interop attribute type is not implemented",
+                        "Этот тип атрибута взаимодействия ещё не перенесён");
                 }
                 else if(result->kind=="reflection") {
                     expect(".");
@@ -1762,6 +1771,9 @@ private:
                 if(database_null_type(info(candidate,declaration->token.location)))
                     throw Error("E_TYPE",declaration->token.location,"DBNull cannot be inherited","От DBNull нельзя наследоваться");
                 const auto& parent_name=info(candidate,declaration->token.location).name;
+                if(parent_name==optional_attribute_name)
+                    throw Error("E_TYPE",declaration->token.location,"OptionalAttribute is sealed and cannot be inherited",
+                        "OptionalAttribute является запечатанным классом, от него нельзя наследоваться");
                 if(parent_name==member_info_class_name || parent_name==property_info_class_name || parent_name==parameter_info_class_name)
                     throw Error("E_UNSUPPORTED",declaration->token.location,"User-defined reflection metadata subclasses are not implemented",
                         "Пользовательские наследники классов метаданных отражения ещё не перенесены");
@@ -2564,6 +2576,14 @@ private:
             result.arguments.push_back(convert(expression(*source.arguments[i],parameters[i]),parameters[i]));
         countries_expression(result,owner,CountriesMethod::construct);
     }
+    Type optional_attribute_type(SourceLocation location) {
+        for(std::size_t index=0;index<module_.types.size();++index)
+            if(module_.types[index].name==optional_attribute_name)return static_cast<Type>(64+index);
+        const auto parent=countries_type(system_attribute_name,location);
+        if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+        module_.types.push_back(optional_attribute_class(parent));
+        return static_cast<Type>(63+module_.types.size());
+    }
     Type parameter_info_type(SourceLocation location) {
         for(std::size_t index=0;index<module_.types.size();++index)
             if(module_.types[index].name==parameter_info_class_name)return static_cast<Type>(64+index);
@@ -2638,6 +2658,8 @@ private:
             if(source.token.text=="hasdefaultvalue"){method=M::parameter_has_default;property=true;}
             if(source.token.text=="defaultvalue"){method=M::parameter_default;property=true;}
             if(source.token.text=="rawdefaultvalue"){method=M::parameter_raw_default;property=true;}
+            if(source.token.text=="getcustomattributes")method=source.arguments.size()==2 ? M::attributes_typed : M::attributes;
+            if(source.token.text=="isdefined")method=M::is_defined;
             if(source.token.text=="tostring")method=M::to_string;
         }else{
             static const std::map<std::string,M> properties{{"name",M::name},{"propertytype",M::property_type},
@@ -2658,6 +2680,8 @@ private:
             "Reflection property cannot be called","Свойство отражения нельзя вызвать как подпрограмму");
         const auto reflected=reflection_type(result.location);
         if(*method==M::parameter_default || *method==M::parameter_raw_default)(void)dbnull_type(result.location);
+        if(parameter && (*method==M::attributes || *method==M::attributes_typed || *method==M::is_defined))
+            (void)optional_attribute_type(result.location);
         const auto owner=parameter || member ? receiver : reflected;
         const auto bound=reflection_signature(module_.types,owner,*method);
         if(!bound)throw Error("E_TYPE",result.location,"This member is unavailable on the static reflection type",
@@ -4873,6 +4897,8 @@ private:
             return parameter_info_type(syntax.token.location);
         if(syntax.kind=="memberinfo" && (syntax.system_qualified || imported_units_.contains("system.reflection")))
             return member_info_type(syntax.token.location);
+        if(syntax.kind=="optionalattribute" && (syntax.system_qualified || imported_units_.contains("system.runtime.interopservices")))
+            return optional_attribute_type(syntax.token.location);
         if (syntax.kind=="shortstring" && syntax.named && syntax.unit.empty() && !syntax.system_qualified)
             return short_string_type(max_short_string_capacity);
         if (syntax.kind=="$short_string") {
@@ -5636,7 +5662,8 @@ private:
     std::unique_ptr<hir::Expr> class_member(std::unique_ptr<hir::Expr> result,const SyntaxExpr& source,Type expected,bool dynamic_dispatch=true) {
         const auto receiver=result->left->type;
         if((countries_object(receiver,result->location,country_attribute_name)
-            || countries_object(receiver,result->location,system_attribute_name)) && bind_native_attribute_member(*result,source)){
+            || countries_object(receiver,result->location,system_attribute_name)
+            || (compound(receiver) && info(receiver,result->location).name==optional_attribute_name)) && bind_native_attribute_member(*result,source)){
             return result;
         }
         if(countries_object(receiver,result->location,country_class_name)){
@@ -5792,6 +5819,9 @@ private:
         do {
  {
             auto type = resolve_type(*source.constructed);
+            if(!source.array_construction && compound(type) && info(type,result->location).name==optional_attribute_name
+                && !source.arguments.empty())throw Error("E_TYPE",result->location,"OptionalAttribute constructor takes no arguments",
+                    "Конструктор OptionalAttribute не принимает аргументов");
             if(!source.array_construction && compound(type) && info(type,result->location).name==parameter_info_class_name)
                 throw Error("E_TYPE",result->location,"ParameterInfo has no accessible constructor","У ParameterInfo нет доступного конструктора");
             if(!source.array_construction && compound(type) && info(type,result->location).abstract_class)
@@ -6060,11 +6090,18 @@ private:
             && source.left->left->token.text=="system" && !lookup(source.left->left->token)
             && (source.token.text=="memberinfo" || source.token.text=="propertyinfo" || source.token.text=="parameterinfo");
     }
+    bool optional_attribute_cast_name(const SyntaxExpr& source) const {
+        return source.token.text=="optionalattribute" && source.left && source.left->kind==SyntaxExprKind::field
+            && source.left->token.text=="interopservices" && source.left->left && source.left->left->kind==SyntaxExprKind::field
+            && source.left->left->token.text=="runtime" && source.left->left->left && source.left->left->left->kind==SyntaxExprKind::name
+            && source.left->left->left->token.text=="system" && !lookup(source.left->left->left->token);
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_member_chain(const SyntaxExpr& source,Type expected){
         std::vector<const SyntaxExpr*> chain;const auto* base=&source;
         while((base->kind==SyntaxExprKind::field || base->kind==SyntaxExprKind::member_call) && base->left){
             if(!base->type_arguments.empty())break;
             if(reflection_cast_name(*base))break;
+            if(optional_attribute_cast_name(*base))break;
             if(base->token.text=="value" && dbnull_name(*base->left))break;
             if(guid_owner(*base->left)!=Type::invalid)break;
             if(date_offset_owner(*base->left)!=Type::invalid)break;
@@ -6161,6 +6198,17 @@ private:
         if(source.left->kind==SyntaxExprKind::name && source.left->token.text=="$inherited")
             return bind_inherited_expression(source,expected,std::move(result));
         (void)expected;
+        if(!result->left && optional_attribute_cast_name(source)){
+            if(source.arguments.size()!=1)throw Error("E_TYPE",result->location,"OptionalAttribute conversion requires one value",
+                "Для приведения к OptionalAttribute нужно одно значение");
+            const auto target=optional_attribute_type(result->location);
+            auto input=expression(*source.arguments.front());
+            if(boxed_object(input->type,result->location)){
+                const auto object=input->type;return object_conversion(std::move(input),target,object);
+            }
+            if(class_reference_compatible(module_.types,target,input->type))return interface_conversion(std::move(input),target,true);
+            return convert(std::move(input),target,true);
+        }
         if(!result->left && reflection_cast_name(source)){
             if(source.arguments.size()!=1)throw Error("E_TYPE",result->location,"Reflection class conversion requires one value",
                 "Для приведения к классу метаданных отражения нужно одно значение");
@@ -6982,11 +7030,14 @@ private:
         else if(source.token.text=="tinifile" && imported_units_.contains("inifile"))cast=inifile_type(result.location);
         else if(imported_units_.contains("countries") && (source.token.text=="country" || source.token.text=="att"))
             cast=countries_type(source.token.text=="country" ? country_class_name : country_attribute_name,result.location);
-        else if(imported_units_.contains("system.reflection")){
+        else if(imported_units_.contains("system.reflection")
+            && (source.token.text=="memberinfo" || source.token.text=="propertyinfo" || source.token.text=="parameterinfo")){
             if(source.token.text=="memberinfo")cast=member_info_type(result.location);
             if(source.token.text=="propertyinfo")cast=reflection_type(result.location);
             if(source.token.text=="parameterinfo")cast=parameter_info_type(result.location);
         }
+        else if(imported_units_.contains("system.runtime.interopservices") && source.token.text=="optionalattribute")
+            cast=optional_attribute_type(result.location);
         if(cast==Type::invalid)return false;
         if(source.arguments.size()!=1)throw Error("E_TYPE",result.location,callable_type(cast) ? "Callable constructor requires one matching routine value" : "Interface conversion requires one value");
         auto input=expression(*source.arguments[0],cast);
@@ -7503,6 +7554,13 @@ private:
             auto left = result->left->type;
             auto right = result->right->type;
             const auto& op = result->operation;
+            if((op=="=" || op=="<>") && left!=right){
+                if(boxed_object(left,result->location) && right==Type::type_descriptor){
+                    result->right=convert(std::move(result->right),left);right=left;
+                }else if(left==Type::type_descriptor && boxed_object(right,result->location)){
+                    result->left=convert(std::move(result->left),right);left=right;
+                }
+            }
             if (is_decimal(left)||is_decimal(right)) return bind_decimal_binary(*result,is_decimal(left)?left:right);
             if (is_date_offset(left)||is_date_offset(right)) return bind_offset_binary(*result);
             if (is_calendar(left)||is_calendar(right)) return bind_calendar_binary(*result);
