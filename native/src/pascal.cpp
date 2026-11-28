@@ -736,7 +736,7 @@ private:
                 else if(result->kind=="reflection") {
                     expect(".");
                     result->kind=name().text;
-                    if(result->kind!="propertyinfo" && result->kind!="parameterinfo" && result->kind!="memberinfo")throw Error("E_UNSUPPORTED",result->token.location,
+                    if(result->kind!="propertyinfo" && result->kind!="parameterinfo" && result->kind!="memberinfo" && result->kind!="parameterattributes")throw Error("E_UNSUPPORTED",result->token.location,
                         "This System.Reflection type is not implemented","Этот тип System.Reflection ещё не перенесён");
                 }
                 else if(result->kind=="collections"){expect(".");const auto generic=name();if(generic.text!="generic")throw Error("E_UNSUPPORTED",generic.location,"Unknown System.Collections namespace");expect(".");result->kind=name().text;if(result->kind!="dictionary" && result->kind!="sorteddictionary" && result->kind!="sortedlist" && result->kind!="keyvaluepair" && result->kind!="ienumerable" && result->kind!="ienumerator" && result->kind!="list" && result->kind!="hashset" && result->kind!="sortedset" && result->kind!="icomparer" && result->kind!="comparer" && result->kind!="iequalitycomparer" && result->kind!="equalitycomparer" && result->kind!="icollection" && result->kind!="ilist" && result->kind!="iset" && result->kind!="idictionary")throw Error("E_UNSUPPORTED",result->token.location,"Unknown generic collection type");}
@@ -1460,7 +1460,7 @@ private:
             } else if (accept(".")) {
                 // Some standard members share spellings with Pascal keywords.
                 const auto field = is("write") || is("writeln") || is("readln") || is("foreach") || is("default")
-                    || is("array") || is("except") || is("true") || is("false") ? consume() : name();
+                    || is("array") || is("except") || is("true") || is("false") || is("in") || is("out") ? consume() : name();
                 result = make_expression(SyntaxExprKind::field, field, std::move(result));
             } else if (accept("(")) {
                 if (result->kind==SyntaxExprKind::name) result->kind=SyntaxExprKind::call;
@@ -2620,6 +2620,23 @@ private:
         module_.types.push_back(optional_attribute_class(parent));
         return static_cast<Type>(63+module_.types.size());
     }
+    Type reflection_enum(std::string_view name,SourceLocation location) {
+        const auto full_name="system.reflection."+std::string(name);
+        for(std::size_t index=0;index<module_.types.size();++index)
+            if(module_.types[index].name==full_name)return static_cast<Type>(64+index);
+        if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+        module_.types.push_back(reflection_enum_type(full_name));
+        const auto type=static_cast<Type>(63+module_.types.size());
+        enum_ready_members_[type]=module_.types.back().enum_members.size();return type;
+    }
+    bool reflection_enum_name(const SyntaxExpr& source) const {
+        if(source.token.text!="parameterattributes")return false;
+        if(source.kind==SyntaxExprKind::name)return !lookup(source.token) && !aliases_.contains(source.token.text)
+            && imported_units_.contains("system.reflection");
+        return source.left && source.left->kind==SyntaxExprKind::field && source.left->token.text=="reflection"
+            && source.left->left && source.left->left->kind==SyntaxExprKind::name
+            && source.left->left->token.text=="system" && !lookup(source.left->left->token);
+    }
     Type parameter_info_type(SourceLocation location) {
         for(std::size_t index=0;index<module_.types.size();++index)
             if(module_.types[index].name==parameter_info_class_name)return static_cast<Type>(64+index);
@@ -2690,6 +2707,8 @@ private:
             if(source.token.text=="member"){method=M::parameter_member;property=true;}
             if(source.token.text=="isin"){method=M::parameter_in;property=true;}
             if(source.token.text=="isout"){method=M::parameter_out;property=true;}
+            if(source.token.text=="isretval"){method=M::parameter_retval;property=true;}
+            if(source.token.text=="attributes"){method=M::parameter_attributes;property=true;}
             if(source.token.text=="isoptional"){method=M::parameter_optional;property=true;}
             if(source.token.text=="hasdefaultvalue"){method=M::parameter_has_default;property=true;}
             if(source.token.text=="defaultvalue"){method=M::parameter_default;property=true;}
@@ -2715,6 +2734,7 @@ private:
         if(property && source.kind!=SyntaxExprKind::field)throw Error("E_TYPE",result.location,
             "Reflection property cannot be called","Свойство отражения нельзя вызвать как подпрограмму");
         const auto reflected=reflection_type(result.location);
+        if(*method==M::parameter_attributes)(void)reflection_enum("parameterattributes",result.location);
         if(*method==M::parameter_default || *method==M::parameter_raw_default)(void)dbnull_type(result.location);
         if(parameter && (*method==M::attributes || *method==M::attributes_typed || *method==M::is_defined))
             (void)optional_attribute_type(result.location);
@@ -4767,6 +4787,10 @@ private:
         enum_initializing_=previous;return owner;
     }
     std::unique_ptr<hir::Expr> enum_expression(Type owner,EnumMethod method,std::vector<std::unique_ptr<hir::Expr>> arguments,SourceLocation location) {
+        if(info(owner,location).name==parameter_attributes_type_name
+            && (method==EnumMethod::low || method==EnumMethod::high || method==EnumMethod::low_value || method==EnumMethod::high_value))
+            throw Error("E_TYPE",location,"Low and High do not accept this system enumeration",
+                "Low и High не принимают это системное перечисление");
         auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::enum_call;result->location=location;
         result->type=enum_result(owner,method);result->operation_type=owner;result->local=static_cast<std::size_t>(method);
         const auto other=method==EnumMethod::has_flag && arguments.size()==2 ? arguments[1]->type : Type::invalid;
@@ -4776,10 +4800,14 @@ private:
         result->arguments=std::move(arguments);return result;
     }
     bool enum_static_member(hir::Expr& result,const SyntaxExpr& source) {
-        if(source.left->kind!=SyntaxExprKind::name || lookup(source.left->token))return false;
-        const auto alias=aliases_.find(source.left->token.text);
-        if(alias==aliases_.end() || !enumeration(alias->second))return false;
-        const auto owner=alias->second;const auto& members=info(owner,result.location).enum_members;
+        Type owner=Type::invalid;
+        if(source.left->kind==SyntaxExprKind::name && !lookup(source.left->token)){
+            const auto alias=aliases_.find(source.left->token.text);
+            if(alias!=aliases_.end() && enumeration(alias->second))owner=alias->second;
+        }
+        if(owner==Type::invalid && reflection_enum_name(*source.left))owner=reflection_enum(source.left->token.text,result.location);
+        if(owner==Type::invalid)return false;
+        const auto& members=info(owner,result.location).enum_members;
         const auto found=std::find_if(members.begin(),members.end(),[&](const auto& member){return member.name==source.token.text;});
         if(found==members.end() || static_cast<std::size_t>(found-members.begin())>=enum_ready_members_.at(owner))
             throw Error("E_NAME",result.location,"Unknown enumeration member");
@@ -4788,23 +4816,36 @@ private:
         result.type=enum_initializing_ ? Type::integer : owner;
         result.value=enum_initializing_ ? Value{found->value} : Value{EnumValue{owner,found->value}};return true;
     }
+    std::unique_ptr<hir::Expr> enumeration_conversion(Type target,std::unique_ptr<hir::Expr> value,SourceLocation location) {
+        if(boxed_object(value->type,location)){
+            const auto object=value->type;return object_conversion(std::move(value),target,object);
+        }
+        if(info(target,location).name==parameter_attributes_type_name){
+            if(value->type==target)return value;
+            if(value->type!=Type::integer)throw Error("E_TYPE",location,"Reflection enumeration conversion requires Int32 or Object",
+                "Для приведения к перечислению отражения нужно значение Int32 или Object");
+        }
+        if(enumeration(value->type)){
+            const auto owner=value->type;std::vector<std::unique_ptr<hir::Expr>> input;input.push_back(std::move(value));
+            value=enum_expression(owner,EnumMethod::ordinal,std::move(input),location);
+        }else if(!integer_type(value->type))throw Error("E_TYPE",location,"Enumeration conversion requires an integer",
+            "Для приведения к перечислению нужно целочисленное значение");
+        if(value->type!=Type::integer){
+            auto cast=std::make_unique<hir::Expr>();cast->kind=hir::ExprKind::call;cast->location=location;
+            cast->arguments.push_back(std::move(value));bind_builtin(*cast,"integer","pabcsystem");value=std::move(cast);
+        }
+        std::vector<std::unique_ptr<hir::Expr>> arguments;arguments.push_back(std::move(value));
+        return enum_expression(target,EnumMethod::construct,std::move(arguments),location);
+    }
     bool bind_enumeration(hir::Expr& result,std::string_view name,std::string_view unit={}) {
         if(!unit.empty() && unit!="pabcsystem")return false;
         const auto alias=aliases_.find(std::string(name));
         const auto enum_owner=alias!=aliases_.end()?alias->second:
+            name=="parameterattributes" && unit.empty() && imported_units_.contains("system.reflection")?reflection_enum(name,result.location):
             name=="midpointrounding" && unit.empty()?midpoint_rounding_type(result.location):Type::invalid;
         if(unit.empty() && enumeration(enum_owner)) {
             if(result.arguments.size()!=1)throw Error("E_TYPE",result.location,"Wrong enumeration argument count");
-            auto& value=result.arguments[0];
-            if(enumeration(value->type)) {
-                std::vector<std::unique_ptr<hir::Expr>> input;const auto owner=value->type;input.push_back(std::move(value));
-                value=enum_expression(owner,EnumMethod::ordinal,std::move(input),result.location);
-            } else if(!integer_type(value->type))throw Error("E_TYPE",result.location,"Enumeration conversion requires an integer");
-            if(value->type!=Type::integer) {
-                auto cast=std::make_unique<hir::Expr>();cast->kind=hir::ExprKind::call;cast->location=result.location;
-                cast->arguments.push_back(std::move(value));bind_builtin(*cast,"integer","pabcsystem");value=std::move(cast);
-            }
-            auto bound=enum_expression(enum_owner,EnumMethod::construct,std::move(result.arguments),result.location);
+            auto bound=enumeration_conversion(enum_owner,std::move(result.arguments[0]),result.location);
             result=std::move(*bound);return true;
         }
         if(result.arguments.size()!=1 || !enumeration(result.arguments[0]->type))return false;
@@ -4931,6 +4972,8 @@ private:
             return reflection_type(syntax.token.location);
         if(syntax.kind=="parameterinfo" && (syntax.system_qualified || imported_units_.contains("system.reflection")))
             return parameter_info_type(syntax.token.location);
+        if(syntax.kind=="parameterattributes" && (syntax.system_qualified || imported_units_.contains("system.reflection")))
+            return reflection_enum(syntax.kind,syntax.token.location);
         if(syntax.kind=="memberinfo" && (syntax.system_qualified || imported_units_.contains("system.reflection")))
             return member_info_type(syntax.token.location);
         if(syntax.kind=="optionalattribute" && (syntax.system_qualified || imported_units_.contains("system.runtime.interopservices")))
@@ -6136,6 +6179,7 @@ private:
         std::vector<const SyntaxExpr*> chain;const auto* base=&source;
         while((base->kind==SyntaxExprKind::field || base->kind==SyntaxExprKind::member_call) && base->left){
             if(!base->type_arguments.empty())break;
+            if(reflection_enum_name(*base->left) || (base->kind==SyntaxExprKind::member_call && reflection_enum_name(*base)))break;
             if(reflection_cast_name(*base))break;
             if(optional_attribute_cast_name(*base))break;
             if(base->token.text=="value" && dbnull_name(*base->left))break;
@@ -6234,6 +6278,12 @@ private:
         if(source.left->kind==SyntaxExprKind::name && source.left->token.text=="$inherited")
             return bind_inherited_expression(source,expected,std::move(result));
         (void)expected;
+        if(!result->left && source.kind==SyntaxExprKind::member_call && reflection_enum_name(source)){
+            const auto type=reflection_enum(source.token.text,result->location);
+            if(source.arguments.size()!=1)throw Error("E_TYPE",result->location,"Enumeration conversion requires one value",
+                "Для приведения к перечислению нужно одно значение");
+            return enumeration_conversion(type,expression(*source.arguments.front()),result->location);
+        }
         if(!result->left && optional_attribute_cast_name(source)){
             if(source.arguments.size()!=1)throw Error("E_TYPE",result->location,"OptionalAttribute conversion requires one value",
                 "Для приведения к OptionalAttribute нужно одно значение");

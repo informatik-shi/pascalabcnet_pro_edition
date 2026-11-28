@@ -39,9 +39,32 @@ int main() {
     auto bad_optional=optional_metadata;
     for(auto& type:bad_optional.types)if(type.name==abc::optional_attribute_name)type.key=abc::Type::invalid;
     expect_error([&]{abc::verify(bad_optional);},"E_BYTECODE");
-    for(const auto member:{"IsIn","IsOut","IsOptional","HasDefaultValue","DefaultValue","RawDefaultValue"}){
+    for(const auto member:{"IsIn","IsOut","IsRetval","Attributes","IsOptional","HasDefaultValue","DefaultValue","RawDefaultValue"}){
         expect_error([&]{execute(std::string("uses System.Reflection;begin var p:ParameterInfo;Writeln(p.")+member+");end.");},"E_NIL");
         expect_error([&]{(void)abc::compile(std::string("uses System.Reflection;begin var p:ParameterInfo;Writeln(p.")+member+"());end.");},"E_TYPE");
+    }
+    auto flag_metadata=abc::compile("uses System.Reflection;begin Writeln(ParameterAttributes.Optional);end.");
+    for(const auto input:{"byte(16)","shortint(16)","smallint(16)","word(16)","longword(16)","int64(16)","uint64(16)","single(16)","real(16)","char(16)","true","Other.Many"})
+        expect_error([&]{(void)abc::compile(std::string("uses System.Reflection;type Other=(One=1,Many=4112);begin var inputValue:=")+input+";Writeln(ParameterAttributes(inputValue));end.");},"E_TYPE");
+    for(const auto input:{"byte(16)","int64(16)","'bad'","true"})
+        expect_error([&]{execute(std::string("uses System.Reflection;begin var boxed:Object:=")+input+";Writeln(ParameterAttributes(boxed));end.");},"E_CAST");
+    expect_error([]{execute("uses System.Reflection;begin var boxed:Object;Writeln(ParameterAttributes(boxed));end.");},"E_NIL");
+    for(const auto operation:{"Low","High"})
+        expect_error([&]{(void)abc::compile(std::string("uses System.Reflection;begin var flags:=ParameterAttributes.Optional;Writeln(")+operation+"(flags));end.");},"E_TYPE");
+    expect_error([]{(void)abc::compile("type Alias=System.Reflection.ParameterAttributes;begin Writeln(High(Alias));end.");},"E_TYPE");
+    auto forged_bounds=abc::compile("uses System.Reflection;begin var flags:=ParameterAttributes.Optional;Writeln(Succ(flags));end.");
+    for(auto& instruction:forged_bounds.code)if(instruction.op==abc::Op::enum_call
+        && instruction.operand==static_cast<std::size_t>(abc::EnumMethod::successor))instruction.operand=static_cast<std::size_t>(abc::EnumMethod::high_value);
+    expect_error([&]{abc::verify(forged_bounds);},"E_BYTECODE");
+    for(unsigned change=0;change<4;++change){
+        auto forged=flag_metadata;
+        for(auto& type:forged.types)if(type.name==abc::parameter_attributes_type_name){
+            if(change==0)type.enum_members[5].value=17;
+            if(change==1)type.enum_flags=false;
+            if(change==2)type.enum_members[0].text="Zero";
+            if(change==3)type.display_name="Wrong";
+        }
+        expect_error([&]{abc::verify(forged);},"E_BYTECODE");
     }
     auto default_metadata=abc::compile("type C=class public function GetValue(IndexValue:integer:=7):integer:=IndexValue;property Item[n:integer]:integer read GetValue;end;begin Writeln(typeof(C).GetProperty('Item').GetIndexParameters[0].DefaultValue);end.");
     for(unsigned change=0;change<5;++change){

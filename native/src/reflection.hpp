@@ -8,12 +8,14 @@ struct Values;
 inline constexpr std::string_view property_info_class_name="$system.reflection.propertyinfo";
 inline constexpr std::string_view member_info_class_name="$system.reflection.memberinfo";
 inline constexpr std::string_view parameter_info_class_name="$system.reflection.parameterinfo";
+inline constexpr std::string_view parameter_attributes_type_name="system.reflection.parameterattributes";
 inline constexpr std::uint32_t property_info_runtime_implementation=22,parameter_info_runtime_implementation=23;
 enum class ReflectionMethod {
     get_property, get_property_typed, get_property_indices, get_property_typed_indices, get_properties, name, property_type, declaring_type, reflected_type,
     can_read, can_write, get_value, get_value_indexed, attributes, attributes_typed,
     is_defined, to_string, base_type, set_value, set_value_indexed, get_index_parameters, parameter_type, parameter_position, parameter_member,
     parameter_in, parameter_out, parameter_optional, parameter_has_default, parameter_default, parameter_raw_default,
+    parameter_attributes, parameter_retval,
     attribute_equals, attribute_hash, attribute_default, attribute_type_id
 };
 struct ReflectionSignature { std::vector<Type> parameters;Type result; };
@@ -23,6 +25,8 @@ TypeInfo property_info_class(Type parent);
 bool property_info_shape(const std::vector<TypeInfo>& types,const TypeInfo& shape);
 TypeInfo parameter_info_class();
 bool parameter_info_shape(const TypeInfo& shape);
+TypeInfo reflection_enum_type(std::string_view name);
+bool reflection_enum_shape(const TypeInfo& shape);
 void verify_property_metadata(const Program& program);
 bool parameter_default_valid(const Program& program,const Parameter& parameter);
 std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeInfo>& types,Type owner,ReflectionMethod method);

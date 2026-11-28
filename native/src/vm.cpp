@@ -1495,6 +1495,10 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
                     break;
                 }
                 const auto item=object->items.empty() ? std::shared_ptr<Cell>{} : object->items.front();
+                if(item && enumeration(program,payload) && (item->type==Type::integer || enumeration(program,item->type))){
+                    const auto number=item->type==Type::integer ? std::get<std::int32_t>(item->value) : std::get<EnumValue>(item->value).value;
+                    stack.push_back(EnumValue{payload,number});break;
+                }
                 if (!item || (item->type!=payload
                     && (!class_reference || !class_reference_compatible(program.types,item->type,payload))))
                     throw Error("E_CAST",instruction.location,"Object cannot be converted to the requested type",
