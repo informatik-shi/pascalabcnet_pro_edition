@@ -4,12 +4,19 @@
 #include "files.hpp"
 #include "runtime_values.hpp"
 #include "stdlib.hpp"
+#include "value_hash.hpp"
+#include <bit>
 
 namespace abc {
 namespace {
 constexpr std::array country_parameters{Type::string,Type::string,Type::integer,Type::string};
 constexpr std::array attribute_parameters{Type::integer};
 constexpr std::array<std::string_view,4> property_names{"название","столица","население","континент"};
+Type object_type(const std::vector<TypeInfo>& types) {
+    for(std::size_t index=0;index<types.size();++index)
+        if(types[index].name=="object" && types[index].kind==CompoundKind::boxed_object)return static_cast<Type>(64+index);
+    return Type::invalid;
+}
 
 std::u16string database_path(FileContext& files,const ExecutionOptions& options,SourceLocation location) {
     constexpr auto relative=u"Databases/Страны.csv";
@@ -100,7 +107,7 @@ bool countries_class_shape(const std::vector<TypeInfo>& types,const TypeInfo& sh
 }
 
 bool countries_method_valid(const std::vector<TypeInfo>& types,Type owner,CountriesMethod method) {
-    if(!compound(owner) || static_cast<unsigned>(owner)-64U>=types.size() || method>CountriesMethod::continent)return false;
+    if(!compound(owner) || static_cast<unsigned>(owner)-64U>=types.size() || method>CountriesMethod::get_hash_code)return false;
     const auto& shape=types[static_cast<unsigned>(owner)-64U];
     if(method==CountriesMethod::load){
         if(shape.kind!=CompoundKind::array || shape.rank!=1 || !compound(shape.element)
@@ -108,12 +115,14 @@ bool countries_method_valid(const std::vector<TypeInfo>& types,Type owner,Countr
         const auto& country=types[static_cast<unsigned>(shape.element)-64U];
         return country.name==country_class_name && countries_class_shape(types,country);
     }
+    if(method==CountriesMethod::equals && object_type(types)==Type::invalid)return false;
     return countries_class_shape(types,shape) && (shape.name==country_class_name
         || (shape.name==country_attribute_name && method==CountriesMethod::construct));
 }
 
-std::vector<Type> countries_parameters(Type owner,const TypeInfo& shape,CountriesMethod method) {
+std::vector<Type> countries_parameters(const std::vector<TypeInfo>& types,Type owner,const TypeInfo& shape,CountriesMethod method) {
     if(method==CountriesMethod::load)return {};
+    if(method==CountriesMethod::equals)return {owner,object_type(types)};
     if(method!=CountriesMethod::construct)return {owner};
     if(shape.name==country_class_name)return {country_parameters.begin(),country_parameters.end()};
     return {attribute_parameters.begin(),attribute_parameters.end()};
@@ -121,6 +130,8 @@ std::vector<Type> countries_parameters(Type owner,const TypeInfo& shape,Countrie
 
 Type countries_result(Type owner,CountriesMethod method) {
     if(method==CountriesMethod::construct || method==CountriesMethod::load)return owner;
+    if(method==CountriesMethod::equals)return Type::boolean;
+    if(method==CountriesMethod::get_hash_code)return Type::integer;
     return country_parameters[static_cast<std::size_t>(method)-static_cast<std::size_t>(CountriesMethod::name)];
 }
 
@@ -136,6 +147,16 @@ Value countries_invoke(Values& values,FileContext& files,const ExecutionOptions&
     if(method==CountriesMethod::load)return load_countries(values,files,options,owner);
     const auto& object=std::get<std::shared_ptr<Aggregate>>(arguments.front());
     if(!object || object->nil)throw runtime_error(RuntimeError::nil_reference,values.location);
+    if(method==CountriesMethod::get_hash_code){
+        ValueHashWork work{values,options};
+        return std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(value_hash(work,arguments.front())));
+    }
+    if(method==CountriesMethod::equals){
+        const auto& other=std::get<std::shared_ptr<Aggregate>>(arguments[1]);
+        if(!other || other->nil || other->items.empty())return false;
+        const auto& item=*other->items.front();
+        return item.type==owner && object==std::get<std::shared_ptr<Aggregate>>(item.value);
+    }
     const auto index=static_cast<std::size_t>(method)-static_cast<std::size_t>(CountriesMethod::name);
     return object->items[index]->value;
 }

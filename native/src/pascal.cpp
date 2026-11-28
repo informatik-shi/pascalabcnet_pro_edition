@@ -388,7 +388,8 @@ public:
         if (accept("uses")) {
             do {
                 auto module = name();while(accept("."))module.text+="."+name().text;
-                if (module.text != "pabcsystem" && module.text != "arrays" && module.text != "collections" && module.text != "system.reflection" && module.text != "system.runtime.interopservices"
+                if (module.text != "pabcsystem" && module.text != "arrays" && module.text != "collections" && module.text != "system.collections.generic"
+                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices"
                     && module.text != "filesoperations" && module.text != "events" && module.text != "pointrect" && module.text != "school" && module.text != "system" && module.text != "system.text" && module.text != "system.numerics" && module.text != "system.data.sqltypes" && module.text != "inifile" && module.text != "oberon00system" && module.text != "sockets" && module.text != "clientserver" && module.text != "utils" && module.text != "countries")
                     throw Error("E_UNSUPPORTED", module.location, "Unit is not ported yet: '" + module.text + "'");
                 if (module.text == "collections") root.collections_imported = true;
@@ -2607,7 +2608,7 @@ private:
         return true;
     }
     void bind_countries_constructor(hir::Expr& result,const SyntaxExpr& source,Type owner) {
-        const auto parameters=countries_parameters(owner,info(owner,result.location),CountriesMethod::construct);
+        const auto parameters=countries_parameters(module_.types,owner,info(owner,result.location),CountriesMethod::construct);
         if(source.arguments.size()!=parameters.size())throw Error("E_TYPE",result.location,"Wrong Countries constructor argument count",
             "Неверное число аргументов конструктора из модуля Countries");
         for(std::size_t i=0;i<parameters.size();++i)
@@ -5753,6 +5754,17 @@ private:
             return result;
         }
         if(countries_object(receiver,result->location,country_class_name)){
+            if(source.token.text=="equals" || source.token.text=="gethashcode"){
+                const auto method=source.token.text=="equals" ? CountriesMethod::equals : CountriesMethod::get_hash_code;
+                if(method==CountriesMethod::equals)(void)object_type(result->location);
+                const auto parameters=countries_parameters(module_.types,receiver,info(receiver,result->location),method);
+                if(source.arguments.size()+1!=parameters.size())throw Error("E_TYPE",result->location,
+                    "Wrong Country method argument count","Неверное число аргументов метода Country");
+                result->arguments.push_back(std::move(result->left));
+                for(std::size_t index=0;index<source.arguments.size();++index)
+                    result->arguments.push_back(convert(expression(*source.arguments[index],parameters[index+1]),parameters[index+1]));
+                countries_expression(*result,receiver,method);return result;
+            }
             if(const auto property=country_property(source.token.text)){
                 if(source.kind==SyntaxExprKind::member_call || source.kind==SyntaxExprKind::call)
                     throw Error("E_TYPE",result->location,"A Country property cannot be called","Свойство Country нельзя вызвать как подпрограмму");

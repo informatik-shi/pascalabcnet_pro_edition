@@ -622,7 +622,7 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
         case Op::countries_call: {
             const auto method=static_cast<CountriesMethod>(instruction.operand);
             const auto& shape=type_info(program,instruction.type);
-            std::vector<Value> arguments(countries_parameters(instruction.type,shape,method).size());
+            std::vector<Value> arguments(countries_parameters(program.types,instruction.type,shape,method).size());
             for(auto i=arguments.rbegin();i!=arguments.rend();++i)*i=pop();
             stack.push_back(countries_invoke(values,files,options,instruction.type,method,arguments));
             break;

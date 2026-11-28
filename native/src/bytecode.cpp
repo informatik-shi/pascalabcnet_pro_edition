@@ -1388,7 +1388,7 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
                 invalid(instruction,"Invalid DBNull value");
             break;
         case Op::countries_call:
-            if(instruction.operand>static_cast<std::size_t>(CountriesMethod::continent)
+            if(instruction.operand>static_cast<std::size_t>(CountriesMethod::get_hash_code)
                 || !countries_method_valid(program.types,type,static_cast<CountriesMethod>(instruction.operand)))
                 invalid(instruction,"Invalid Countries call metadata");
             break;
@@ -2079,7 +2079,7 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
         case Op::database_null: stack.push_back(instruction.type); break;
         case Op::countries_call: {
             const auto method=static_cast<CountriesMethod>(instruction.operand);
-            const auto parameters=countries_parameters(instruction.type,type_info(program,instruction.type),method);
+            const auto parameters=countries_parameters(program.types,instruction.type,type_info(program,instruction.type),method);
             for(auto i=parameters.rbegin();i!=parameters.rend();++i)require(*i);
             stack.push_back(countries_result(instruction.type,method));
             break;

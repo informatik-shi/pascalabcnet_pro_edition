@@ -1,6 +1,7 @@
 #include "abc/core.hpp"
 #include "../src/reflection.hpp"
 #include "../src/optional_attribute.hpp"
+#include "../src/countries.hpp"
 #include <iostream>
 #include <sstream>
 
@@ -25,6 +26,16 @@ void execute(std::string_view source) {
 }
 
 int main() {
+    for(const auto call:{"Equals(nil)","GetHashCode","GetHashCode()"})
+        expect_error([&]{execute(std::string("uses Countries;begin var value:Country;Writeln(value.")+call+");end.");},"E_NIL");
+    for(const auto call:{"Equals()","Equals(1,2)","GetHashCode(1)"})
+        expect_error([&]{(void)abc::compile(std::string("uses Countries;begin var value:Country;Writeln(value.")+call+");end.");},"E_TYPE");
+    auto country_hash=abc::compile("uses Countries;begin var value:=new Country('A','B',1,'C');Writeln(value.GetHashCode);end.");
+    auto forged_country_call=country_hash;
+    for(auto& instruction:forged_country_call.code)if(instruction.op==abc::Op::countries_call
+        && instruction.operand==static_cast<std::size_t>(abc::CountriesMethod::get_hash_code))
+        instruction.operand=static_cast<std::size_t>(abc::CountriesMethod::equals);
+    expect_error([&]{abc::verify(forged_country_call);},"E_BYTECODE");
     for(const auto member:{"MemberType","Attributes","IsSpecialName"}){
         expect_error([&]{execute(std::string("uses System.Reflection;begin var p:PropertyInfo;Writeln(p.")+member+");end.");},"E_NIL");
         expect_error([&]{(void)abc::compile(std::string("uses System.Reflection;begin var p:PropertyInfo;Writeln(p.")+member+"());end.");},"E_TYPE");
