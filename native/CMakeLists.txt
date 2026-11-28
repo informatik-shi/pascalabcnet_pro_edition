@@ -191,6 +191,9 @@ if(BUILD_TESTING)
     set_tests_properties(property_index_conversions PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
     add_test(NAME property_value_conversions COMMAND abc_property_index_tests --setters)
     set_tests_properties(property_value_conversions PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+    add_test(NAME property_enum_index_conversions COMMAND abc_property_index_tests --enums)
+    add_test(NAME property_enum_value_conversions COMMAND abc_property_index_tests --enums --setters)
+    set_tests_properties(property_enum_index_conversions property_enum_value_conversions PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
     add_executable(abc_method_value_tests tests/method_value_tests.cpp)
     target_link_libraries(abc_method_value_tests PRIVATE abc_core)
     if(MSVC)
@@ -957,6 +960,9 @@ if(BUILD_TESTING)
     add_test(NAME parameter_info_compatibility COMMAND ${CMAKE_COMMAND}
         "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
         -DABC_FIXTURE_NAME=parameter-info-compat -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdlib.cmake")
+    add_test(NAME reflection_enum_edges_compatibility COMMAND ${CMAKE_COMMAND}
+        "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+        -DABC_FIXTURE_NAME=reflection-enum-edges-compat -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdlib.cmake")
     add_test(NAME small_integer_compatibility COMMAND ${CMAKE_COMMAND}
         "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
         -DABC_FIXTURE_NAME=small-integers-compat -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdlib.cmake")

@@ -1,6 +1,7 @@
 #include "reflection.hpp"
 #include "countries.hpp"
 #include "interfaces.hpp"
+#include "enumeration.hpp"
 #include "runtime_values.hpp"
 #include "scalar_serialization.hpp"
 #include "type_names.hpp"
@@ -173,11 +174,13 @@ Value property_argument(Values& values,Type type,const Value& value) {
         try{return interface_cast(values,item.type,type,true,item.value);}
         catch(const Error& error){if(error.code!="E_CAST")throw;}
     }
-    if(primitive_index_widen(item.type,type))return primitive_index_value(type,item.value,values.location);
-    if((compound(type) && type_info(values.program,type).kind==CompoundKind::enumeration)
-        || (compound(item.type) && type_info(values.program,item.type).kind==CompoundKind::enumeration))
-        throw Error("E_UNSUPPORTED",values.location,"Numeric conversions of enum property arguments are not implemented",
-            "Числовые преобразования аргументов свойства перечисляемого типа ещё не перенесены");
+    const auto source_enum=enumeration(values.program,item.type),target_enum=enumeration(values.program,type);
+    const auto from=source_enum ? Type::integer : item.type,to=target_enum ? Type::integer : type;
+    if(primitive_index_widen(from,to)){
+        const auto input=source_enum ? Value{std::get<EnumValue>(item.value).value} : item.value;
+        auto converted=primitive_index_value(to,input,values.location);
+        return target_enum ? Value{EnumValue{type,std::get<std::int32_t>(converted)}} : std::move(converted);
+    }
     if(compound(type) && compound(item.type) && type_info(values.program,type).kind==CompoundKind::array
         && type_info(values.program,item.type).kind==CompoundKind::array)
         throw Error("E_UNSUPPORTED",values.location,"Array covariance for property arguments is not implemented",

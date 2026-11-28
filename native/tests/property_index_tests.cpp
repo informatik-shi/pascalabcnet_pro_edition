@@ -6,14 +6,20 @@
 #include <sstream>
 
 int main(int argc,char** argv){
-    const bool setters=argc==2 && std::string_view(argv[1])=="--setters";
-    if(argc!=1 && !setters){std::cerr<<"Unexpected conversion test arguments\n";return 1;}
-    constexpr std::array<std::pair<std::string_view,std::string_view>,12> types{{
+    bool setters=false,enums=false;
+    for(int index=1;index<argc;++index){
+        const std::string_view option=argv[index];
+        if(option=="--setters" && !setters)setters=true;
+        else if(option=="--enums" && !enums)enums=true;
+        else {std::cerr<<"Unexpected conversion test arguments\n";return 1;}
+    }
+    constexpr std::array<std::pair<std::string_view,std::string_view>,14> types{{
         {"boolean","True"},{"char","'A'"},{"shortint","shortint(1)"},{"byte","byte(1)"},
         {"smallint","smallint(1)"},{"word","word(1)"},{"integer","integer(1)"},
         {"longword","longword(1)"},{"int64","int64(1)"},{"uint64","uint64(1)"},
-        {"single","single(1)"},{"real","real(1)"}}};
-    std::ifstream reference(setters ? "reflection-value-widening.out" : "reflection-index-widening.out");
+        {"single","single(1)"},{"real","real(1)"},{"Shade","ShadeGreen"},{"OtherShade","OtherGreen"}}};
+    std::ifstream reference(enums ? (setters ? "reflection-enum-values.out" : "reflection-enum-indices.out")
+        : (setters ? "reflection-value-widening.out" : "reflection-index-widening.out"));
     if(!reference){std::cerr<<"Source property conversion reference was not found\n";return 1;}
     int failures=0,count=0;
     std::string line;
@@ -26,11 +32,12 @@ int main(int argc,char** argv){
         const auto target_type=std::find_if(types.begin(),types.end(),[&](const auto& item){return item.first==target;});
         if(input_type==types.end() || target_type==types.end()){++failures;continue;}
         ++count;
-        const auto index_source=std::string("program IndexConversionProbe;uses System;type C=class public function Get(n:")
+        const auto prefix=std::string("uses System;type Shade=(ShadeRed,ShadeGreen);OtherShade=(OtherRed,OtherGreen);");
+        const auto index_source=prefix+"C=class public function Get(n:"
             +target+"):"+target+":=n;property Item[index:"+target+"]:"+target
             +" read Get;end;begin var instance:=new C;var indices:=new object[1];indices[0]:="
             +std::string(input_type->second)+";Writeln(typeof(C).GetProperty('Item').GetValue(instance,indices).GetType.Name);end.";
-        const auto value_source=std::string("program PropertyValueConversionProbe;uses System;type C=class public stored:")
+        const auto value_source=prefix+"C=class public stored:"
             +target+";property Item:"+target+" read stored write stored;end;begin var instance:=new C;"
             +"var value:Object:="+std::string(input_type->second)+";typeof(C).GetProperty('Item').SetValue(instance,value);"
             +"Writeln(typeof(C).GetProperty('Item').GetValue(instance).GetType.Name);end.";
@@ -47,7 +54,8 @@ int main(int argc,char** argv){
             }
         }
     }
-    if(count!=144){++failures;std::cerr<<"Expected 144 source conversions, read "<<count<<'\n';}
+    const auto expected_count=enums ? 196 : 144;
+    if(count!=expected_count){++failures;std::cerr<<"Expected "<<expected_count<<" source conversions, read "<<count<<'\n';}
     std::cout<<count<<" source "<<(setters ? "property value" : "index")<<" conversions checked, "<<failures<<" failures\n";
     return failures ? 1 : 0;
 }
