@@ -26,6 +26,19 @@ void execute(std::string_view source) {
 }
 
 int main() {
+    for(const auto declaration:{
+        "var callback:integer->():=value.Add;","var callback:=value.Add;",
+        "var callback:integer->boolean:=value.Contains;","var callback:integer->():=value.RemoveAt;",
+        "var callback:()->():=value.Clear;"})
+        expect_error([&]{execute(std::string("begin var value:List<integer>;")+declaration+"end.");},"E_ARGUMENT");
+    for(const auto declaration:{
+        "var callback:int64->():=value.Add;","var callback:integer->integer:=value.Contains;",
+        "var callback:()->integer:=value.Clear;"})
+        expect_error([&]{(void)abc::compile(std::string("begin var value:List<integer>;")+declaration+"end.");},"E_TYPE");
+    auto list_method_program=abc::compile("begin var values:=new List<integer>;var appendValue:integer->():=values.Add;appendValue(7);end.");
+    auto invalid_list_capture=list_method_program;
+    for(auto& instruction:invalid_list_capture.code)if(instruction.op==abc::Op::require_method_target)instruction.operand=1;
+    expect_error([&]{abc::verify(invalid_list_capture);},"E_BYTECODE");
     for(const auto declaration:{"var callback:(Object)->boolean:=value.Equals;","var callback:=value.Equals;","var callback:()->integer:=value.GetHashCode;"})
         expect_error([&]{execute(std::string("uses Countries;begin var value:Country;")+declaration+"end.");},"E_NIL");
     for(const auto parameter:{"Country","string","integer"})

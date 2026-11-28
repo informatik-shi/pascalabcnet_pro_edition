@@ -5701,6 +5701,46 @@ private:
         result.local=static_cast<std::size_t>(found->second);
         return true;
     }
+    std::unique_ptr<hir::Expr> list_method_value(std::unique_ptr<hir::Expr> receiver,std::string_view name,
+        Type expected,SourceLocation location) {
+        const auto element=info(receiver->type,location).element;
+        const auto output=name=="contains" ? Type::boolean : Type::unit;
+        const auto operation=name=="add" ? hir::ExprKind::list_add : name=="contains" ? hir::ExprKind::list_contains
+            : name=="removeat" ? hir::ExprKind::list_remove : hir::ExprKind::list_clear;
+        std::vector<CallableParameter> parameters;
+        if(name!="clear")parameters.push_back({name=="removeat" ? Type::integer : element,false,false});
+        if(expected==Type::invalid)expected=function_type(output,parameters,location);
+        const auto& wanted=info(expected,location);
+        if(wanted.element!=output || wanted.parameters.size()!=parameters.size()
+            || !std::ranges::equal(wanted.parameters,parameters,[](const auto& left,const auto& right){
+                return left.type==right.type && left.by_reference==right.by_reference && left.variadic==right.variadic;
+            }))throw Error("E_TYPE",location,"List method does not match the callable type",
+                "Метод List не соответствует типу подпрограммы");
+        if(module_.routines.size()>=256 || module_.locals.size()+parameters.size()+2>4096)
+            throw Error("E_LIMIT",location,"Bound method resource limit exceeded","Превышен лимит ресурсов привязанного метода");
+        const auto captured=module_.locals.size();
+        module_.locals.push_back({"$native_list_receiver",receiver->type,!in_routine_});
+        hir::RoutineBody helper;helper.signature.name="$native_list_method_"+std::to_string(module_.routines.size());
+        helper.signature.result=output;helper.signature.captures.push_back(captured);
+        const auto local=[&](Type type){
+            const auto slot=module_.locals.size();module_.locals.push_back({"$argument",type,false});
+            helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;
+        };
+        auto call=std::make_unique<hir::Expr>();call->kind=operation;call->type=output;call->location=location;
+        call->left=std::make_unique<hir::Expr>();call->left->kind=hir::ExprKind::local;
+        call->left->type=receiver->type;call->left->local=captured;call->left->location=location;
+        for(const auto& parameter:parameters){
+            const auto slot=local(parameter.type);helper.signature.parameters.push_back({slot,parameter.type});
+            auto argument=std::make_unique<hir::Expr>();argument->kind=hir::ExprKind::local;
+            argument->type=parameter.type;argument->local=slot;argument->location=location;call->arguments.push_back(std::move(argument));
+        }
+        if(output!=Type::unit)helper.signature.result_local=local(output);
+        helper.body.kind=output==Type::unit ? hir::StmtKind::call : hir::StmtKind::return_stmt;
+        helper.body.location=location;helper.body.expression=std::move(call);
+        const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));
+        auto value=routine_value(id,location,expected);value->left=std::move(receiver);value->temporaries.push_back(captured);
+        return value;
+    }
     std::size_t country_method_routine(Type owner,CountriesMethod method,SourceLocation location) {
         const auto key=std::pair{owner,method};
         if(const auto found=country_method_routines_.find(key);found!=country_method_routines_.end())return found->second;
@@ -7067,6 +7107,9 @@ private:
                 if (type.kind != CompoundKind::list) throw Error("E_NAME",result->location,"Unknown array member");
                 const auto element = type.element;
                 const auto& name = source.token.text;
+                if(source.kind==SyntaxExprKind::field && (name=="add" || name=="contains" || name=="removeat" || name=="clear")
+                    && (callable_type(expected) || (expected==Type::invalid && name!="clear")))
+                    return list_method_value(std::move(result->left),name,expected,result->location);
                 const auto count = name == "clear" ? 0U : 1U;
                 if (source.arguments.size() != count) throw Error("E_TYPE",result->location,"Wrong list argument count");
                 result->type = Type::unit;
