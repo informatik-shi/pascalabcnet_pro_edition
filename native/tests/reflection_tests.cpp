@@ -24,6 +24,16 @@ void execute(std::string_view source) {
 }
 
 int main() {
+    for(const auto member:{"Name","DeclaringType","ReflectedType","ToString","GetCustomAttributes(False)","IsDefined(typeof(Attribute),False)"})
+        expect_error([&]{execute(std::string("uses System,System.Reflection;begin var m:MemberInfo;Writeln(m.")+member+");end.");},"E_NIL");
+    expect_error([]{execute("uses System.Reflection;begin var p:ParameterInfo;Writeln(p.Member);end.");},"E_NIL");
+    for(const auto source:{
+        "uses System.Reflection;begin var m:=new MemberInfo;end.",
+        "uses System.Reflection;begin var m:MemberInfo;Writeln(m.CanRead);end.",
+        "uses System.Reflection;begin var p:ParameterInfo;Writeln(p.Member());end."})
+        expect_error([&]{(void)abc::compile(source);},"E_TYPE");
+    for(const auto type:{"MemberInfo","PropertyInfo","ParameterInfo"})
+        expect_error([&]{(void)abc::compile(std::string("uses System.Reflection;type Custom=class(")+type+")end;begin end.");},"E_UNSUPPORTED");
     for(const auto member:{"Name","Position","ParameterType","ToString"})
         expect_error([&]{execute(std::string("uses System.Reflection;begin var parameter:ParameterInfo;Writeln(parameter.")+member+");end.");},"E_NIL");
     for(const auto source:{
@@ -35,6 +45,19 @@ int main() {
     auto invalid_parameter_shape=parameter_program;
     for(auto& type:invalid_parameter_shape.types)if(type.name==abc::parameter_info_class_name)type.fields[2].type=abc::Type::real;
     expect_error([&]{abc::verify(invalid_parameter_shape);},"E_BYTECODE");
+    auto invalid_member_shape=parameter_program;
+    for(auto& type:invalid_member_shape.types)if(type.name==abc::member_info_class_name)type.abstract_class=false;
+    expect_error([&]{abc::verify(invalid_member_shape);},"E_BYTECODE");
+    auto missing_member_base=parameter_program;
+    for(auto& type:missing_member_base.types)if(type.name==abc::property_info_class_name)type.key=abc::Type::invalid;
+    expect_error([&]{abc::verify(missing_member_base);},"E_BYTECODE");
+    auto forged_member_subclass=parameter_program;
+    for(std::size_t index=0;index<forged_member_subclass.types.size();++index)
+        if(forged_member_subclass.types[index].name==abc::member_info_class_name){
+            auto subclass=forged_member_subclass.types[index];subclass.name="$forged";subclass.abstract_class=false;
+            subclass.key=static_cast<abc::Type>(64+index);forged_member_subclass.types.push_back(std::move(subclass));break;
+        }
+    expect_error([&]{abc::verify(forged_member_subclass);},"E_BYTECODE");
     auto exposed_parameter=parameter_program;
     for(auto& instruction:exposed_parameter.code)if(instruction.op==abc::Op::reflection_call
         && exposed_parameter.types[static_cast<unsigned>(instruction.type)-64U].name==abc::parameter_info_class_name){

@@ -232,18 +232,32 @@ Value read_property(Values& values,const ReflectedProperty& member,Type result,
 }
 }
 
-TypeInfo property_info_class() {
+TypeInfo member_info_class() {
+    TypeInfo result{std::string(member_info_class_name),CompoundKind::object_class,Type::invalid,{}};
+    result.display_name="System.Reflection.MemberInfo";
+    result.abstract_class=true;
+    return result;
+}
+bool member_info_shape(const TypeInfo& shape) {
+    return shape.name==member_info_class_name && shape.kind==CompoundKind::object_class
+        && shape.element==Type::invalid && shape.key==Type::invalid && shape.abstract_class
+        && shape.display_name=="System.Reflection.MemberInfo" && shape.fields.empty();
+}
+TypeInfo property_info_class(Type parent) {
     TypeInfo result{std::string(property_info_class_name),CompoundKind::object_class,Type::invalid,
         {{"$owner",Type::type_descriptor,false,MemberAccess::private_member},
          {"$index",Type::integer,false,MemberAccess::private_member}}};
     result.display_name="System.Reflection.PropertyInfo";
+    result.key=parent;
     result.abstract_class=true;
     return result;
 }
-bool property_info_shape(const TypeInfo& shape) {
-    const auto expected=property_info_class();
+bool property_info_shape(const std::vector<TypeInfo>& types,const TypeInfo& shape) {
+    if(!compound(shape.key) || static_cast<unsigned>(shape.key)-64U>=types.size()
+        || !member_info_shape(types[static_cast<unsigned>(shape.key)-64U]))return false;
+    const auto expected=property_info_class(shape.key);
     return shape.name==expected.name && shape.kind==expected.kind && shape.element==Type::invalid
-        && shape.key==Type::invalid && shape.abstract_class && shape.display_name==expected.display_name
+        && shape.abstract_class && shape.display_name==expected.display_name
         && shape.fields.size()==expected.fields.size()
         && std::ranges::equal(shape.fields,expected.fields,[](const auto& left,const auto& right){
             return left.name==right.name && left.type==right.type && left.access==right.access && !left.global;
@@ -326,9 +340,25 @@ std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeIn
         if(method==M::name || method==M::to_string)return ReflectionSignature{{owner},Type::string};
         if(method==M::parameter_type)return ReflectionSignature{{owner},Type::type_descriptor};
         if(method==M::parameter_position)return ReflectionSignature{{owner},Type::integer};
+        if(method==M::parameter_member){
+            const auto member=named_type(types,member_info_class_name);
+            if(member!=Type::invalid && member_info_shape(types[static_cast<unsigned>(member)-64U]))
+                return ReflectionSignature{{owner},member};
+        }
         return {};
     }
-    if(!property_info_shape(types[static_cast<unsigned>(owner)-64U]))return {};
+    if(member_info_shape(types[static_cast<unsigned>(owner)-64U])){
+        switch(method){
+        case M::name:case M::declaring_type:case M::reflected_type:case M::to_string:
+        case M::attributes:case M::attributes_typed:case M::is_defined:{
+            auto signature=reflection_signature(types,named_type(types,property_info_class_name),method);
+            if(signature)signature->parameters[0]=owner;
+            return signature;
+        }
+        default:return {};
+        }
+    }
+    if(!property_info_shape(types,types[static_cast<unsigned>(owner)-64U]))return {};
     const auto object=named_type(types,"object");
     const auto objects=array_type(types,object);
     const auto properties=array_type(types,owner);
@@ -361,7 +391,7 @@ std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeIn
     case M::attribute_hash:return ReflectionSignature{{named_type(types,system_attribute_name)},Type::integer};
     case M::attribute_default:return ReflectionSignature{{named_type(types,system_attribute_name)},Type::boolean};
     case M::attribute_type_id:return ReflectionSignature{{named_type(types,system_attribute_name)},object};
-    case M::parameter_type:case M::parameter_position:return {};
+    case M::parameter_type:case M::parameter_position:case M::parameter_member:return {};
     }
     return {};
 }
@@ -381,6 +411,8 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
         if(index>=members.size() || position>=members[index].indices.size())
             throw runtime_error(RuntimeError::invalid_bytecode,values.location);
         const auto& member=members[index];
+        if(method==M::parameter_member)
+            return property(values,named_type(types,property_info_class_name),reflected,static_cast<std::int32_t>(index));
         if(method==M::parameter_type)return ReflectedType{member.indices[position]};
         if(method==M::parameter_position)return static_cast<std::int32_t>(position);
         const auto accessor=member.getter ? *member.getter : *member.setter;

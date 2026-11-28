@@ -3432,8 +3432,16 @@ OLE Automation. Присваивание записи переменной `Obje
 `GetType` различает `RuntimePropertyInfo` и `RuntimeParameterInfo`, включая
 значения, сохранённые в `Object`, и возвращает их исходные базовые типы.
 Метаданные защищены от записи, а конструктор `ParameterInfo` недоступен.
-`ParameterInfo.Member`, атрибуты и значения по умолчанию параметров ещё
-переносятся. `ToString` включает типы индексов.
+`ParameterInfo.Member` возвращает статически типизированный `MemberInfo`
+того же свойства. Доступны `Name`, `DeclaringType`, `ReflectedType`,
+`ToString`, `GetCustomAttributes` и `IsDefined`, а также проверяемое
+приведение обратно к `PropertyInfo`, в том числе через `Object`.
+`PropertyInfo` наследует `MemberInfo`; цепочка базовых типов метаданных
+совпадает с оригиналом. Для параметров методов записи и статических или
+унаследованных свойств сохраняются владелец и идентичность.
+Пользовательские наследники классов метаданных ещё не перенесены и
+отклоняются явно. Атрибуты и значения по умолчанию параметров, остальные
+виды членов `MemberInfo` ещё переносятся. `ToString` включает типы индексов.
 Аргументы `GetValue` и `SetValue` преобразуют перечисления через исходный
 тип `Integer`: допустимы расширения и преобразования между разными
 перечислениями, включая значения без именованного элемента. Сужающие
@@ -3449,6 +3457,7 @@ OLE Automation. Присваивание записи переменной `Obje
 [Тест индексируемых свойств](tests/fixtures/indexed-property-values-compat.pas).
 [Тест записи свойств](tests/fixtures/property-set-value-compat.pas).
 [Тест параметров индекса](tests/fixtures/parameter-info-compat.pas).
+[Тест владельца параметра](tests/fixtures/parameter-member-compat.pas).
 [Тест преобразований перечислений](tests/fixtures/reflection-enum-edges-compat.pas).
 
 ## Символы Windows-1251

@@ -727,7 +727,7 @@ private:
                 else if(result->kind=="reflection") {
                     expect(".");
                     result->kind=name().text;
-                    if(result->kind!="propertyinfo" && result->kind!="parameterinfo")throw Error("E_UNSUPPORTED",result->token.location,
+                    if(result->kind!="propertyinfo" && result->kind!="parameterinfo" && result->kind!="memberinfo")throw Error("E_UNSUPPORTED",result->token.location,
                         "This System.Reflection type is not implemented","Этот тип System.Reflection ещё не перенесён");
                 }
                 else if(result->kind=="collections"){expect(".");const auto generic=name();if(generic.text!="generic")throw Error("E_UNSUPPORTED",generic.location,"Unknown System.Collections namespace");expect(".");result->kind=name().text;if(result->kind!="dictionary" && result->kind!="sorteddictionary" && result->kind!="sortedlist" && result->kind!="keyvaluepair" && result->kind!="ienumerable" && result->kind!="ienumerator" && result->kind!="list" && result->kind!="hashset" && result->kind!="sortedset" && result->kind!="icomparer" && result->kind!="comparer" && result->kind!="iequalitycomparer" && result->kind!="equalitycomparer" && result->kind!="icollection" && result->kind!="ilist" && result->kind!="iset" && result->kind!="idictionary")throw Error("E_UNSUPPORTED",result->token.location,"Unknown generic collection type");}
@@ -1761,6 +1761,10 @@ private:
                 if(kind!=CompoundKind::ini_file && kind!=CompoundKind::object_class)continue;
                 if(database_null_type(info(candidate,declaration->token.location)))
                     throw Error("E_TYPE",declaration->token.location,"DBNull cannot be inherited","От DBNull нельзя наследоваться");
+                const auto& parent_name=info(candidate,declaration->token.location).name;
+                if(parent_name==member_info_class_name || parent_name==property_info_class_name || parent_name==parameter_info_class_name)
+                    throw Error("E_UNSUPPORTED",declaration->token.location,"User-defined reflection metadata subclasses are not implemented",
+                        "Пользовательские наследники классов метаданных отражения ещё не перенесены");
                 auto& parent=module_.types[static_cast<unsigned>(owner)-64].key;
                 if(parent!=Type::invalid)
                     throw Error("E_TYPE",declaration->token.location,"A class can have only one base class","У класса может быть только один базовый класс");
@@ -2530,15 +2534,23 @@ private:
         (void)sequence_type(CompoundKind::array,type);
         return type;
     }
+    Type member_info_type(SourceLocation location) {
+        for(std::size_t index=0;index<module_.types.size();++index)
+            if(module_.types[index].name==member_info_class_name)return static_cast<Type>(64+index);
+        if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+        module_.types.push_back(member_info_class());
+        return static_cast<Type>(63+module_.types.size());
+    }
     Type reflection_type(SourceLocation location) {
         (void)parameter_info_type(location);
+        const auto parent=member_info_type(location);
         for(std::size_t i=0;i<module_.types.size();++i)
             if(module_.types[i].name==property_info_class_name)return static_cast<Type>(64+i);
         (void)countries_type(country_attribute_name,location);
         const auto objects=object_type(location);
         (void)sequence_type(CompoundKind::array,objects);
         if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
-        module_.types.push_back(property_info_class());
+        module_.types.push_back(property_info_class(parent));
         const auto property=static_cast<Type>(63+module_.types.size());
         (void)sequence_type(CompoundKind::array,property);
         return property;
@@ -2548,7 +2560,8 @@ private:
         const auto receiver=result.left->type;
         const bool descriptor=receiver==Type::type_descriptor;
         const bool parameter=compound(receiver) && info(receiver,result.location).name==parameter_info_class_name;
-        if(!descriptor && !parameter && (!compound(receiver) || info(receiver,result.location).name!=property_info_class_name))return false;
+        const bool member=compound(receiver) && info(receiver,result.location).name==member_info_class_name;
+        if(!descriptor && !parameter && !member && (!compound(receiver) || info(receiver,result.location).name!=property_info_class_name))return false;
         std::optional<M> method;
         bool property=false;
         if(descriptor){
@@ -2559,6 +2572,7 @@ private:
             if(source.token.text=="name"){method=M::name;property=true;}
             if(source.token.text=="parametertype"){method=M::parameter_type;property=true;}
             if(source.token.text=="position"){method=M::parameter_position;property=true;}
+            if(source.token.text=="member"){method=M::parameter_member;property=true;}
             if(source.token.text=="tostring")method=M::to_string;
         }else{
             static const std::map<std::string,M> properties{{"name",M::name},{"propertytype",M::property_type},
@@ -2577,8 +2591,12 @@ private:
         if(!method)return false;
         if(property && source.kind!=SyntaxExprKind::field)throw Error("E_TYPE",result.location,
             "Reflection property cannot be called","Свойство отражения нельзя вызвать как подпрограмму");
-        const auto owner=parameter ? parameter_info_type(result.location) : reflection_type(result.location);
-        const auto signature=*reflection_signature(module_.types,owner,*method);
+        const auto reflected=reflection_type(result.location);
+        const auto owner=parameter || member ? receiver : reflected;
+        const auto bound=reflection_signature(module_.types,owner,*method);
+        if(!bound)throw Error("E_TYPE",result.location,"This member is unavailable on the static reflection type",
+            "Этот член недоступен у статического типа метаданных отражения");
+        const auto& signature=*bound;
         if(source.arguments.size()+1!=signature.parameters.size())throw Error("E_TYPE",result.location,
             "Wrong reflection method argument count","Неверное число аргументов метода отражения");
         result.arguments.push_back(std::move(result.left));
@@ -4785,6 +4803,8 @@ private:
             return reflection_type(syntax.token.location);
         if(syntax.kind=="parameterinfo" && (syntax.system_qualified || imported_units_.contains("system.reflection")))
             return parameter_info_type(syntax.token.location);
+        if(syntax.kind=="memberinfo" && (syntax.system_qualified || imported_units_.contains("system.reflection")))
+            return member_info_type(syntax.token.location);
         if (syntax.kind=="shortstring" && syntax.named && syntax.unit.empty() && !syntax.system_qualified)
             return short_string_type(max_short_string_capacity);
         if (syntax.kind=="$short_string") {
@@ -5966,10 +5986,17 @@ private:
         if(name=="defaultifempty")return bind_sequence_default(result,name,"pabcsystem");
         return bind_sequence_concat(result,name,"pabcsystem");
     }
+    bool reflection_cast_name(const SyntaxExpr& source) const {
+        return source.left && source.left->kind==SyntaxExprKind::field && source.left->token.text=="reflection"
+            && source.left->left && source.left->left->kind==SyntaxExprKind::name
+            && source.left->left->token.text=="system" && !lookup(source.left->left->token)
+            && (source.token.text=="memberinfo" || source.token.text=="propertyinfo" || source.token.text=="parameterinfo");
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_member_chain(const SyntaxExpr& source,Type expected){
         std::vector<const SyntaxExpr*> chain;const auto* base=&source;
         while((base->kind==SyntaxExprKind::field || base->kind==SyntaxExprKind::member_call) && base->left){
             if(!base->type_arguments.empty())break;
+            if(reflection_cast_name(*base))break;
             if(base->token.text=="value" && dbnull_name(*base->left))break;
             if(guid_owner(*base->left)!=Type::invalid)break;
             if(date_offset_owner(*base->left)!=Type::invalid)break;
@@ -6066,6 +6093,20 @@ private:
         if(source.left->kind==SyntaxExprKind::name && source.left->token.text=="$inherited")
             return bind_inherited_expression(source,expected,std::move(result));
         (void)expected;
+        if(!result->left && reflection_cast_name(source)){
+            if(source.arguments.size()!=1)throw Error("E_TYPE",result->location,"Reflection class conversion requires one value",
+                "Для приведения к классу метаданных отражения нужно одно значение");
+            const auto target=source.token.text=="memberinfo" ? member_info_type(result->location)
+                : source.token.text=="propertyinfo" ? reflection_type(result->location) : parameter_info_type(result->location);
+            auto input=expression(*source.arguments.front());
+            if(boxed_object(input->type,result->location)){
+                const auto object=input->type;
+                return object_conversion(std::move(input),target,object);
+            }
+            if(class_reference_compatible(module_.types,target,input->type))
+                return interface_conversion(std::move(input),target,true);
+            return convert(std::move(input),target,true);
+        }
         if(!result->left && source.token.text=="value" && dbnull_name(*source.left)) {
             if(source.kind!=SyntaxExprKind::field)
                 throw Error("E_TYPE",result->location,"DBNull.Value is not callable","DBNull.Value нельзя вызвать");
@@ -6873,6 +6914,11 @@ private:
         else if(source.token.text=="tinifile" && imported_units_.contains("inifile"))cast=inifile_type(result.location);
         else if(imported_units_.contains("countries") && (source.token.text=="country" || source.token.text=="att"))
             cast=countries_type(source.token.text=="country" ? country_class_name : country_attribute_name,result.location);
+        else if(imported_units_.contains("system.reflection")){
+            if(source.token.text=="memberinfo")cast=member_info_type(result.location);
+            if(source.token.text=="propertyinfo")cast=reflection_type(result.location);
+            if(source.token.text=="parameterinfo")cast=parameter_info_type(result.location);
+        }
         if(cast==Type::invalid)return false;
         if(source.arguments.size()!=1)throw Error("E_TYPE",result.location,callable_type(cast) ? "Callable constructor requires one matching routine value" : "Interface conversion requires one value");
         auto input=expression(*source.arguments[0],cast);

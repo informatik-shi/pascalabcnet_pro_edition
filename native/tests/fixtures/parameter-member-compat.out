@@ -1,0 +1,38 @@
+Number|Probe|Probe
+Int32 Number [Int32]
+Int32 Number [Int32]
+System.Reflection.RuntimePropertyInfo|System.Reflection.PropertyInfo|System.Reflection.MemberInfo
+True
+True
+1|True
+System.Reflection.RuntimePropertyInfo
+Target|Probe|Probe
+Int32 Target [Int32]
+Int32 Target [Int32]
+System.Reflection.RuntimePropertyInfo|System.Reflection.PropertyInfo|System.Reflection.MemberInfo
+True
+True
+0|False
+System.Reflection.RuntimePropertyInfo
+Shared|Probe|Probe
+Int32 Shared [Int32]
+Int32 Shared [Int32]
+System.Reflection.RuntimePropertyInfo|System.Reflection.PropertyInfo|System.Reflection.MemberInfo
+True
+True
+0|False
+System.Reflection.RuntimePropertyInfo
+Number|Probe|ChildProbe
+Int32 Number [Int32]
+Int32 Number [Int32]
+System.Reflection.RuntimePropertyInfo|System.Reflection.PropertyInfo|System.Reflection.MemberInfo
+True
+True
+1|True
+System.Reflection.RuntimePropertyInfo
+System.Reflection.MemberInfo|System.Object
+True
+True
+True
+True
+True

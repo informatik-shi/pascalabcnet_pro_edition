@@ -2491,9 +2491,18 @@ void verify(const Program& program) {
     if(fixed_owners.size()!=static_cast<std::size_t>(std::count_if(program.types.begin(),program.types.end(),[](const auto& t){return t.kind==CompoundKind::fixed_array;})))throw Error("E_BYTECODE",{},"Missing fixed array shape");
     for (std::size_t i = 0; i < program.types.size(); ++i) {
         const auto& type = program.types[i]; unsigned level = 1;
-        if(type.name==property_info_class_name && (!property_info_shape(type)
+        if(type.name==property_info_class_name && (!property_info_shape(program.types,type)
             || std::ranges::count(program.types,type.name,&TypeInfo::name)!=1))
             throw Error("E_BYTECODE",{},"Invalid PropertyInfo metadata","Недопустимое описание PropertyInfo");
+        if(type.name==member_info_class_name && (!member_info_shape(type)
+            || std::ranges::count(program.types,type.name,&TypeInfo::name)!=1))
+            throw Error("E_BYTECODE",{},"Invalid MemberInfo metadata","Недопустимое описание MemberInfo");
+        if(type.kind==CompoundKind::object_class && compound(type.key) && valid_value_type(program,type.key)){
+            const auto& parent=type_info(program,type.key);
+            if((parent.name==member_info_class_name || parent.name==property_info_class_name || parent.name==parameter_info_class_name)
+                && !(type.name==property_info_class_name && parent.name==member_info_class_name))
+                throw Error("E_BYTECODE",{},"Unsupported reflection metadata subclass","Неподдерживаемый наследник класса метаданных отражения");
+        }
         if(type.name==parameter_info_class_name && (!parameter_info_shape(type)
             || std::ranges::count(program.types,type.name,&TypeInfo::name)!=1))
             throw Error("E_BYTECODE",{},"Invalid ParameterInfo metadata","Недопустимое описание ParameterInfo");

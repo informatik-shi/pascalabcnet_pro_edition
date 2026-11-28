@@ -82,7 +82,7 @@ bool reflected_type_valid(const Program& program,const ReflectedType& type){
     if(type.implementation==runtime_type_implementation)return type.target==Type::type_descriptor && type.source==Type::invalid;
     if(type.implementation==property_info_runtime_implementation || type.implementation==parameter_info_runtime_implementation)
         return compound(type.target) && type.source==Type::invalid
-            && (type.implementation==property_info_runtime_implementation ? property_info_shape(type_info(program,type.target))
+            && (type.implementation==property_info_runtime_implementation ? property_info_shape(program.types,type_info(program,type.target))
                 : parameter_info_shape(type_info(program,type.target)));
     if(type.implementation>=2 && type.implementation<=13)return compound(type.target) && type_info(program,type.target).kind==CompoundKind::encoding && type.source==Type::invalid;
     if(type.implementation>=18 && type.implementation<=21)return compound(type.target) && type_info(program,type.target).kind==CompoundKind::equality_comparer && type.source==Type::invalid && type.implementation==equality_implementation(program,type_info(program,type.target).element);
