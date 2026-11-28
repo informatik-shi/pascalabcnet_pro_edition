@@ -3213,13 +3213,14 @@ void default_arguments_language() {
     result("begin var f:Text; var g:Text; Writeln(f=f,' ',f=g); end.","True False\n");
     result("begin var f:Text:=nil; var g:=default(Text); Writeln(f=g,' ',f=nil,' ',(new Text)<>f); end.","True True True\n");
     runtime_error("begin var f:Text:=nil; f.Close; end.","E_NIL");
-    runtime_error("function F(a:integer:=1 div 0):integer; begin Result:=a; end; begin Writeln(F); end.","E_DIV_ZERO");
+    compile_error("function F(a:integer:=1 div 0):integer; begin Result:=a; end; begin Writeln(F(7)); end.","E_DIV_ZERO");
+    runtime_error("function Zero:integer:=0;function F(a:integer:=1 div Zero):integer; begin Result:=a; end; begin Writeln(F); end.","E_DIV_ZERO");
     abc::ExecutionOptions options; options.call_limit=8;
     error([&]{(void)run("function F(a:integer:=F()):integer; begin Result:=a; end; begin F; end.","",options);},"E_LIMIT");
     auto invalid=abc::compile("begin var s:=default(string); end.");
     for (auto& instruction:invalid.code) if (instruction.op==abc::Op::make_default) instruction.operand=3;
     error([&]{abc::verify(invalid);},"E_BYTECODE");
-    const auto checked=abc::compile("function F(a:integer:=1 div 0):integer; begin Result:=a; end; begin Writeln(F(7)); end.");
+    const auto checked=abc::compile("function Zero:integer:=0;function F(a:integer:=1 div Zero):integer; begin Result:=a; end; begin Writeln(F(7)); end.");
     std::istringstream in; std::ostringstream out; abc::execute(checked,in,out);
     require(out.str()=="7\n","Provided arguments skip default expressions completely");
 }

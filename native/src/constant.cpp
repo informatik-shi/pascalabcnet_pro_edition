@@ -44,6 +44,10 @@ std::optional<Value> constant_value(const Expr& expression,const std::vector<Typ
     if (!copied) return {};
     if (copied->kind==ExprKind::literal) return copied->value;
     Module module;module.types=types;module.fixed_arrays=fixed_arrays;
+    // Pure scalar evaluation has no user routines. Interface implementations
+    // belong to the enclosing program and must not reference those absent bodies.
+    for(auto& type:module.types)if(!type.interfaces.read().implementations.empty())
+        type.interfaces.edit().implementations.clear();
     module.locals.push_back({"$constant",copied->type,true});
     Stmt assignment; assignment.kind=StmtKind::assign; assignment.location=copied->location;
     assignment.expression=std::move(copied);

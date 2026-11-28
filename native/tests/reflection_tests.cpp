@@ -24,6 +24,22 @@ void execute(std::string_view source) {
 }
 
 int main() {
+    for(const auto member:{"IsIn","IsOut","IsOptional","HasDefaultValue","DefaultValue","RawDefaultValue"}){
+        expect_error([&]{execute(std::string("uses System.Reflection;begin var p:ParameterInfo;Writeln(p.")+member+");end.");},"E_NIL");
+        expect_error([&]{(void)abc::compile(std::string("uses System.Reflection;begin var p:ParameterInfo;Writeln(p.")+member+"());end.");},"E_TYPE");
+    }
+    auto default_metadata=abc::compile("type C=class public function GetValue(IndexValue:integer:=7):integer:=IndexValue;property Item[n:integer]:integer read GetValue;end;begin Writeln(typeof(C).GetProperty('Item').GetIndexParameters[0].DefaultValue);end.");
+    for(unsigned change=0;change<5;++change){
+        auto forged=default_metadata;
+        for(auto& routine:forged.routines)for(auto& parameter:routine.parameters)if(parameter.reflected_default){
+            if(change==0)parameter.reflected_default=std::make_shared<const abc::Value>(std::u16string(u"wrong"));
+            if(change==1)parameter.reflected_default=std::make_shared<const abc::Value>(abc::NilString{});
+            if(change==2)parameter.read_only=true;
+            if(change==3)parameter.reflected_default=std::make_shared<const abc::Value>(std::shared_ptr<abc::Aggregate>{});
+            if(change==4){routine.parameters.front().reflected_default=std::make_shared<const abc::Value>(abc::NilString{});}
+        }
+        expect_error([&]{abc::verify(forged);},"E_BYTECODE");
+    }
     for(const auto suffix:{
         "var filters:array of System.Type;typeof(C).GetProperty('Value',filters);",
         "var filters:=new System.Type[1];typeof(C).GetProperty('Value',filters);",

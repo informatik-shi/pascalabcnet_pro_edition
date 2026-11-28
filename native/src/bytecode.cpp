@@ -2786,13 +2786,16 @@ void verify(const Program& program) {
             throw Error("E_BYTECODE",{},"Invalid class constructor signature");
         if (routine.owner!=Type::invalid && (!compound(routine.owner) || !valid_value_type(program,routine.owner)
             || (type_info(program,routine.owner).kind!=CompoundKind::object_class && !(type_info(program,routine.owner).kind==CompoundKind::record&&type_info(program,routine.owner).native_record==NativeRecord::none)) || routine.parameters.empty()
-            || routine.parameters.front().type!=routine.owner || routine.parameters.front().by_reference!=(type_info(program,routine.owner).kind==CompoundKind::record) || routine.parameters.front().variadic))
+            || routine.parameters.front().type!=routine.owner || routine.parameters.front().by_reference!=(type_info(program,routine.owner).kind==CompoundKind::record)
+            || routine.parameters.front().variadic || routine.parameters.front().reflected_default))
             throw Error("E_BYTECODE",{},"Invalid class method receiver signature");
         std::set<std::size_t> owned;
         for (auto local : routine.locals) if (local >= program.locals.size() || program.locals[local].global || !owned.insert(local).second) throw Error("E_BYTECODE",{},"Invalid routine locals");
         if (routine.result != Type::unit && (!owned.contains(routine.result_local) || program.locals[routine.result_local].type != routine.result)) throw Error("E_BYTECODE",{},"Invalid Result local");
         for (std::size_t n=0;n<routine.parameters.size();++n) {
             const auto& parameter=routine.parameters[n];
+            if(!parameter_default_valid(program,parameter))
+                throw Error("E_BYTECODE",{},"Invalid parameter default metadata","Недопустимые метаданные значения параметра по умолчанию");
             if (parameter.variadic && (n+1!=routine.parameters.size() || parameter.by_reference || !compound(parameter.type)
                 || type_info(program,parameter.type).kind!=CompoundKind::array || type_info(program,parameter.type).rank!=1))
                 throw Error("E_BYTECODE",{},"Invalid params signature");

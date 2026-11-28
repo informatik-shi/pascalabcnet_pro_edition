@@ -13,6 +13,7 @@ enum class ReflectionMethod {
     get_property, get_property_typed, get_property_indices, get_property_typed_indices, get_properties, name, property_type, declaring_type, reflected_type,
     can_read, can_write, get_value, get_value_indexed, attributes, attributes_typed,
     is_defined, to_string, base_type, set_value, set_value_indexed, get_index_parameters, parameter_type, parameter_position, parameter_member,
+    parameter_in, parameter_out, parameter_optional, parameter_has_default, parameter_default, parameter_raw_default,
     attribute_equals, attribute_hash, attribute_default, attribute_type_id
 };
 struct ReflectionSignature { std::vector<Type> parameters;Type result; };
@@ -23,6 +24,7 @@ bool property_info_shape(const std::vector<TypeInfo>& types,const TypeInfo& shap
 TypeInfo parameter_info_class();
 bool parameter_info_shape(const TypeInfo& shape);
 void verify_property_metadata(const Program& program);
+bool parameter_default_valid(const Program& program,const Parameter& parameter);
 std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeInfo>& types,Type owner,ReflectionMethod method);
 Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::span<const Value> arguments,const ExecutionOptions& options);
 }

@@ -2246,6 +2246,44 @@ private:
         if (expression.right) check_default_expression(*expression.right);
         for (const auto& argument:expression.arguments) check_default_expression(*argument);
     }
+    bool reflected_default_syntax(const SyntaxExpr& source) const {
+        switch(source.kind){
+        case SyntaxExprKind::literal:case SyntaxExprKind::literal_group:case SyntaxExprKind::name:
+        case SyntaxExprKind::unary:case SyntaxExprKind::binary:case SyntaxExprKind::field:break;
+        case SyntaxExprKind::call:{
+            if(source.arguments.size()!=1 || routine_names_.contains(source.token.text) || lookup(source.token))return false;
+            const auto alias=aliases_.find(source.token.text);
+            const auto type=alias==aliases_.end() ? find_type(source.token.text).value_or(Type::invalid) : alias->second;
+            if(source.token.text!="object" && !scalar(type) && !enumeration(type) && !valid_class_ancestry(module_.types,type))return false;
+            break;
+        }
+        default:return false;
+        }
+        if(source.left && !reflected_default_syntax(*source.left))return false;
+        if(source.right && !reflected_default_syntax(*source.right))return false;
+        return std::all_of(source.arguments.begin(),source.arguments.end(),[&](const auto& item){return reflected_default_syntax(*item);});
+    }
+    std::shared_ptr<const Value> reflected_default_value(const SyntaxExpr& syntax,const hir::Expr& expression) {
+        if(!reflected_default_syntax(syntax))return {};
+        const auto* node=&expression;
+        while((node->kind==hir::ExprKind::object_cast || node->kind==hir::ExprKind::interface_cast || node->kind==hir::ExprKind::convert) && node->left)
+            node=node->left.get();
+        if(node->kind==hir::ExprKind::null_literal || (syntax.kind==SyntaxExprKind::literal && syntax.token.text=="nil")
+            || (node->kind==hir::ExprKind::literal && std::holds_alternative<NilString>(node->value)))
+            return std::make_shared<const Value>(NilString{});
+        node=&expression;
+        while(node->left && ((node->kind==hir::ExprKind::object_cast && boxed_object(node->type,node->location))
+            || (node->kind==hir::ExprKind::convert && short_string(node->type))))node=node->left.get();
+        auto value=hir::constant_value(*node,module_.types,module_.fixed_arrays);
+        if(!value)return {};
+        const auto actual=value_type(*value);
+        if((!scalar(actual) || actual==Type::big_integer) && !enumeration(actual))return {};
+        if(string_type(expression.type))
+            if(const auto* character=std::get_if<char16_t>(&*value))*value=std::u16string(1,*character);
+        if(boxed_object(expression.type,expression.location))
+            if(const auto* enumeration_value=std::get_if<EnumValue>(&*value))*value=enumeration_value->value;
+        return std::make_shared<const Value>(std::move(*value));
+    }
     void bind_defaults(const SyntaxStmt& source) {
         // All helper signatures exist before binding any expression. Recursive
         // defaults become bounded VM calls instead of recursive AST expansion.
@@ -2257,6 +2295,7 @@ private:
             helper.body.kind=hir::StmtKind::return_stmt; helper.body.location=syntax.token.location;
             helper.body.expression=convert(expression(syntax,helper.signature.result),helper.signature.result);
             check_default_expression(*helper.body.expression);
+            module_.routines[i].signature.parameters[n].reflected_default=reflected_default_value(syntax,*helper.body.expression);
             for (auto j=first;j<module_.locals.size();++j) if (!module_.locals[j].global && !lambda_locals_.contains(j)) helper.signature.locals.push_back(j);
             scopes_.pop_back(); in_routine_=false; current_result_=Type::unit; current_name_.clear();
         }
@@ -2593,6 +2632,12 @@ private:
             if(source.token.text=="parametertype"){method=M::parameter_type;property=true;}
             if(source.token.text=="position"){method=M::parameter_position;property=true;}
             if(source.token.text=="member"){method=M::parameter_member;property=true;}
+            if(source.token.text=="isin"){method=M::parameter_in;property=true;}
+            if(source.token.text=="isout"){method=M::parameter_out;property=true;}
+            if(source.token.text=="isoptional"){method=M::parameter_optional;property=true;}
+            if(source.token.text=="hasdefaultvalue"){method=M::parameter_has_default;property=true;}
+            if(source.token.text=="defaultvalue"){method=M::parameter_default;property=true;}
+            if(source.token.text=="rawdefaultvalue"){method=M::parameter_raw_default;property=true;}
             if(source.token.text=="tostring")method=M::to_string;
         }else{
             static const std::map<std::string,M> properties{{"name",M::name},{"propertytype",M::property_type},
@@ -2612,6 +2657,7 @@ private:
         if(property && source.kind!=SyntaxExprKind::field)throw Error("E_TYPE",result.location,
             "Reflection property cannot be called","Свойство отражения нельзя вызвать как подпрограмму");
         const auto reflected=reflection_type(result.location);
+        if(*method==M::parameter_default || *method==M::parameter_raw_default)(void)dbnull_type(result.location);
         const auto owner=parameter || member ? receiver : reflected;
         const auto bound=reflection_signature(module_.types,owner,*method);
         if(!bound)throw Error("E_TYPE",result.location,"This member is unavailable on the static reflection type",

@@ -547,7 +547,13 @@ inline Type linked_result(Type receiver, const TypeInfo& info, LinkedMethod meth
     if (method == LinkedMethod::to_string) return Type::string;
     return Type::unit;
 }
-struct Parameter { std::size_t local; Type type; bool by_reference = false; bool variadic = false; bool read_only = false; std::string display_name{}; };
+struct Parameter {
+    std::size_t local; Type type;
+    bool by_reference = false, variadic = false, read_only = false;
+    std::string display_name{};
+    // A missing pointer means no metadata constant; NilString denotes a null constant.
+    std::shared_ptr<const Value> reflected_default{};
+};
 struct Routine {
     std::string name;
     Type result = Type::unit;

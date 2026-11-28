@@ -10,6 +10,7 @@
 #include <limits>
 #include <algorithm>
 #include <type_traits>
+#include <cmath>
 
 namespace abc {
 namespace {
@@ -333,6 +334,26 @@ bool parameter_info_shape(const TypeInfo& shape) {
         });
 }
 
+bool parameter_default_valid(const Program& program,const Parameter& parameter) {
+    if(!parameter.reflected_default)return true;
+    if(!valid_value_type(program,parameter.type) || parameter.by_reference || parameter.read_only || parameter.variadic)return false;
+    const auto& value=*parameter.reflected_default;
+    if(std::holds_alternative<NilString>(value)){
+        if(string_type(parameter.type) || parameter.type==Type::type_descriptor || parameter.type==Type::text_file)return true;
+        if(!compound(parameter.type))return false;
+        const auto kind=type_info(program,parameter.type).kind;
+        return kind!=CompoundKind::record && kind!=CompoundKind::enumeration && kind!=CompoundKind::fixed_array && kind!=CompoundKind::new_set;
+    }
+    const auto actual=value_type(value);
+    if(!primitive_index_type(actual) && actual!=Type::string && !enumeration(program,actual))return false;
+    if(const auto* text=std::get_if<std::u16string>(&value);text && text->size()>1'048'576)return false;
+    if(const auto* number=std::get_if<double>(&value);number && !std::isfinite(*number))return false;
+    if(const auto* number=std::get_if<float>(&value);number && !std::isfinite(*number))return false;
+    if(compound(parameter.type) && type_info(program,parameter.type).kind==CompoundKind::boxed_object)
+        return !enumeration(program,actual);
+    return actual==parameter.type || (actual==Type::string && string_type(parameter.type));
+}
+
 void verify_property_metadata(const Program& program) {
     std::set<std::pair<Type,std::size_t>> declaration_order;
     const auto check_attributes=[&](const PropertyMetadata& property){
@@ -392,6 +413,15 @@ std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeIn
         if(method==M::name || method==M::to_string)return ReflectionSignature{{owner},Type::string};
         if(method==M::parameter_type)return ReflectionSignature{{owner},Type::type_descriptor};
         if(method==M::parameter_position)return ReflectionSignature{{owner},Type::integer};
+        if(method==M::parameter_in || method==M::parameter_out || method==M::parameter_optional || method==M::parameter_has_default)
+            return ReflectionSignature{{owner},Type::boolean};
+        if(method==M::parameter_default || method==M::parameter_raw_default){
+            const auto object=named_type(types,"object"),missing=named_type(types,"$system.dbnull");
+            if(object!=Type::invalid && types[static_cast<unsigned>(object)-64U].kind==CompoundKind::boxed_object
+                && missing!=Type::invalid && database_null_type(types[static_cast<unsigned>(missing)-64U]))
+                return ReflectionSignature{{owner},object};
+            return {};
+        }
         if(method==M::parameter_member){
             const auto member=named_type(types,member_info_class_name);
             if(member!=Type::invalid && member_info_shape(types[static_cast<unsigned>(member)-64U]))
@@ -450,7 +480,9 @@ std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeIn
     case M::attribute_hash:return ReflectionSignature{{named_type(types,system_attribute_name)},Type::integer};
     case M::attribute_default:return ReflectionSignature{{named_type(types,system_attribute_name)},Type::boolean};
     case M::attribute_type_id:return ReflectionSignature{{named_type(types,system_attribute_name)},object};
-    case M::parameter_type:case M::parameter_position:case M::parameter_member:return {};
+    case M::parameter_type:case M::parameter_position:case M::parameter_member:
+    case M::parameter_in:case M::parameter_out:case M::parameter_optional:case M::parameter_has_default:
+    case M::parameter_default:case M::parameter_raw_default:return {};
     }
     return {};
 }
@@ -472,10 +504,24 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
         const auto& member=members[index];
         if(method==M::parameter_member)
             return property(values,named_type(types,property_info_class_name),reflected,static_cast<std::int32_t>(index));
-        if(method==M::parameter_type)return ReflectedType{member.indices[position]};
+        if(method==M::parameter_type)return ReflectedType{short_string(member.indices[position]) ? Type::string : member.indices[position]};
         if(method==M::parameter_position)return static_cast<std::int32_t>(position);
         const auto accessor=member.getter ? *member.getter : *member.setter;
         const auto& parameter=values.program.routines[accessor].parameters[position+(member.static_member ? 0U : 1U)];
+        if(method==M::parameter_in || method==M::parameter_out)return false;
+        if(method==M::parameter_optional || method==M::parameter_has_default)return bool(parameter.reflected_default);
+        if(method==M::parameter_default || method==M::parameter_raw_default){
+            if(!parameter.reflected_default){
+                const auto missing=named_type(types,"$system.dbnull");
+                return values.box_value(signature.result,missing,values.database_null(missing));
+            }
+            auto value=*parameter.reflected_default;
+            if(std::holds_alternative<NilString>(value))return values.zero(signature.result);
+            if(method==M::parameter_raw_default)
+                if(const auto* enumeration_value=std::get_if<EnumValue>(&value))value=enumeration_value->value;
+            const auto actual=value_type(value);
+            return values.box_value(signature.result,actual,std::move(value));
+        }
         const auto name=from_utf8(parameter.display_name.empty() ? values.program.locals[parameter.local].name : parameter.display_name);
         if(method==M::name)return name;
         if(method==M::to_string)return property_signature_type(values,member.indices[position],options)+u" "+name;
@@ -562,7 +608,7 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
     const bool native_country=type_info(values.program,member.owner).name==country_class_name;
     switch(method){
     case M::name:return from_utf8(member.display_name.empty() ? member.name : member.display_name);
-    case M::property_type:return ReflectedType{member.type};
+    case M::property_type:return ReflectedType{short_string(member.type) ? Type::string : member.type};
     case M::declaring_type:return ReflectedType{member.owner};
     case M::reflected_type:return reflected;
     case M::can_read:return native_country || member.getter.has_value();
