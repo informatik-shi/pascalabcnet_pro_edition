@@ -45,6 +45,10 @@ std::span<const Signature> signatures() {
         add("millisecondsdelta",{},Type::integer,Function::milliseconds_delta);
         add("sleep",{Type::integer},Type::unit,Function::sleep);
         add("$translate_message",{Type::string,Type::string},Type::string,Function::translate_message);
+        add("$slice_from",{Type::integer,Type::integer},Type::integer,Function::slice_from);
+        add("$slice_to",{Type::integer,Type::integer},Type::integer,Function::slice_to);
+        add("$slice_validate",std::vector<Type>(5,Type::integer),Type::unit,Function::slice_validate);
+        add("$slice_count",std::vector<Type>(3,Type::integer),Type::integer,Function::slice_count);
         add("halt",{},Type::unit,Function::terminate_program);
         add("halt",{Type::integer},Type::unit,Function::terminate_program);
         add("assert",{Type::boolean},Type::unit,Function::assertion);
@@ -339,7 +343,21 @@ std::span<const Signature> signatures() {
     return catalog;
 }
 
-std::optional<Value> constant(std::string_view name) {
+std::optional<Value> constant(std::string_view name,std::string_view unit) {
+    if(unit.empty() || unit=="pabcextensions"){
+        static constexpr std::pair<std::string_view,std::u16string_view> messages[]{
+            {"bad_type_in_typed_file",u"Для типизированных файлов нельзя указывать тип элементов, являющийся ссылочным или содержащий ссылочные поля!!Typed file cannot contain elements that are references or contains fields-references"},
+            {"parameter_step_must_be_not_equal_0",u"Параметр step не может быть равен 0!!The step parameter must be not equal to 0"},
+            {"parameter_from_out_of_range",u"Параметр from за пределами диапазона!!The from parameter out of bounds"},
+            {"parameter_to_out_of_range",u"Параметр to за пределами диапазона!!The to parameter out of bounds"},
+            {"slice_size_and_right_value_size_must_be_equal",u"Размеры среза и присваиваемого выражения должны быть равны!!Slice size and assigned expression size must be equal"},
+            {"out_of_type_range_in_set_assignment",u"Выход за границы типа множества!!Out of type range in set assignment"},
+            {"out_of_type_range_in_set_operation",u"Выход за границы типа множества!!Out of type range in set operation"},
+            {"out_of_type_range_in_arr_operation",u"Выход за границы типа массива!!Out of type range in array operation"}
+        };
+        for(const auto& [key,value]:messages)if(name==key)return std::u16string(value);
+        if(unit=="pabcextensions")return {};
+    }
     if (name=="maxbyte") return std::numeric_limits<std::uint8_t>::max();
     if (name=="maxshortint") return std::numeric_limits<std::int8_t>::max();
     if (name=="maxsmallint") return std::numeric_limits<std::int16_t>::max();
@@ -420,6 +438,30 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::slice_from){
+        const auto length=std::get<std::int32_t>(arguments[0]),step=std::get<std::int32_t>(arguments[1]);
+        return step>0 ? std::int32_t{0} : std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(length)-1U);
+    }
+    if(function==Function::slice_to)return std::get<std::int32_t>(arguments[1])>0 ? std::get<std::int32_t>(arguments[0]) : std::int32_t{-1};
+    if(function==Function::slice_validate || function==Function::slice_count){
+        const auto step=std::get<std::int32_t>(arguments.back());
+        if(!step)throw Error("E_ARGUMENT",location,"The step parameter must be not equal to 0","Параметр step не может быть равен 0");
+        if(function==Function::slice_validate){
+            const auto situation=std::get<std::int32_t>(arguments[0]),length=std::get<std::int32_t>(arguments[1]);
+            const auto from=std::get<std::int32_t>(arguments[2]),to=std::get<std::int32_t>(arguments[3]);
+            const auto last=std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(length)-1U);
+            if((situation==0 || situation==2) && (from<0 || from>last))
+                throw Error("E_ARGUMENT",location,"The from parameter out of bounds","Параметр from за пределами диапазона");
+            if((situation==0 || situation==1) && (to< -1 || to>length))
+                throw Error("E_ARGUMENT",location,"The to parameter out of bounds","Параметр to за пределами диапазона");
+            return {};
+        }
+        const auto from=static_cast<std::uint32_t>(std::get<std::int32_t>(arguments[0]));
+        const auto to=static_cast<std::uint32_t>(std::get<std::int32_t>(arguments[1]));
+        const auto count=std::bit_cast<std::int32_t>(step>0 ? to-from : from-to);
+        const auto divisor=step>0 ? static_cast<std::int64_t>(step) : -static_cast<std::int64_t>(step);
+        return count<=0 ? std::int32_t{0} : static_cast<std::int32_t>((count-1)/divisor+1);
+    }
     if(function==Function::translate_message){
         if(std::holds_alternative<NilString>(arguments[0]))throw runtime_error(RuntimeError::nil_reference,location);
         const auto& message=string_text(arguments[0]);

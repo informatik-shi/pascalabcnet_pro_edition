@@ -281,6 +281,7 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
         std::size_t pc = 0, base = 0;
         std::vector<std::shared_ptr<Aggregate>> cursors{};
         Type base_constructor_start=Type::invalid;
+        std::optional<SourceLocation> native_call_location{};
     };
     std::deque<Frame> frames{{&program.code,nullptr,globals,0,0}};
     std::vector<Value> stack;
@@ -335,6 +336,10 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
         }
         Frame next{&routine.code,&routine,std::vector<std::shared_ptr<Cell>>(program.locals.size()),0,stack.size()-routine.parameters.size()};
         next.base_constructor_start=base_constructor_start;
+        // Compiler-created standard routines have no Pascal body to report. Nested
+        // standard calls inherit the external call site; user callbacks retain theirs.
+        if(routine.name.starts_with("$stdlib."))
+            next.native_call_location=frames.back().native_call_location.value_or(location);
         for (auto index:routine.locals) next.locals[index]=values.cell(program.locals[index].type,values.zero(program.locals[index].type));
         for (std::size_t i=routine.parameters.size();i>0;--i) {
             const auto& parameter=routine.parameters[i-1]; auto value=pop();
@@ -372,7 +377,10 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
     try{
     while (frames.size()>depth) {
         auto& frame = frames.back(); auto& locals = frame.locals;
-        const auto& instruction = (*frame.code)[frame.pc++]; values.location = instruction.location;
+        const auto& original_instruction=(*frame.code)[frame.pc++];
+        std::optional<Instruction> relocated;
+        if(frame.native_call_location){relocated=original_instruction;relocated->location=*frame.native_call_location;}
+        const auto& instruction=relocated ? *relocated : original_instruction;values.location=instruction.location;
         if ((values.cleanup_depth ? cleanup_steps++ : steps++) >= options.instruction_limit) trap(instruction, RuntimeError::instruction_limit);
         if (options.cancelled && options.cancelled()) trap(instruction, RuntimeError::cancelled);
         switch (instruction.op) {

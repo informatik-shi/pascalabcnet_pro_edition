@@ -28,7 +28,7 @@ enum class Function {
     read_short_string, read_short_string_from_file,
     socket_server, socket_client, socket_accept, socket_connect, socket_send, socket_receive, socket_close,
     send_command, request_command, eval_int, eval_real, eval_boolean, eval_string, show_message,
-    translate_message
+    translate_message, slice_from, slice_to, slice_validate, slice_count
 };
 inline bool typed_utils_eval(Function function) {
     return function>=Function::eval_int && function<=Function::eval_string;
@@ -64,7 +64,7 @@ struct Context {
 };
 // One catalog is shared by the type checker, bytecode verifier and VM.
 std::span<const Signature> signatures();
-std::optional<Value> constant(std::string_view name);
+std::optional<Value> constant(std::string_view name,std::string_view unit = {});
 Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation location, Context& context);
 std::optional<Value> invoke_text(Function function, std::span<const Value> arguments, SourceLocation location);
 std::optional<Value> mutate_text(Function function, std::span<const Value> arguments, SourceLocation location,Context& context);

@@ -2400,7 +2400,7 @@ private:
         const auto getter=translate ? locale_routine(false,location) : std::size_t{};
         if(module_.routines.size()>=256 || module_.locals.size()+3>4096)
             throw Error("E_LIMIT",location,"Locale routine resource limit exceeded","Превышен лимит ресурсов подпрограммы локализации");
-        hir::RoutineBody helper;helper.signature.name=translate ? "$gettranslation" : "$getcurrentlocale";
+        hir::RoutineBody helper;helper.signature.name=translate ? "$stdlib.gettranslation" : "$stdlib.getcurrentlocale";
         helper.signature.result=Type::string;
         const auto local=[&](Type type){
             const auto slot=module_.locals.size();module_.locals.push_back({"$locale_value",type,false});
@@ -2467,6 +2467,78 @@ private:
         if(source.arguments.size()!=count)throw Error("E_TYPE",result->location,
             "Wrong locale routine argument count","Неверное число аргументов подпрограммы локализации");
         for(const auto& argument:source.arguments)result->arguments.push_back(convert(expression(*argument,Type::string),Type::string));
+        return result;
+    }
+    std::size_t slice_helper_routine(bool checked,SourceLocation location) {
+        auto& cached=checked ? checked_slice_routine_ : correct_slice_routine_;
+        if(cached)return *cached;
+        if(module_.routines.size()>=256 || module_.locals.size()+6>4096)
+            throw Error("E_LIMIT",location,"Slice helper resource limit exceeded","Превышен лимит ресурсов помощника среза");
+        hir::RoutineBody helper;helper.signature.name=checked ? "$stdlib.check_slice_bounds" : "$stdlib.correct_slice_bounds";
+        helper.signature.result=checked ? Type::integer : Type::unit;
+        std::vector<std::size_t> slots;
+        for(const auto name:{"situation","Len","from","to","step"}){
+            const auto slot=module_.locals.size();slots.push_back(slot);
+            module_.locals.push_back({"$slice_argument",Type::integer,false});lambda_locals_.insert(slot);
+            helper.signature.locals.push_back(slot);
+            helper.signature.parameters.push_back({slot,Type::integer,slots.size()==3 || slots.size()==4,false,false,name});
+        }
+        const auto read=[&](std::size_t index){
+            auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::local;
+            value->type=Type::integer;value->local=slots[index];value->location=location;return value;
+        };
+        const auto call=[&](std::string_view name,std::initializer_list<std::size_t> indices){
+            auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::call;value->location=location;
+            for(const auto index:indices)value->arguments.push_back(read(index));
+            bind_builtin(*value,name,"pabcsystem");return value;
+        };
+        const auto equal=[&](std::int32_t situation){
+            auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::binary;value->type=Type::boolean;
+            value->operation="=";value->location=location;value->left=read(0);
+            value->right=std::make_unique<hir::Expr>();value->right->kind=hir::ExprKind::literal;
+            value->right->type=Type::integer;value->right->value=situation;value->right->location=location;return value;
+        };
+        if(checked){
+            hir::Stmt validate;validate.kind=hir::StmtKind::call;validate.location=location;
+            validate.expression=call("$slice_validate",{0,1,2,3,4});helper.body.statements.push_back(std::move(validate));
+        }
+        for(std::size_t index:{2U,3U}){
+            hir::Stmt branch;branch.kind=hir::StmtKind::conditional;branch.location=location;
+            branch.expression=std::make_unique<hir::Expr>();branch.expression->kind=hir::ExprKind::binary;
+            branch.expression->type=Type::boolean;branch.expression->operation="or";branch.expression->location=location;
+            branch.expression->left=equal(index==2 ? 1 : 2);branch.expression->right=equal(3);
+            branch.body=std::make_unique<hir::Stmt>();branch.body->kind=hir::StmtKind::assign;
+            branch.body->local=slots[index];branch.body->location=location;
+            branch.body->expression=call(index==2 ? "$slice_from" : "$slice_to",{1,4});
+            helper.body.statements.push_back(std::move(branch));
+        }
+        if(checked){
+            const auto slot=module_.locals.size();module_.locals.push_back({"$slice_count",Type::integer,false});
+            helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);helper.signature.result_local=slot;
+            hir::Stmt result;result.kind=hir::StmtKind::return_stmt;result.location=location;
+            result.expression=call("$slice_count",{2,3,4});helper.body.statements.push_back(std::move(result));
+        }
+        cached=module_.routines.size();module_.routines.push_back(std::move(helper));return *cached;
+    }
+    std::unique_ptr<hir::Expr> bind_slice_helper(const SyntaxExpr& source,Type expected) {
+        const bool checked=source.token.text=="checkandcorrectfromtoandcalccountforsystemslice";
+        if(!checked && source.token.text!="correctfromto")return {};
+        const auto id=slice_helper_routine(checked,source.token.location);
+        if(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field)
+            return routine_value(id,source.token.location,expected);
+        const auto signature=module_.routines[id].signature;
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;
+        result->local=id;result->type=signature.result;result->location=source.token.location;
+        if(source.arguments.size()!=5)throw Error("E_TYPE",result->location,
+            "Slice helper requires five arguments","Помощнику среза нужны пять аргументов");
+        for(std::size_t i=0;i<5;++i){
+            auto value=expression(*source.arguments[i],Type::integer);
+            if(signature.parameters[i].by_reference){
+                if(value->type!=Type::integer || !lvalue(*value))throw Error("E_TYPE",value->location,
+                    "Slice bound requires an assignable integer","Граница среза требует изменяемую переменную integer");
+            }else value=convert(std::move(value),Type::integer);
+            result->arguments.push_back(std::move(value));
+        }
         return result;
     }
     std::size_t print_matrix_format() {
@@ -6485,6 +6557,12 @@ private:
                 throw Error("E_NAME",source.token.location,"GetCurrentLocale is exported by PABCExtensions",
                     "GetCurrentLocale экспортируется модулем PABCExtensions");
             if(auto locale=bind_locale(source,expected))return locale;
+            if(source.left->token.text=="pabcextensions"){
+                if(auto slice=bind_slice_helper(source,expected))return slice;
+                if(source.kind==SyntaxExprKind::field)if(auto value=stdlib::constant(source.token.text,"pabcextensions")){
+                    result->kind=hir::ExprKind::literal;result->type=Type::string;result->value=std::move(*value);return result;
+                }
+            }
             if(source.token.text=="__config__" && source.left->token.text=="pabcsystem" && source.kind==SyntaxExprKind::field){
                 result->kind=hir::ExprKind::local;result->local=configuration_local(result->location);
                 result->type=module_.locals[result->local].type;return result;
@@ -6636,7 +6714,7 @@ private:
                     if (source.token.text=="printdelimdefault") {
                         result->kind=hir::ExprKind::local; result->type=Type::string; result->local=print_delimiter(); break;
                     }
-                    if (auto value=stdlib::constant(source.token.text)) {
+                    if (auto value=stdlib::constant(source.token.text,"pabcsystem")) {
                         result->kind=hir::ExprKind::literal; result->type=value_type(*value); result->value=std::move(*value); break;
                     }
                 }
@@ -7310,6 +7388,8 @@ private:
                 result->type=module_.locals[result->local].type;
             } else if(auto locale=bind_locale(source,expected)) {
                 return locale;
+            } else if(auto slice=bind_slice_helper(source,expected)) {
+                return slice;
             } else if (auto builtin_value=builtin_function_value(source)) {
                 return builtin_value;
             } else if(bind_client_server_global(*result,source.token.text)) {
@@ -7409,6 +7489,8 @@ private:
             }
             if(!routine_names_.contains(source.token.text))
                 if(auto locale=bind_locale(source,expected))return locale;
+            if(!routine_names_.contains(source.token.text))
+                if(auto slice=bind_slice_helper(source,expected))return slice;
             if (source.token.text=="format" && !routine_names_.contains(source.token.text)) {
                 std::vector<std::unique_ptr<hir::Expr>> args;
                 for (const auto& arg:source.arguments) args.push_back(expression(*arg));
@@ -11916,6 +11998,7 @@ private:
     }
     hir::Module module_;
     std::optional<std::size_t> configuration_local_,locale_routine_,translation_routine_;
+    std::optional<std::size_t> correct_slice_routine_,checked_slice_routine_;
     std::map<std::string,Type> aliases_;
     std::map<std::string,Subrange> subrange_aliases_;
     std::map<const SyntaxType*,Subrange> subranges_;

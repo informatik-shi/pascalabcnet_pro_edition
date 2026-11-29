@@ -1,0 +1,16 @@
+Для типизированных файлов нельзя указывать тип элементов, являющийся ссылочным или содержащий ссылочные поля
+Параметр step не может быть равен 0
+Параметр from за пределами диапазона
+Параметр to за пределами диапазона
+Размеры среза и присваиваемого выражения должны быть равны
+Выход за границы типа множества
+Выход за границы типа множества
+Выход за границы типа массива
+Typed file cannot contain elements that are references or contains fields-references
+The step parameter must be not equal to 0
+The from parameter out of bounds
+The to parameter out of bounds
+Slice size and assigned expression size must be equal
+Out of type range in set assignment
+Out of type range in set operation
+Out of type range in array operation

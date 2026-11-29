@@ -117,6 +117,34 @@ void native_locale_configuration() {
     compile_error("begin __CONFIG__:=new Dictionary<string,string>;end.","E_TYPE");
 }
 
+void native_slice_helpers() {
+    for(const auto& [locals,arguments,english,russian]:{
+        std::tuple{"var a:=-1;var b:=9;","0,8,a,b,0","The step parameter must be not equal to 0","Параметр step не может быть равен 0"},
+        std::tuple{"var a:=-1;var b:=9;","0,8,a,b,1","The from parameter out of bounds","Параметр from за пределами диапазона"},
+        std::tuple{"var a:=1;var b:=9;","0,8,a,b,1","The to parameter out of bounds","Параметр to за пределами диапазона"},
+        std::tuple{"var a:=-1;var b:=9;","1,8,a,b,1","The to parameter out of bounds","Параметр to за пределами диапазона"},
+        std::tuple{"var a:=-1;var b:=9;","2,8,a,b,1","The from parameter out of bounds","Параметр from за пределами диапазона"}}){
+        // The oracle records ArgumentException before either var bound is changed.
+        const auto source=std::string("begin ")+locals+"Writeln(CheckAndCorrectFromToAndCalcCountForSystemSlice("+arguments+"));end.";
+        try{(void)run(source);require(false,"Expected slice bounds failure");}
+        catch(const abc::Error& caught){require(caught.code=="E_ARGUMENT" && std::string(caught.what())==english && caught.russian==russian,
+            "Slice argument checks retain source order and both languages");}
+    }
+    for(const auto source:{
+        "begin var a:=0;CorrectFromTo(3,8,a,1,1);end.",
+        "begin var a:int64:=0;var b:=0;CorrectFromTo(3,8,a,b,1);end.",
+        "begin var a:=0;CorrectFromTo(3,8,a,a);end.",
+        "begin var f:integer->integer:=CorrectFromTo;end."})compile_error(source,"E_TYPE");
+    for(const auto source:{
+        "begin\n Writeln(GetTranslation('ok'));\n var text:string:=nil;\n Writeln(GetTranslation(text));\nend.",
+        "begin\n var a:=0;var b:=8;Writeln(CheckAndCorrectFromToAndCalcCountForSystemSlice(0,8,a,b,1));\n a:=-1;\n Writeln(CheckAndCorrectFromToAndCalcCountForSystemSlice(0,8,a,b,1));\nend.",
+        "begin\n var translateText:string->string:=GetTranslation;\n var text:string:=nil;\n Writeln(translateText(text));\nend.",
+        "begin\n Writeln(GetCurrentLocale);\n __CONFIG__:=nil;\n Writeln(GetTranslation('text'));\nend."}){
+        try{(void)run(source);require(false,"Expected standard helper failure");}
+        catch(const abc::Error& caught){require(caught.location.line==4,"Native standard routine reports the current external call site");}
+    }
+}
+
 void typed_encoding_language() {
     result("uses System.Text;begin Writeln(Encoding.UTF8.CodePage,' ',Encoding.Unicode.CodePage,' ',Encoding.BigEndianUnicode.CodePage,' ',Encoding.UTF32.CodePage,' ',Encoding.ASCII.CodePage);end.","65001 1200 1201 12000 20127\n");
     result("begin var e:Encoding:=Encoding.GetEncoding(1251);var b:array of byte:=e.GetBytes('Привет');Writeln(b);Writeln(e.GetString(b));end.","[207,240,232,226,229,242]\nПривет\n");
@@ -8030,6 +8058,7 @@ void characters() {
 
 int main() {
     native_locale_configuration();
+    native_slice_helpers();
     language();
     enumerations(); comparable_ranges(); compound_assignments(); array_operator_library(); membership_library(); hash_set_library(); hash_set_extra_library(); hash_set_factories_library(); ordinal_ranges_library(); real_intervals_and_range_random(); random_sequences_library(); new_set_library(); set_literal_library(); print_extensions_library(); include_exclude_library();
     structured_loops();
