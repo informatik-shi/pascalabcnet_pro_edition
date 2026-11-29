@@ -1,0 +1,16 @@
+1234.5|1234.5
+NaN|NaN
+∞|∞
+-∞|-∞
+0|0
+0|0
+False|0|False|0
+False|0|False|0
+False|0|False|0
+False|0|False|0
+True|NaN|True|NaN
+True|1234.5|True|1234.5
+False|0|False|0
+2.5|2.5|2.5
+3.5|3.5
+True|1234.5|True|1234.5

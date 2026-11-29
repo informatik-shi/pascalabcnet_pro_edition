@@ -7,6 +7,7 @@
 #include "console_input.hpp"
 #include "text_file.hpp"
 #include "string_slice_assignment.hpp"
+#include "floating_parse.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -481,3 +482,34 @@ std::optional<Value> mutate_text(Function function,std::span<const Value> argume
     return invoke_text(function,arguments,location);
 }
 } // namespace abc::stdlib
+
+namespace abc {
+Value parse_framework_float(Type type,const Value& input,const NumberFormatSettings& format,SourceLocation location) {
+    if(type!=Type::single && type!=Type::real)throw runtime_error(RuntimeError::invalid_bytecode,location);
+    if(std::holds_alternative<NilString>(input))
+        throw Error("E_ARGUMENT",location,"String cannot be nil (parameter: s)","Строка не может быть nil (параметр s)");
+    const auto& text=string_text(input);
+    try {
+        if(type==Type::single)return stdlib::parse_decimal<float>(text,format.decimal,0,location,true,&format);
+        return stdlib::parse_decimal<double>(text,format.decimal,0,location,true,&format);
+    } catch(const Error& failure) {
+        if(failure.code!="E_FORMAT")throw;
+        const auto trimmed=stdlib::number_text(text,true);
+        if(type==Type::single) {
+            if(trimmed==format.nan)return -std::numeric_limits<float>::quiet_NaN();
+            if(trimmed==format.positive_infinity)return std::numeric_limits<float>::infinity();
+            if(trimmed==format.negative_infinity)return -std::numeric_limits<float>::infinity();
+        } else {
+            if(trimmed==format.nan)return -std::numeric_limits<double>::quiet_NaN();
+            if(trimmed==format.positive_infinity)return std::numeric_limits<double>::infinity();
+            if(trimmed==format.negative_infinity)return -std::numeric_limits<double>::infinity();
+        }
+        throw;
+    }
+}
+std::optional<Value> try_framework_float(Type type,const Value& input,const NumberFormatSettings& format,SourceLocation location) {
+    if(std::holds_alternative<NilString>(input))return std::nullopt;
+    try{return parse_framework_float(type,input,format,location);}
+    catch(const Error& failure){if(failure.code=="E_FORMAT" || failure.code=="E_OVERFLOW")return std::nullopt;throw;}
+}
+}

@@ -89,7 +89,7 @@ void language(){
  error([]{run("begin var s:single:=1;Writeln(s/single(0));end.");},"E_DIV_ZERO");
  error([]{run("begin Writeln(single.Parse('bad'));end.");},"E_FORMAT");
  error([]{run("begin var a:=new single[0];Writeln(a.Average);end.");},"E_EMPTY");
- for(int mode=0;mode<3;++mode){auto damaged=abc::compile("begin var s:single;single.TryParse('1',s);end.");for(auto& op:damaged.code)if(op.op==abc::Op::try_parse){if(mode==0)op.operand=2;if(mode==1)op.type=abc::Type::real;if(mode==2)op.op=abc::Op::val;}error([&]{abc::verify(damaged);},"E_BYTECODE");}
+ for(int mode=0;mode<3;++mode){auto damaged=abc::compile("begin var s:single;TryStrToSingle('1',s);end.");bool changed=false;for(auto& op:damaged.code)if(op.op==abc::Op::try_parse){changed=true;if(mode==0)op.operand=2;if(mode==1)op.type=abc::Type::real;if(mode==2)op.op=abc::Op::val;}check(changed,"Primitive parsing instruction found");error([&]{abc::verify(damaged);},"E_BYTECODE");}
  auto aggregate=abc::compile("begin Writeln(Arr(single(1)).Sum);end.");for(auto& op:aggregate.code)if(op.op==abc::Op::sequence_aggregate)op.operand=static_cast<std::size_t>(abc::SequenceAggregate::product);error([&]{abc::verify(aggregate);},"E_BYTECODE");
  auto p=abc::compile("begin var s:single:=1;var x:=s+s;var y:=s+1.0;end.");
  check(p.locals[0].type==abc::Type::single && p.locals[1].type==abc::Type::single && p.locals[2].type==abc::Type::real,"Binary32 types known before execution");

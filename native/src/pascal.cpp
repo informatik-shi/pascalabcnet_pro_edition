@@ -2808,28 +2808,36 @@ private:
             chosen=id;
         }
         if(!chosen)return {};
-        const auto id=*chosen;const auto& signature=catalog[id];
-        if(stdlib::typed_utils_eval(signature.function))register_utils_eval_types(source.token.location);
+        return builtin_signature_value(*chosen,source.token.location,expected);
+    }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> builtin_signature_value(std::size_t id,SourceLocation location,Type expected) {
+        const auto& signature=stdlib::signatures()[id];
+        if(stdlib::typed_utils_eval(signature.function))register_utils_eval_types(location);
         auto found=builtin_routines_.find(id);
         if (found==builtin_routines_.end()) {
-            if (module_.routines.size()>=256) throw Error("E_LIMIT",source.token.location,"Routine limit exceeded");
-            hir::RoutineBody body;body.signature.name="$builtin_"+std::to_string(id);body.signature.result=signature.result;
+            if (module_.routines.size()>=256 || module_.locals.size()+signature.parameters.size()+1>4096)
+                throw Error("E_LIMIT",location,"Routine wrapper limit exceeded","Превышен лимит оболочек подпрограмм");
+            const bool floating_parser=signature.function==stdlib::Function::framework_float_parse
+                || signature.function==stdlib::Function::framework_float_try_parse;
+            hir::RoutineBody body;
+            body.signature.name=(floating_parser ? "$stdlib.floating_parser_" : "$builtin_")+std::to_string(id);
+            body.signature.result=signature.result;
             auto local=[&](std::string name,Type type) {
                 const auto n=module_.locals.size();module_.locals.push_back({std::move(name),type,false});body.signature.locals.push_back(n);lambda_locals_.insert(n);return n;
             };
-            auto call=std::make_unique<hir::Expr>();call->kind=hir::ExprKind::call;call->type=signature.result;call->local=id;call->location=source.token.location;
+            auto call=std::make_unique<hir::Expr>();call->kind=hir::ExprKind::call;call->type=signature.result;call->local=id;call->location=location;
             for(std::size_t n=0;n<signature.parameters.size();++n){
                 const auto type=signature.parameters[n];
                 const auto argument=local("$argument",type);
                 body.signature.parameters.push_back({argument,type,signature.reference_index==n});
-                auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::local;value->type=type;value->local=argument;value->location=source.token.location;call->arguments.push_back(std::move(value));
+                auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::local;value->type=type;value->local=argument;value->location=location;call->arguments.push_back(std::move(value));
             }
             if(signature.result!=Type::unit)body.signature.result_local=local("$result",signature.result);
             body.body.kind=signature.result==Type::unit ? hir::StmtKind::call : hir::StmtKind::return_stmt;
-            body.body.location=source.token.location;body.body.expression=std::move(call);
+            body.body.location=location;body.body.expression=std::move(call);
             const auto routine=module_.routines.size();module_.routines.push_back(std::move(body));found=builtin_routines_.emplace(id,routine).first;
         }
-        return routine_value(found->second,source.token.location,expected);
+        return routine_value(found->second,location,expected);
     }
     bool countries_object(Type type,SourceLocation location,std::string_view name) const {
         return compound(type) && info(type,location).kind==CompoundKind::object_class && info(type,location).name==name;
@@ -6868,6 +6876,23 @@ private:
         }
         return owner==Type::single || owner==Type::real ? owner : Type::invalid;
     }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> floating_parse_member(const SyntaxExpr& source,Type expected) {
+        if(!source.left || (source.token.text!="parse" && source.token.text!="tryparse"))return {};
+        const auto owner=floating_static_owner(*source.left);
+        if(owner==Type::invalid)return {};
+        const auto name=source.token.text=="parse" ? (owner==Type::single ? "$single_parse" : "$double_parse")
+            : (owner==Type::single ? "$single_try_parse" : "$double_try_parse");
+        if(source.kind==SyntaxExprKind::field) {
+            const auto catalog=stdlib::signatures();
+            for(std::size_t id=0;id<catalog.size();++id)
+                if(catalog[id].name==name)return builtin_signature_value(id,source.token.location,expected);
+            throw Error("E_HIR",source.token.location,"Missing floating parser signature",
+                "Не найдена сигнатура разбора вещественного числа");
+        }
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::call;result->location=source.token.location;
+        for(const auto& argument:source.arguments)result->arguments.push_back(expression(*argument));
+        bind_builtin(*result,name,"pabcsystem");return result;
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> floating_predicate_member(const SyntaxExpr& source,Type expected) {
         const auto& member=source.token.text;
         if(member!="isnan" && member!="isinfinity" && member!="ispositiveinfinity" && member!="isnegativeinfinity") return {};
@@ -7085,6 +7110,7 @@ private:
         if (!result->left) {
             if (auto constant=floating_constant_member(source)) return constant;
             if (auto predicate=floating_predicate_member(source,expected)) return predicate;
+            if (auto parser=floating_parse_member(source,expected)) return parser;
             if (auto limit=integer_limit_member(source)) return limit;
         }
         if(!result->left && source.left->kind==SyntaxExprKind::name && source.left->token.text=="countries"
@@ -7122,13 +7148,6 @@ private:
             if (source.left->kind==SyntaxExprKind::name && !lookup(source.left->token) && source.left->token.text=="regex" && source.token.text=="ismatch") {
                 for (const auto& argument:source.arguments) result->arguments.push_back(expression(*argument));
                 result->kind=hir::ExprKind::call; bind_builtin(*result,"ismatch","pabcsystem"); break;
-            }
-            if((source.left->kind==SyntaxExprKind::name && !lookup(source.left->token) && source.left->token.text=="single")
-                || (source.left->kind==SyntaxExprKind::field && source.left->token.text=="single" && source.left->left && source.left->left->kind==SyntaxExprKind::name && source.left->left->token.text=="system" && !lookup(source.left->left->token))){
-                for(const auto& argument:source.arguments)result->arguments.push_back(expression(*argument));
-                if(source.token.text=="tryparse"){(void)bind_number_conversion(*result,"$try_single");break;}
-                if(source.token.text=="parse"){result->kind=hir::ExprKind::call;bind_builtin(*result,"$single_parse","pabcsystem");break;}
-                throw Error("E_UNSUPPORTED",result->location,"Unknown or unsupported type 'single member'");
             }
             if (source.left->kind==SyntaxExprKind::name && !lookup(source.left->token) && source.left->token.text=="biginteger") {
                 if (source.token.text=="zero" || source.token.text=="one" || source.token.text=="minusone") {

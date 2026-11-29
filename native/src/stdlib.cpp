@@ -28,6 +28,7 @@
 #include "regex.hpp"
 #include "timing.hpp"
 #include "cp1251.hpp"
+#include "floating_parse.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -70,7 +71,10 @@ std::span<const Signature> signatures() {
         for (auto target:{Type::integer,Type::int64,Type::word,Type::byte,Type::shortint,Type::smallint,Type::longword,Type::uint64,Type::character})
             add(target==Type::character ? "char" : type_name(target),{Type::big_integer},target,Function::big_cast);
         add("tobiginteger",{Type::string},Type::big_integer,Function::big_parse);
-        add("$single_parse",{Type::string},Type::single,Function::str_to_single);
+        for(const auto type:{Type::single,Type::real}) {
+            add(type==Type::single ? "$single_parse" : "$double_parse",{Type::string},type,Function::framework_float_parse);
+            add(type==Type::single ? "$single_try_parse" : "$double_try_parse",{Type::string,type},Type::boolean,Function::framework_float_try_parse,{},1);
+        }
         add("ismatch",{Type::string,Type::string},Type::boolean,Function::regex_is_match);
         add("matchvalue",{Type::string,Type::string},Type::string,Function::regex_match_value);
         add("$big_real_divide",{Type::big_integer,Type::real},Type::real,Function::big_real_divide);
@@ -445,6 +449,14 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::framework_float_parse)
+        return parse_framework_float(signature.result,arguments[0],number_settings(context.values),location);
+    if(function==Function::framework_float_try_parse) {
+        const auto type=signature.parameters[1];
+        const auto parsed=try_framework_float(type,arguments[0],number_settings(context.values),location);
+        context.values.write(std::get<std::shared_ptr<Cell>>(arguments[1]),parsed ? *parsed : context.values.zero(type));
+        return parsed.has_value();
+    }
     if(function==Function::string_slice)return abc::string_slice(arguments,location,context.options);
     if(function==Function::nil_sequence_source)throw Error("E_ARGUMENT",location,
         "Sequence source cannot be nil","Источник последовательности не может быть nil");

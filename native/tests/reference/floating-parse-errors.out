@@ -1,0 +1,6 @@
+Single|ArgumentNullException
+Double|ArgumentNullException
+Single|FormatException
+Double|FormatException
+Single|OverflowException
+Double|OverflowException
