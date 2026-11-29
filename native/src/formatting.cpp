@@ -237,7 +237,7 @@ bool collection_element_text_supported(const std::vector<TypeInfo>& types,Type t
     if(index>=types.size())return false;
     const auto& shape=types[index];
     return shape.kind==CompoundKind::enumeration || shape.kind==CompoundKind::object_class
-        || shape.kind==CompoundKind::boxed_object
+        || shape.kind==CompoundKind::boxed_object || shape.kind==CompoundKind::user_interface
         || (shape.kind==CompoundKind::record && shape.native_record==NativeRecord::none);
 }
 std::u16string object_text(Values& values, const Value& value, Type type, SourceLocation location,

@@ -209,13 +209,14 @@ void append_collection_text(Values& values,std::u16string& text, const Value& va
     const auto type=value_type(value);
     std::u16string part;
     if(compound(type) && (type_info(program,type).kind==CompoundKind::boxed_object
+        || type_info(program,type).kind==CompoundKind::user_interface
         || (type_info(program,type).kind==CompoundKind::record && type_info(program,type).native_record==NativeRecord::none))){
         const auto& object=std::get<std::shared_ptr<Aggregate>>(value);
         if(!object || object->nil){
             if(!concatenate)trap(instruction,RuntimeError::nil_reference);
         }else part=type_info(program,type).kind==CompoundKind::boxed_object
             ? std::u16string(string_text(object_method_to_string(values,value,options)))
-            : record_cell ? std::u16string(string_text(record_cell_to_string(values,record_cell,options)))
+            : record_cell && record_cell->type==type ? std::u16string(string_text(record_cell_to_string(values,record_cell,options)))
             : framework_object_text(values,value,type,options);
     }else if(compound(type) && type_info(program,type).kind==CompoundKind::object_class){
         const auto& object=std::get<std::shared_ptr<Aggregate>>(value);

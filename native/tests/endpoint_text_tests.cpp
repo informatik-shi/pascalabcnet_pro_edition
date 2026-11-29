@@ -50,6 +50,26 @@ int main(){
         error([&]{abc::execute(p,input,output);},"E_NIL");
         check(output.str().empty(),"Nil AssocArray key/value must fail before collection output");
     }
-    if(!failures)std::cout<<"Collections compound text errors, saved callbacks, limits and cancellation verified\n";
+    const std::string contract="type IValue=interface function ReadValue:integer;end;";
+    for(const auto family:{"Stack","Queue","DynArray","SimpleSet","LinkedList"}){
+        const auto name=std::string_view(family);
+        const auto add=name=="Stack" ? "Push" : name=="Queue" ? "Enqueue" : name=="LinkedList" ? "AddLast" : "Add";
+        auto missing=abc::compile("uses Collections;"+contract+"begin var items:=new Collections."+family+"<IValue>;items."+add+"(nil);Writeln(items.ToString);end.");
+        std::istringstream input;std::ostringstream output;
+        if(name=="Queue"){
+            abc::execute(missing,input,output);check(output.str()==" \n","Nil interface Queue concatenation must be empty plus separator");
+        }else error([&]{abc::execute(missing,input,output);},"E_NIL");
+        auto looping=abc::compile("uses Collections;"+contract+"R=record(IValue)public function ReadValue:integer:=0;function ToString:string;override;begin while True do begin end;end;end;begin var item:R;var items:=new Collections."+family+"<IValue>;items."+add+"(item);var saved:()->string:=items.ToString;Writeln(saved());end.");
+        abc::ExecutionOptions options;options.instruction_limit=2000;
+        error([&]{abc::execute(looping,input,output,options);},"E_LIMIT");
+        std::size_t polls=0;options.instruction_limit=1000000;options.cancelled=[&]{return ++polls>2;};
+        error([&]{abc::execute(looping,input,output,options);},"E_CANCELLED");
+    }
+    for(const auto suffix:{"IValue,integer>;items[nil]:=1;","integer,IValue>;items[1]:=nil;"}){
+        auto missing=abc::compile("uses Collections;"+contract+"begin var items:=new Collections.AssocArray<"+suffix+"Writeln(items.ToString);end.");
+        std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(missing,input,output);},"E_NIL");
+    }
+    if(!failures)std::cout<<"Collections compound/interface text errors, saved callbacks, limits and cancellation verified\n";
     return failures ? 1 : 0;
 }
