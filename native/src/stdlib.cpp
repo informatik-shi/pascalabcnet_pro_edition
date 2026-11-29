@@ -23,6 +23,7 @@
 #include "unicode.hpp"
 #include "big_integer_runtime.hpp"
 #include "type_references.hpp"
+#include "slice_bounds.hpp"
 #include "regex.hpp"
 #include "timing.hpp"
 #include "cp1251.hpp"
@@ -50,6 +51,7 @@ std::span<const Signature> signatures() {
         add("$slice_to",{Type::integer,Type::integer},Type::integer,Function::slice_to);
         add("$slice_validate",std::vector<Type>(5,Type::integer),Type::unit,Function::slice_validate);
         add("$slice_count",std::vector<Type>(3,Type::integer),Type::integer,Function::slice_count);
+        add("$string_slice_assignment",{Type::string,Type::string,Type::integer,Type::integer,Type::integer,Type::integer,Type::integer},Type::unit,Function::string_slice_assignment);
         add("$nil_sequence_source",{},Type::unit,Function::nil_sequence_source);
         add("halt",{},Type::unit,Function::terminate_program);
         add("halt",{Type::integer},Type::unit,Function::terminate_program);
@@ -445,27 +447,18 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
         "Sequence source cannot be nil","Источник последовательности не может быть nil");
     if(function==Function::slice_from){
         const auto length=std::get<std::int32_t>(arguments[0]),step=std::get<std::int32_t>(arguments[1]);
-        return step>0 ? std::int32_t{0} : std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(length)-1U);
+        return slices::first(length,step);
     }
-    if(function==Function::slice_to)return std::get<std::int32_t>(arguments[1])>0 ? std::get<std::int32_t>(arguments[0]) : std::int32_t{-1};
+    if(function==Function::slice_to)return slices::last(std::get<std::int32_t>(arguments[0]),std::get<std::int32_t>(arguments[1]));
     if(function==Function::slice_validate || function==Function::slice_count){
         const auto step=std::get<std::int32_t>(arguments.back());
-        if(!step)throw Error("E_ARGUMENT",location,"The step parameter must be not equal to 0","Параметр step не может быть равен 0");
         if(function==Function::slice_validate){
             const auto situation=std::get<std::int32_t>(arguments[0]),length=std::get<std::int32_t>(arguments[1]);
             const auto from=std::get<std::int32_t>(arguments[2]),to=std::get<std::int32_t>(arguments[3]);
-            const auto last=std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(length)-1U);
-            if((situation==0 || situation==2) && (from<0 || from>last))
-                throw Error("E_ARGUMENT",location,"The from parameter out of bounds","Параметр from за пределами диапазона");
-            if((situation==0 || situation==1) && (to< -1 || to>length))
-                throw Error("E_ARGUMENT",location,"The to parameter out of bounds","Параметр to за пределами диапазона");
+            slices::validate(situation,length,from,to,step,location);
             return {};
         }
-        const auto from=static_cast<std::uint32_t>(std::get<std::int32_t>(arguments[0]));
-        const auto to=static_cast<std::uint32_t>(std::get<std::int32_t>(arguments[1]));
-        const auto count=std::bit_cast<std::int32_t>(step>0 ? to-from : from-to);
-        const auto divisor=step>0 ? static_cast<std::int64_t>(step) : -static_cast<std::int64_t>(step);
-        return count<=0 ? std::int32_t{0} : static_cast<std::int32_t>((count-1)/divisor+1);
+        return slices::count(std::get<std::int32_t>(arguments[0]),std::get<std::int32_t>(arguments[1]),step,location);
     }
     if(function==Function::translate_message){
         if(std::holds_alternative<NilString>(arguments[0]))throw runtime_error(RuntimeError::nil_reference,location);

@@ -6,6 +6,7 @@
 #include "big_integer_runtime.hpp"
 #include "console_input.hpp"
 #include "text_file.hpp"
+#include "string_slice_assignment.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -436,7 +437,8 @@ std::optional<Value> invoke_text(Function function, std::span<const Value> argum
     }
 }
 
-std::optional<Value> mutate_text(Function function,std::span<const Value> arguments,SourceLocation location,Context& context){
+std::optional<Value> mutate_text(Function function,std::span<const Value> arguments,SourceLocation location,Context& context,const std::shared_ptr<Cell>& target){
+    if(function==Function::string_slice_assignment)return abc::string_slice_assignment(arguments,location,context.options,target);
     if(function==Function::read_short_string)return context.console.read_short_string(std::get<std::int32_t>(arguments[1]),location);
     if(function==Function::read_short_string_from_file)return text_read_short_string(text_file(arguments[0],location),std::get<std::int32_t>(arguments[2]),location);
     constexpr std::size_t limit=1'048'576;

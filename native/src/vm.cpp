@@ -1387,7 +1387,7 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
             auto target=std::get<std::shared_ptr<Cell>>(arguments[ref]); arguments[ref]=target->value;
             if (implicit_capacity)
                 arguments.back()=static_cast<std::int32_t>(short_string_capacity(instruction.type));
-            if(auto result=stdlib::mutate_text(signature.function,arguments,instruction.location,services))values.write(target,*result);
+            if(auto result=stdlib::mutate_text(signature.function,arguments,instruction.location,services,target))values.write(target,*result);
             break;
         }
         case Op::print_call: {

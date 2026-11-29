@@ -1,0 +1,5 @@
+0|ArgumentNullException|True
+1|NullReferenceException|False
+2|ArgumentException|False
+3|ArgumentException|False
+4|ArgumentException|False

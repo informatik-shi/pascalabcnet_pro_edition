@@ -2583,6 +2583,48 @@ private:
         }
         return result;
     }
+    std::size_t string_slice_assignment_routine(bool zero_based,SourceLocation location){
+        auto& cached=zero_based ? string_slice_zero_routine_ : string_slice_routine_;
+        if(cached)return *cached;
+        if(module_.routines.size()>=256 || module_.locals.size()+6>4096)
+            throw Error("E_LIMIT",location,"String slice helper limit exceeded","Превышен лимит помощников срезов строк");
+        hir::RoutineBody helper;helper.signature.name=zero_based ? "$stdlib.systemsliceassignment0" : "$stdlib.systemsliceassignment";
+        helper.signature.result=Type::unit;
+        const auto catalog=stdlib::signatures();
+        const auto found=std::find_if(catalog.begin(),catalog.end(),[](const auto& signature){return signature.function==stdlib::Function::string_slice_assignment;});
+        helper.body.kind=hir::StmtKind::string_mutation;helper.body.location=location;
+        helper.body.local=static_cast<std::size_t>(found-catalog.begin());
+        for(std::size_t i=0;i<6;++i){
+            const auto type=i<2 ? Type::string : Type::integer;
+            const auto index=module_.locals.size();module_.locals.push_back({"$slice_argument",type,false});
+            helper.signature.locals.push_back(index);lambda_locals_.insert(index);
+            helper.signature.parameters.push_back({index,type,i==0});
+            auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::local;
+            value->type=type;value->local=index;value->location=location;helper.body.arguments.push_back(std::move(value));
+        }
+        auto base=std::make_unique<hir::Expr>();base->kind=hir::ExprKind::literal;base->type=Type::integer;
+        base->value=std::int32_t{zero_based ? 0 : 1};base->location=location;helper.body.arguments.push_back(std::move(base));
+        cached=module_.routines.size();module_.routines.push_back(std::move(helper));return *cached;
+    }
+    std::unique_ptr<hir::Expr> bind_string_slice_assignment(const SyntaxExpr& source,std::unique_ptr<hir::Expr> self){
+        const auto location=source.token.location;
+        if(!new_set_addressable(*self))throw Error("E_TYPE",location,"String slice receiver must be a mutable string",
+            "Получателем присваивания среза должна быть изменяемая строка");
+        if(source.arguments.size()!=4 && source.arguments.size()!=5)throw Error("E_TYPE",location,"String slice assignment requires right value, situation, from, to and optional step",
+            "Для присваивания среза нужны правая часть, situation, from, to и необязательный step");
+        const auto id=string_slice_assignment_routine(source.token.text=="systemsliceassignment0",location);
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;
+        result->local=id;result->type=Type::unit;result->location=location;result->arguments.push_back(std::move(self));
+        for(std::size_t i=0;i<source.arguments.size();++i){
+            const auto type=i==0 ? Type::string : Type::integer;
+            result->arguments.push_back(convert(expression(*source.arguments[i],type),type));
+        }
+        if(source.arguments.size()==4){
+            auto step=std::make_unique<hir::Expr>();step->kind=hir::ExprKind::literal;step->type=Type::integer;
+            step->value=std::int32_t{1};step->location=location;result->arguments.push_back(std::move(step));
+        }
+        return result;
+    }
     std::size_t print_matrix_format() {
         if(!module_.print_matrix_format){module_.print_matrix_format=module_.locals.size();module_.locals.push_back({"$printmatrixwithformat",Type::boolean,true});}
         return *module_.print_matrix_format;
@@ -7055,6 +7097,8 @@ private:
             if(fixed(result->left->type)&&source.token.text!="gettype"&&source.token.text!="tostring"&&source.token.text!="equals"&&source.token.text!="gethashcode")result->left=fixed_view(std::move(result->left));
             if (short_string(result->left->type)) result->left=convert(std::move(result->left),Type::string);
             adapt_enumerable_member(*result,source.token.text);const auto receiver=result->left->type;
+            if(receiver==Type::string && (source.token.text=="systemsliceassignment" || source.token.text=="systemsliceassignment0"))
+                return bind_string_slice_assignment(source,std::move(result->left));
             if(source.kind==SyntaxExprKind::field && callable_type(expected)
                 && (((scalar(receiver) || enumeration(receiver)) && source.token.text=="tostring")
                     || (scalar(receiver) && receiver!=Type::string && source.token.text=="compareto")
@@ -12415,6 +12459,7 @@ private:
     std::optional<std::size_t> configuration_local_,locale_routine_,translation_routine_;
     std::optional<std::size_t> correct_slice_routine_,checked_slice_routine_;
     std::optional<std::size_t> format_safe_routine_;
+    std::optional<std::size_t> string_slice_routine_,string_slice_zero_routine_;
     std::map<std::pair<Type,Type>,std::size_t> array_factory_converters_;
     std::map<std::pair<Type,unsigned>,std::size_t> binary_read_routines_;
     std::map<std::tuple<Type,bool,bool>,std::size_t> binary_factory_routines_;

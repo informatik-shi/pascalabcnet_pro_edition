@@ -28,14 +28,14 @@ enum class Function {
     read_short_string, read_short_string_from_file,
     socket_server, socket_client, socket_accept, socket_connect, socket_send, socket_receive, socket_close,
     send_command, request_command, eval_int, eval_real, eval_boolean, eval_string, show_message,
-    translate_message, slice_from, slice_to, slice_validate, slice_count, nil_sequence_source, contains_reference_types
+    translate_message, slice_from, slice_to, slice_validate, slice_count, nil_sequence_source, contains_reference_types, string_slice_assignment
 };
 inline bool typed_utils_eval(Function function) {
     return function>=Function::eval_int && function<=Function::eval_string;
 }
 inline std::optional<std::size_t> string_mutation_reference(Function function) {
     switch(function) {
-    case Function::resize_string: case Function::delete_string: case Function::resize_short_string: case Function::read_short_string: return 0;
+    case Function::resize_string: case Function::delete_string: case Function::resize_short_string: case Function::read_short_string: case Function::string_slice_assignment: return 0;
     case Function::insert_string: case Function::insert_short_string: case Function::read_short_string_from_file: return 1;
     default: return {};
     }
@@ -67,7 +67,7 @@ std::span<const Signature> signatures();
 std::optional<Value> constant(std::string_view name,std::string_view unit = {});
 Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation location, Context& context);
 std::optional<Value> invoke_text(Function function, std::span<const Value> arguments, SourceLocation location);
-std::optional<Value> mutate_text(Function function, std::span<const Value> arguments, SourceLocation location,Context& context);
+std::optional<Value> mutate_text(Function function, std::span<const Value> arguments, SourceLocation location,Context& context,const std::shared_ptr<Cell>& target = {});
 std::optional<Value> try_parse_number(Type type, const Value& source, SourceLocation location,bool single_groups=false,bool single_nil_zero=false);
 double parse_provider_real(const Value&,const NumberFormatSettings&,SourceLocation);
 bool unicode_whitespace(char16_t character);
