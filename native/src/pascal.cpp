@@ -63,6 +63,7 @@
 #include <limits>
 #include <map>
 #include <tuple>
+#include <tuple>
 #include <set>
 
 #if defined(_MSC_VER)
@@ -6293,13 +6294,15 @@ private:
         }
         return call(std::move(receiver));
     }
-    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> instance_equals_member(const SyntaxExpr& source,
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> instance_value_member(const SyntaxExpr& source,
         std::unique_ptr<hir::Expr> receiver,Type expected) {
         const auto type=receiver->type;const auto location=source.token.location;
         const bool tuple=compound(type) && info(type,location).kind==CompoundKind::tuple;
         if(tuple && info(type,location).fields.size()>7)
             throw Error("E_UNSUPPORTED",location,"Long/rest tuple instance equality is not ported yet",
                 "Равенство экземпляров длинных/rest-кортежей ещё не перенесено");
+        const bool comparison=source.token.text=="compareto";
+        const auto output=comparison ? Type::integer : Type::boolean;
         const auto object=object_type(location);
         const bool method_value=source.kind==SyntaxExprKind::field && callable_type(expected);
         Type parameter=object;std::unique_ptr<hir::Expr> argument;
@@ -6308,16 +6311,23 @@ private:
             const auto wanted_parameter=wanted.parameters.size()==1 ? wanted.parameters.front().type : Type::invalid;
             const bool big_integer_overload=type==Type::big_integer
                 && (wanted_parameter==Type::int64 || wanted_parameter==Type::uint64);
-            if(wanted.parameters.size()!=1 || wanted.element!=Type::boolean
+            if(wanted.parameters.size()!=1 || wanted.element!=output
                 || (wanted.parameters.front().type!=object
                     && !big_integer_overload && (tuple || enumeration(type) || wanted.parameters.front().type!=type)))
-                throw Error("E_TYPE",location,"Equals does not match the callable type",
-                    "Equals не соответствует типу подпрограммы");
+                throw Error("E_TYPE",location,"Method does not match the callable type",
+                    "Метод не соответствует типу подпрограммы");
             parameter=wanted.parameters.front().type;
         } else {
-            if(source.arguments.size()!=1)throw Error("E_TYPE",location,"Equals requires one argument",
-                "Для Equals нужен один аргумент");
-            argument=expression(*source.arguments.front());const auto input=argument->type;
+            if(source.arguments.size()!=1)throw Error("E_TYPE",location,"Method requires one argument",
+                "Для метода нужен один аргумент");
+            argument=expression(*source.arguments.front());
+            if(callable_type(argument->type) && info(argument->type,location).parameters.empty()
+                && info(argument->type,location).element!=Type::unit) {
+                auto invoke=std::make_unique<hir::Expr>();invoke->kind=hir::ExprKind::value_call;
+                invoke->type=info(argument->type,location).element;invoke->location=argument->location;
+                invoke->left=std::move(argument);argument=std::move(invoke);
+            }
+            const auto input=argument->type;
             const bool typed=!tuple && !enumeration(type) && (input==type
                 || (integer_type(type) && integer_type(input))
                 || ((type==Type::single || type==Type::real) && (integer_type(input) || input==Type::single || input==Type::real))
@@ -6329,57 +6339,57 @@ private:
                 argument=subrange_integer_cast(std::move(argument),type);
             else argument=convert(std::move(argument),parameter);
         }
-        const auto key=std::pair{type,parameter};
-        auto found=instance_equals_routines_.find(key);
-        if(found==instance_equals_routines_.end()) {
+        const auto key=std::tuple{type,parameter,comparison};
+        auto found=instance_value_routines_.find(key);
+        if(found==instance_value_routines_.end()) {
             const auto payload=parameter==object ? object : type;
-            const auto comparer=comparison_type(CompoundKind::equality_comparer,payload);
-            const auto contract=comparison_type(CompoundKind::equality_comparer_interface,payload);
+            const auto comparer=comparison_type(comparison ? CompoundKind::comparer : CompoundKind::equality_comparer,payload);
+            const auto contract=comparison_type(comparison ? CompoundKind::comparer_interface : CompoundKind::equality_comparer_interface,payload);
             if(module_.routines.size()>=256 || module_.locals.size()+3>4096)
-                throw Error("E_LIMIT",location,"Instance equality routine limit exceeded",
-                    "Превышен лимит подпрограмм сравнения экземпляров");
-            hir::RoutineBody helper;helper.signature.name="$stdlib.instance_equals_"+std::to_string(static_cast<unsigned>(type))+"_"+std::to_string(static_cast<unsigned>(parameter));
-            helper.signature.result=Type::boolean;
+                throw Error("E_LIMIT",location,"Instance method routine limit exceeded",
+                    "Превышен лимит подпрограмм методов экземпляров");
+            hir::RoutineBody helper;helper.signature.name="$stdlib.instance_"+source.token.text+"_"+std::to_string(static_cast<unsigned>(type))+"_"+std::to_string(static_cast<unsigned>(parameter));
+            helper.signature.result=output;
             const auto local=[&](Type element) {
-                const auto slot=module_.locals.size();module_.locals.push_back({"$instance_equals_value",element,false});
+                const auto slot=module_.locals.size();module_.locals.push_back({"$instance_method_value",element,false});
                 helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;
             };
             const auto self=local(type),other=local(parameter);
-            helper.signature.parameters={{self,type},{other,parameter}};helper.signature.result_local=local(Type::boolean);
+            helper.signature.parameters={{self,type},{other,parameter}};helper.signature.result_local=local(output);
             const auto read=[&](std::size_t slot) {
                 auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::local;
                 value->type=module_.locals[slot].type;value->local=slot;value->location=location;return value;
             };
             auto policy=std::make_unique<hir::Expr>();policy->kind=hir::ExprKind::comparer_create;
             policy->type=comparer;policy->location=location;
-            auto equals=std::make_unique<hir::Expr>();equals->kind=hir::ExprKind::interface_call;
-            equals->type=Type::boolean;equals->operation_type=contract;equals->local=0;equals->location=location;
-            equals->left=convert(std::move(policy),contract);
-            equals->arguments.push_back(convert(read(self),payload));equals->arguments.push_back(convert(read(other),payload));
-            std::unique_ptr<hir::Expr> body=std::move(equals);
+            auto invoke=std::make_unique<hir::Expr>();invoke->kind=hir::ExprKind::interface_call;
+            invoke->type=output;invoke->operation_type=contract;invoke->local=0;invoke->location=location;
+            invoke->left=convert(std::move(policy),contract);
+            invoke->arguments.push_back(convert(read(self),payload));invoke->arguments.push_back(convert(read(other),payload));
+            std::unique_ptr<hir::Expr> body=std::move(invoke);
             if(type==Type::string || tuple) {
                 auto guard=std::make_unique<hir::Expr>();guard->kind=hir::ExprKind::require_target;
                 guard->type=type;guard->local=1;guard->left=read(self);guard->location=location;
                 auto checked=std::make_unique<hir::Expr>();checked->kind=hir::ExprKind::evaluate_then;
-                checked->type=Type::boolean;checked->location=location;checked->left=std::move(guard);checked->right=std::move(body);
+                checked->type=output;checked->location=location;checked->left=std::move(guard);checked->right=std::move(body);
                 body=std::move(checked);
             }
             helper.body.kind=hir::StmtKind::return_stmt;helper.body.location=location;helper.body.expression=std::move(body);
             const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));
-            found=instance_equals_routines_.emplace(key,id).first;
+            found=instance_value_routines_.emplace(key,id).first;
         }
         const auto id=found->second;
         const auto call=[=](std::unique_ptr<hir::Expr> self,std::unique_ptr<hir::Expr> other) {
             auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::user_call;
-            value->type=Type::boolean;value->local=id;value->location=location;
+            value->type=output;value->local=id;value->location=location;
             value->arguments.push_back(std::move(self));value->arguments.push_back(std::move(other));return value;
         };
         if(method_value) {
-            auto bound=native_method_value(std::move(receiver),{{parameter,false,false}},Type::boolean,expected,location,
+            auto bound=native_method_value(std::move(receiver),{{parameter,false,false}},output,expected,location,
                 [=](std::unique_ptr<hir::Expr> self,std::vector<std::unique_ptr<hir::Expr>> args) {
                     return call(std::move(self),std::move(args.front()));
                 },tuple);
-            module_.routines[bound->local].signature.name="$stdlib.bound_instance_equals_"+std::to_string(bound->local);
+            module_.routines[bound->local].signature.name="$stdlib.bound_instance_"+source.token.text+"_"+std::to_string(bound->local);
             return bound;
         }
         return call(std::move(receiver),std::move(argument));
@@ -6388,15 +6398,6 @@ private:
         Type expected,SourceLocation location){
         const auto type=receiver->type;
         const auto wanted=info(expected,location);
-        if(name=="compareto"){
-            return native_method_value(std::move(receiver),{{type,false,false}},Type::integer,expected,location,
-                [type,location](std::unique_ptr<hir::Expr> self,std::vector<std::unique_ptr<hir::Expr>> arguments){
-                    arguments.insert(arguments.begin(),std::move(self));
-                    auto call=std::make_unique<hir::Expr>();call->kind=hir::ExprKind::comparable_call;
-                    call->operation_type=type;call->local=static_cast<unsigned>(ComparableMethod::compare_to);
-                    call->type=Type::integer;call->location=location;call->arguments=std::move(arguments);return call;
-                });
-        }
         if(name=="tobytearray"){
             const auto output=sequence_type(CompoundKind::array,Type::byte,1);
             return native_method_value(std::move(receiver),{},output,expected,location,
@@ -7425,9 +7426,10 @@ private:
             if(fixed(result->left->type)&&source.token.text!="gettype"&&source.token.text!="tostring"&&source.token.text!="equals"&&source.token.text!="gethashcode")result->left=fixed_view(std::move(result->left));
             if (short_string(result->left->type)) result->left=convert(std::move(result->left),Type::string);
             adapt_enumerable_member(*result,source.token.text);const auto receiver=result->left->type;
-            if(source.token.text=="equals" && (scalar(receiver) || enumeration(receiver)
-                || (compound(receiver) && info(receiver,result->location).kind==CompoundKind::tuple)))
-                return instance_equals_member(source,std::move(result->left),expected);
+            if((source.token.text=="equals" && (scalar(receiver) || enumeration(receiver)
+                    || (compound(receiver) && info(receiver,result->location).kind==CompoundKind::tuple)))
+                || (source.token.text=="compareto" && (scalar(receiver) || enumeration(receiver))))
+                return instance_value_member(source,std::move(result->left),expected);
             if(source.token.text=="gethashcode" && (scalar(receiver) || enumeration(receiver)
                 || (compound(receiver) && info(receiver,result->location).kind==CompoundKind::tuple)))
                 return instance_hash_member(source,std::move(result->left),expected);
@@ -7476,9 +7478,6 @@ private:
                     if(receiver==Type::nil || receiver==Type::unit)throw Error("E_TYPE",result->location,"Expression has no value");
                     result->kind=hir::ExprKind::type_operation;result->operation_type=receiver;result->local=static_cast<unsigned>(TypeOperation::runtime_type);result->type=Type::type_descriptor;break;
                 }
-            }
-            if(source.token.text=="compareto" && (scalar(receiver) || enumeration(receiver))){
-                if(source.arguments.size()!=1)throw Error("E_TYPE",result->location,"CompareTo requires one argument");result->arguments.push_back(std::move(result->left));result->arguments.push_back(convert(expression(*source.arguments[0],receiver),receiver));result->kind=hir::ExprKind::comparable_call;result->operation_type=receiver;result->local=static_cast<std::size_t>(ComparableMethod::compare_to);result->type=Type::integer;break;
             }
             if(bind_print_extension(*result,source,true))break;
             if(bind_user_interface_member(*result,source,expected))break;
@@ -12911,7 +12910,7 @@ private:
     std::map<Type,std::size_t> eval_routines_;
     std::map<Type,std::size_t> record_bytes_routines_;
     std::map<Type,std::size_t> instance_hash_routines_;
-    std::map<std::pair<Type,Type>,std::size_t> instance_equals_routines_;
+    std::map<std::tuple<Type,Type,bool>,std::size_t> instance_value_routines_;
     std::array<std::optional<std::size_t>,4> oberon_print_routines_{};
     std::map<std::pair<std::string,Type>,std::size_t> array_library_routines_;
     struct ClassProperty { Type type;std::optional<std::size_t> getter,setter;std::vector<Type> indices{};bool default_indexer=false; };

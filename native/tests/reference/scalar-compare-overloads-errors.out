@@ -1,0 +1,4 @@
+number|ArgumentException
+character|ArgumentException
+direct|NullReferenceException
+saved|ArgumentException
