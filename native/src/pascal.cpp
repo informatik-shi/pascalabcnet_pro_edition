@@ -1462,7 +1462,7 @@ private:
                 expect("]");
             } else if (accept(".")) {
                 // Some standard members share spellings with Pascal keywords.
-                const auto field = is("write") || is("writeln") || is("readln") || is("foreach") || is("default")
+                const auto field = is("write") || is("writeln") || is("read") || is("readln") || is("foreach") || is("default")
                     || is("array") || is("except") || is("true") || is("false") || is("in") || is("out")
                     || is("constructor") || is("property") ? consume() : name();
                 result = make_expression(SyntaxExprKind::field, field, std::move(result));
@@ -3158,6 +3158,34 @@ private:
         if(args.size()==1)return std::move(args[0]);
         if(args.size()>7){std::vector<std::unique_ptr<hir::Expr>> tail;for(std::size_t n=6;n<args.size();++n)tail.push_back(std::move(args[n]));args.resize(6);args.push_back(binary_pack(std::move(tail),location));}
         std::vector<Type> types;for(const auto& arg:args)types.push_back(arg->type);auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::tuple_literal;result->type=tuple_type(types,location);result->location=location;result->arguments=std::move(args);return result;
+    }
+    std::size_t binary_read_routine(Type owner,unsigned count,SourceLocation location){
+        const auto key=std::pair{owner,count};
+        if(const auto found=binary_read_routines_.find(key);found!=binary_read_routines_.end())return found->second;
+        const auto element=info(owner,location).element;
+        if(element==Type::invalid)throw Error("E_TYPE",location,"Read/Read2/Read3 require a typed file",
+            "Для Read/Read2/Read3 нужен типизированный файл");
+        const auto output=count==1 ? element : tuple_type(std::vector<Type>(count,element),location);
+        if(module_.routines.size()>=256 || module_.locals.size()+2>4096)
+            throw Error("E_LIMIT",location,"Typed file helper limit exceeded","Превышен лимит помощников типизированных файлов");
+        hir::RoutineBody helper;helper.signature.name="$stdlib.file_read"+std::to_string(count)+"_"+std::to_string(static_cast<unsigned>(owner));
+        helper.signature.result=output;
+        const auto local=[&](std::string name,Type type){
+            const auto slot=module_.locals.size();module_.locals.push_back({std::move(name),type,false});
+            helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;
+        };
+        const auto file=local("$file",owner);helper.signature.parameters.push_back({file,owner});
+        helper.signature.result_local=local("$result",output);
+        std::vector<std::unique_ptr<hir::Expr>> items;
+        for(unsigned i=0;i<count;++i){
+            auto self=std::make_unique<hir::Expr>();self->kind=hir::ExprKind::local;
+            self->type=owner;self->local=file;self->location=location;
+            std::vector<std::unique_ptr<hir::Expr>> arguments;arguments.push_back(std::move(self));
+            items.push_back(binary_expression(owner,BinaryMethod::read_data,std::move(arguments),location,element));
+        }
+        helper.body.kind=hir::StmtKind::return_stmt;helper.body.location=location;
+        helper.body.expression=binary_pack(std::move(items),location);
+        const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));binary_read_routines_[key]=id;return id;
     }
     std::unique_ptr<hir::Expr> binary_write(std::unique_ptr<hir::Expr> file,std::vector<std::unique_ptr<hir::Expr>> items,bool newline,SourceLocation location){
         const auto owner=file->type,element=info(owner,location).element;std::vector<std::unique_ptr<hir::Expr>> args;args.push_back(std::move(file));
@@ -6990,6 +7018,15 @@ private:
             if (auto builder=bind_string_builder_member(*result,source)) return builder;
             if(bind_encoding_member(*result,source))break;
             if(binary(receiver)){
+                if(source.token.text=="read" || source.token.text=="read2" || source.token.text=="read3"){
+                    if(!source.arguments.empty())throw Error("E_TYPE",result->location,"Typed file read methods take no arguments",
+                        "Методы чтения типизированного файла не принимают аргументы");
+                    const auto count=source.token.text=="read" ? 1U : source.token.text=="read2" ? 2U : 3U;
+                    const auto routine=binary_read_routine(receiver,count,result->location);
+                    result->kind=hir::ExprKind::user_call;result->local=routine;
+                    result->type=module_.routines[routine].signature.result;
+                    result->arguments.push_back(std::move(result->left));break;
+                }
                 std::vector<std::unique_ptr<hir::Expr>> args;args.push_back(std::move(result->left));for(const auto& a:source.arguments)args.push_back(expression(*a));
                 if(source.token.text=="elementtype"){
                     if(source.kind!=SyntaxExprKind::field || info(receiver,result->location).element==Type::invalid)
@@ -12261,6 +12298,7 @@ private:
     std::optional<std::size_t> correct_slice_routine_,checked_slice_routine_;
     std::optional<std::size_t> format_safe_routine_;
     std::map<std::pair<Type,Type>,std::size_t> array_factory_converters_;
+    std::map<std::pair<Type,unsigned>,std::size_t> binary_read_routines_;
     std::map<std::string,Type> aliases_;
     std::map<std::string,Subrange> subrange_aliases_;
     std::map<const SyntaxType*,Subrange> subranges_;
