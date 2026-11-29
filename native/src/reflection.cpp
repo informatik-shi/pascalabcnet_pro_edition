@@ -491,6 +491,11 @@ void verify_property_metadata(const Program& program) {
 std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeInfo>& types,Type owner,ReflectionMethod method) {
     if(!compound(owner) || static_cast<unsigned>(owner)-64U>=types.size())return {};
     using M=ReflectionMethod;
+    if(method==M::object_equals || method==M::object_hash){
+        if(types[static_cast<unsigned>(owner)-64U].kind!=CompoundKind::boxed_object)return {};
+        return method==M::object_equals ? ReflectionSignature{{owner,owner},Type::boolean}
+            : ReflectionSignature{{owner},Type::integer};
+    }
     if(method==M::metadata_equals || method==M::metadata_hash){
         const auto& shape=types[static_cast<unsigned>(owner)-64U];
         if(!parameter_info_shape(shape) && !member_info_shape(shape) && !property_info_shape(types,shape))return {};
@@ -603,6 +608,11 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
     using M=ReflectionMethod;
     const auto& types=values.program.types;
     const auto signature=*reflection_signature(types,owner,method);
+    if(method==M::object_equals || method==M::object_hash){
+        (void)require_property(values,arguments[0]);
+        return method==M::object_equals ? Value{equality_value(values,owner,arguments[0],arguments[1],options)}
+            : Value{equality_hash(values,owner,arguments[0],options)};
+    }
     if(method==M::metadata_equals || method==M::metadata_hash){
         const auto& receiver=require_property(values,arguments[0]);
         if(method==M::metadata_hash)return equality_hash(values,receiver.type,arguments[0],options);

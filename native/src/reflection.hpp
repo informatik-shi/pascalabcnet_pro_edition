@@ -25,7 +25,7 @@ enum class ReflectionMethod {
     attribute_equals, attribute_hash, attribute_default, attribute_type_id,
     type_is_array, type_is_pointer, type_has_element, type_element, type_array_rank,
     type_is_value, type_is_class, type_is_interface, type_is_primitive, type_is_enum,
-    metadata_equals, metadata_hash,
+    metadata_equals, metadata_hash, object_equals, object_hash,
     count
 };
 struct ReflectionSignature { std::vector<Type> parameters;Type result; };

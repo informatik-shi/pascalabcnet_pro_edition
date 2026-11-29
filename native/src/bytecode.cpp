@@ -1741,6 +1741,7 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
                 || !((type_info(program,type).kind==CompoundKind::object_class && valid_class_ancestry(program.types,type))
                     || (type_info(program,type).kind==CompoundKind::list && instruction.operand==0)
                     || (type_info(program,type).kind==CompoundKind::tuple && instruction.operand==1)
+                    || (type_info(program,type).kind==CompoundKind::boxed_object && instruction.operand==1)
                     || ((type_info(program,type).kind==CompoundKind::equality_comparer_interface
                         || type_info(program,type).kind==CompoundKind::comparer_interface) && instruction.operand==1)
                     || endpoint_collection(type_info(program,type).kind) || buffer_collection(type_info(program,type).kind)

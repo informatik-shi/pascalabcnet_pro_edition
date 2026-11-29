@@ -2954,13 +2954,17 @@ private:
         using M=ReflectionMethod;
         const auto receiver=result.left->type;
         const bool descriptor=receiver==Type::type_descriptor;
+        const bool object=boxed_object(receiver,result.location);
+        if(object && source.token.text!="equals" && source.token.text!="gethashcode")return false;
         const bool parameter=compound(receiver) && info(receiver,result.location).name==parameter_info_class_name;
         const bool member=compound(receiver) && info(receiver,result.location).name==member_info_class_name;
-        if(!descriptor && !parameter && !member && (!compound(receiver) || info(receiver,result.location).name!=property_info_class_name))return false;
+        if(!descriptor && !parameter && !member && !object && (!compound(receiver) || info(receiver,result.location).name!=property_info_class_name))return false;
         std::optional<M> method;
         std::unique_ptr<hir::Expr> lookup_filter;
         bool property=false;
-        if(descriptor){
+        if(object){
+            method=source.token.text=="equals" ? M::object_equals : M::object_hash;
+        }else if(descriptor){
             if(source.token.text=="getproperty"){
                 method=M::get_property;
                 if(source.arguments.size()==2){
@@ -3023,27 +3027,28 @@ private:
             if(source.token.text=="isdefined")method=M::is_defined;
             if(source.token.text=="tostring")method=M::to_string;
         }
-        if(!descriptor){
+        if(!descriptor && !object){
             if(source.token.text=="equals")method=M::metadata_equals;
             if(source.token.text=="gethashcode")method=M::metadata_hash;
         }
         if(!method)return false;
         if(property && source.kind!=SyntaxExprKind::field)throw Error("E_TYPE",result.location,
             "Reflection property cannot be called","Свойство отражения нельзя вызвать как подпрограмму");
-        const auto reflected=reflection_type(result.location);
+        const auto reflected=object ? receiver : reflection_type(result.location);
         if(*method==M::parameter_attributes)(void)reflection_enum("parameterattributes",result.location);
         if(*method==M::member_type)(void)reflection_enum("membertypes",result.location);
         if(*method==M::property_attributes)(void)reflection_enum("propertyattributes",result.location);
         if(*method==M::parameter_default || *method==M::parameter_raw_default)(void)dbnull_type(result.location);
         if(parameter && (*method==M::attributes || *method==M::attributes_typed || *method==M::is_defined))
             (void)optional_attribute_type(result.location);
-        const auto owner=parameter || member ? receiver : reflected;
+        const auto owner=parameter || member || object ? receiver : reflected;
         const auto bound=reflection_signature(module_.types,owner,*method);
         if(!bound)throw Error("E_TYPE",result.location,"This member is unavailable on the static reflection type",
             "Этот член недоступен у статического типа метаданных отражения");
         if(source.kind==SyntaxExprKind::field && callable_type(expected)
             && ((descriptor && (*method==M::type_element || *method==M::type_array_rank))
-                || (!descriptor && (*method==M::metadata_equals || *method==M::metadata_hash)))){
+                || (!descriptor && (*method==M::metadata_equals || *method==M::metadata_hash))
+                || (object && (*method==M::object_equals || *method==M::object_hash)))){
 
             const auto location=result.location;const auto output=bound->result;
             std::vector<CallableParameter> parameters;
