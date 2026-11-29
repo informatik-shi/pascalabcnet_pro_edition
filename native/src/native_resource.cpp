@@ -1,4 +1,5 @@
 #include "native_resource.hpp"
+#include "big_integer_bytes.hpp"
 #include "binary_file.hpp"
 #include "runtime_values.hpp"
 #include "fixed_array.hpp"
@@ -24,6 +25,7 @@ bool decimal_resource(const Program& program,Type type) {
 }
 }
 bool native_resource_signature_valid(const Program& program,Type owner,std::size_t method) {
+    if(owner==Type::big_integer)return big_integer_bytes_signature(program,method);
     if (pascal_copy_type(program.types,owner)) return fixed_signature_valid(program,owner,method);
     if (resource_kind(program,owner,CompoundKind::binary_file)) return binary_signature_valid(program,owner,method);
     if (resource_kind(program,owner,CompoundKind::string_builder)) return string_builder_signature(program,owner,method);
@@ -35,6 +37,7 @@ bool native_resource_signature_valid(const Program& program,Type owner,std::size
         && encoding_signature_valid(program,owner,static_cast<EncodingMethod>(method));
 }
 std::vector<Type> native_resource_parameters(const Program& program,Type owner,std::size_t method) {
+    if(owner==Type::big_integer)return big_integer_bytes_parameters(method);
     if (pascal_copy_type(program.types,owner)) return fixed_parameters(program.types,program.fixed_arrays,owner,method);
     if (resource_kind(program,owner,CompoundKind::binary_file)) return binary_parameters(program.types,owner,method);
     if (resource_kind(program,owner,CompoundKind::string_builder)) {
@@ -50,6 +53,7 @@ std::vector<Type> native_resource_parameters(const Program& program,Type owner,s
     return encoding_parameters(program,owner,static_cast<EncodingMethod>(method));
 }
 Type native_resource_result(const Program& program,Type owner,std::size_t method) {
+    if(owner==Type::big_integer)return big_integer_bytes_result(method);
     if (pascal_copy_type(program.types,owner)) return fixed_result(program.types,owner,method);
     if (resource_kind(program,owner,CompoundKind::binary_file)) return binary_result(program.types,owner,method);
     if (resource_kind(program,owner,CompoundKind::string_builder))
@@ -62,6 +66,7 @@ Type native_resource_result(const Program& program,Type owner,std::size_t method
     return encoding_result(program,owner,static_cast<EncodingMethod>(method));
 }
 Value native_resource_invoke(EncodingContext& enc,Values& values,FileContext& files,Type owner,std::size_t method,std::span<const Value> args,const ExecutionOptions& options) {
+    if(owner==Type::big_integer)return big_integer_bytes_invoke(values,method,args,options);
     if (pascal_copy_type(values.program.types,owner)) return fixed_invoke(values,owner,method,args);
     if (resource_kind(values.program,owner,CompoundKind::binary_file)) return binary_invoke(values,files,owner,method,args);
     if (resource_kind(values.program,owner,CompoundKind::string_builder))

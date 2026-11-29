@@ -50,6 +50,7 @@
 #include "formatting.hpp"
 #include "unicode.hpp"
 #include "big_integer_runtime.hpp"
+#include "big_integer_bytes.hpp"
 #include "school_ip.hpp"
 
 
@@ -4610,6 +4611,19 @@ private:
         }
         return string_builder_expression(owner,method,std::move(args),source.token.location);
     }
+    std::unique_ptr<hir::Expr> big_integer_bytes_expression(BigIntegerBytesMethod method,
+        std::vector<std::unique_ptr<hir::Expr>> arguments,SourceLocation location){
+        const auto array=sequence_type(CompoundKind::array,Type::byte,1);
+        const auto operation=static_cast<std::size_t>(method)|(static_cast<std::size_t>(array)<<8U);
+        const auto parameters=big_integer_bytes_parameters(operation);
+        if(arguments.size()!=parameters.size())throw Error("E_TYPE",location,"Wrong BigInteger byte conversion argument count",
+            "Неверное число аргументов преобразования байтов BigInteger");
+        for(std::size_t i=0;i<arguments.size();++i)arguments[i]=convert(std::move(arguments[i]),parameters[i]);
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::encoding_call;
+        result->operation_type=Type::big_integer;result->local=operation;
+        result->type=big_integer_bytes_result(operation);result->location=location;result->arguments=std::move(arguments);
+        return result;
+    }
     std::unique_ptr<hir::Expr> scalar_to_string(const SyntaxExpr& source,std::unique_ptr<hir::Expr> self) {
         using M=StringBuilderMethod;
         const auto location=source.token.location;const auto type=self->type;
@@ -6282,6 +6296,8 @@ private:
                 if (source.arguments.empty()) { result->kind=hir::ExprKind::literal; result->type=type; result->value=BigInteger{}; break; }
                 result->kind=hir::ExprKind::call;
                 for (const auto& argument:source.arguments) result->arguments.push_back(expression(*argument));
+                if(result->arguments.size()==1 && (result->arguments[0]->type==Type::nil || compound(result->arguments[0]->type)))
+                    return big_integer_bytes_expression(BigIntegerBytesMethod::from_bytes,std::move(result->arguments),result->location);
                 bind_builtin(*result,"biginteger","pabcsystem"); break;
             }
             if (source.array_construction) {
@@ -6859,6 +6875,12 @@ private:
             adapt_enumerable_member(*result,source.token.text);const auto receiver=result->left->type;
             if(source.token.text=="tostring" && scalar(receiver))
                 return scalar_to_string(source,std::move(result->left));
+            if(receiver==Type::big_integer && source.token.text=="tobytearray"){
+                if(!source.arguments.empty())throw Error("E_TYPE",result->location,"BigInteger.ToByteArray takes no arguments",
+                    "BigInteger.ToByteArray не принимает аргументы");
+                std::vector<std::unique_ptr<hir::Expr>> arguments;arguments.push_back(std::move(result->left));
+                return big_integer_bytes_expression(BigIntegerBytesMethod::to_bytes,std::move(arguments),result->location);
+            }
             if(bind_reflection_member(*result,source))break;
             if(receiver==Type::type_descriptor){
                 const auto operation=source.token.text=="name" ? TypeOperation::name : source.token.text=="fullname" ? TypeOperation::full_name
