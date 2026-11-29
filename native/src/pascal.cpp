@@ -7072,8 +7072,16 @@ private:
                 if (source.kind == SyntaxExprKind::member_call && (method == BufferMethod::count || method == BufferMethod::capacity))
                     throw Error("E_TYPE",result->location,"Collection property is not callable");
                 const auto parameters = buffer_parameters(kind,element,method);
-                if (parameters.size() != source.arguments.size()) throw Error("E_TYPE",result->location,"Wrong collection argument count");
                 if (method >= BufferMethod::to_string && !text_scalar(element)) throw Error("E_UNSUPPORTED",result->location,"Collection text output currently requires scalar elements");
+                const auto output=buffer_result(receiver,element,method);
+                if(source.kind==SyntaxExprKind::field && method!=BufferMethod::count && method!=BufferMethod::capacity
+                    && ((callable_type(expected) && expected!=output) || (expected==Type::invalid && !parameters.empty()))){
+                    std::vector<CallableParameter> arguments;
+                    for(const auto parameter:parameters)arguments.push_back({parameter,false,false});
+                    return collection_method_value(std::move(result->left),hir::ExprKind::buffer_call,
+                        static_cast<std::size_t>(method),std::move(arguments),output,expected,result->location,method==BufferMethod::to_string);
+                }
+                if (parameters.size() != source.arguments.size()) throw Error("E_TYPE",result->location,"Wrong collection argument count");
                 result->kind = hir::ExprKind::buffer_call; result->local = static_cast<std::size_t>(method);
                 result->type = buffer_result(receiver,element,method);
                 for (std::size_t i=0;i<parameters.size();++i) result->arguments.push_back(convert(expression(*source.arguments[i],parameters[i]),parameters[i]));

@@ -26,6 +26,14 @@ void execute(std::string_view source) {
 }
 
 int main() {
+    for(const auto collection:{"DynArray","SimpleSet"}){
+        const auto prefix=std::string("uses Collections;begin var value:")+collection+"<integer>;";
+        expect_error([&]{execute(prefix+"var callback:integer->():=value.Add;end.");},"E_ARGUMENT");
+        expect_error([&]{execute(prefix+"var callback:()->string:=value.ToString;end.");},"E_NIL");
+        expect_error([&]{(void)abc::compile(prefix+"var callback:string->():=value.Add;end.");},"E_TYPE");
+    }
+    for(const auto property:{"Count","Capacity"})
+        expect_error([&]{(void)abc::compile(std::string("uses Collections;begin var value:DynArray<integer>;var callback:()->integer:=value.")+property+";end.");},"E_TYPE");
     for(const auto collection:{"Stack","Queue"}){
         const auto prefix=std::string("uses Collections;begin var value:")+collection+"<integer>;";
         const auto add=std::string_view(collection)=="Stack" ? "Push" : "Enqueue";
