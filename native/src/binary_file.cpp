@@ -1,4 +1,5 @@
 #include "binary_file.hpp"
+#include "binary_factories.hpp"
 #include "decimal.hpp"
 #include "runtime_values.hpp"
 #include "files.hpp"
@@ -175,6 +176,7 @@ void binary_element_probe(Values& values,Type type){
 }
 std::vector<Type> binary_parameters(const std::vector<TypeInfo>& types,Type owner,std::size_t operand){
     const auto code=method(operand);const auto& shape=info(types,owner);const auto encoding=encoding_type(types);
+    if(binary_factory_method(code))return binary_factory_encoding(code) ? std::vector<Type>{Type::string,encoding} : std::vector<Type>{Type::string};
     switch(code){case BinaryMethod::assign:case BinaryMethod::rename:case BinaryMethod::reset_named:case BinaryMethod::rewrite_named:return {owner,Type::string};
     case BinaryMethod::reset_encoding:case BinaryMethod::rewrite_encoding:return {owner,encoding};
     case BinaryMethod::reset_named_encoding:case BinaryMethod::rewrite_named_encoding:return {owner,Type::string,encoding};
@@ -188,6 +190,7 @@ std::vector<Type> binary_parameters(const std::vector<TypeInfo>& types,Type owne
     default:return {owner};}
 }
 Type binary_result(const std::vector<TypeInfo>& types,Type owner,std::size_t operand){
+    if(binary_factory_method(method(operand)))return owner;
     switch(method(operand)){case BinaryMethod::eof:return Type::boolean;case BinaryMethod::position:case BinaryMethod::size:return Type::int64;
     case BinaryMethod::element_type:return Type::type_descriptor;
     case BinaryMethod::name:case BinaryMethod::full_name:case BinaryMethod::to_string:return Type::string;
@@ -197,8 +200,12 @@ Type binary_result(const std::vector<TypeInfo>& types,Type owner,std::size_t ope
 }
 bool binary_signature_valid(const Program& program,Type owner,std::size_t operand){
     if(!compound(owner)||static_cast<unsigned>(owner)-64U>=program.types.size())return false;const auto& shape=type_info(program,owner);
-    if(shape.kind!=CompoundKind::binary_file||method(operand)>BinaryMethod::set_element_type)return false;
-    const auto code=method(operand);const auto t=payload(operand);
+    if(shape.kind!=CompoundKind::binary_file)return false;
+    const auto code=method(operand);
+    if(binary_factory_method(code))return shape.element==Type::invalid && (operand>>8U)==static_cast<std::size_t>(Type::integer)
+        && (!binary_factory_encoding(code) || encoding_type(program.types)!=Type::invalid);
+    if(code>BinaryMethod::set_element_type)return false;
+    const auto t=payload(operand);
     if (code==BinaryMethod::element_type || code==BinaryMethod::set_element_type)
         return shape.element!=Type::invalid && t==Type::integer;
     if (code>=BinaryMethod::serialize)
@@ -226,6 +233,17 @@ void FileContext::prepare_binary_open(const std::shared_ptr<BinaryFile>& file,So
 Value binary_invoke(Values& values,FileContext& files,Type owner,std::size_t operand,std::span<const Value> args){
     const auto code=method(operand);const auto location=values.location;if(code==BinaryMethod::writeln||code==BinaryMethod::writeln_data)throw runtime_error(RuntimeError::binary_writeln,location);
     const ExecutionOptions defaults;const auto& options=files.execution_options?*files.execution_options:defaults;
+    if(binary_factory_method(code)){
+        auto result=values.zero(owner);
+        std::vector<Value> opening{result,args[0]};
+        const bool provided=binary_factory_encoding(code);
+        if(provided)opening.push_back(args[1]);
+        const bool create=binary_factory_creates(code);
+        const auto target=provided ? (create ? BinaryMethod::rewrite_named_encoding : BinaryMethod::reset_named_encoding)
+            : create ? BinaryMethod::rewrite_named : BinaryMethod::reset_named;
+        (void)binary_invoke(values,files,owner,static_cast<std::size_t>(target),opening);
+        return result;
+    }
     if (code>=BinaryMethod::serialize && code<=BinaryMethod::deserialize_named) {
         const bool writing=code==BinaryMethod::serialize || code==BinaryMethod::serialize_named;
         std::shared_ptr<BinaryFile> temporary;

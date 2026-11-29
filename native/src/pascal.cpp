@@ -51,6 +51,7 @@
 #include "unicode.hpp"
 #include "big_integer_runtime.hpp"
 #include "big_integer_bytes.hpp"
+#include "binary_factories.hpp"
 #include "school_ip.hpp"
 
 
@@ -3192,6 +3193,46 @@ private:
         if(items.empty())return binary_expression(owner,newline?BinaryMethod::writeln:BinaryMethod::write_empty,std::move(args),location);
         for(auto& item:items){if(item->type==Type::nil)item=convert(std::move(item),Type::string);if(!newline&&!binary_value_supported(module_.types,item->type,true,true))throw Error("E_UNSUPPORTED",location,"Binary serialization for this static type is not ported yet","Сериализация этого известного типа в двоичный файл ещё не перенесена");if(!newline&&element!=Type::invalid&&item->type!=element&&!(compound(item->type)&&(info(item->type,location).kind==CompoundKind::array||fixed(item->type))))item=convert(std::move(item),element);}
         const bool many=items.size()>1;auto data=binary_pack(std::move(items),location);const auto type=data->type;args.push_back(std::move(data));return binary_expression(owner,newline?BinaryMethod::writeln_data:many?BinaryMethod::write_many:BinaryMethod::write_one,std::move(args),location,type);
+    }
+    std::size_t binary_factory_routine(bool create,bool provided,SourceLocation location){
+        const auto key=std::pair{create,provided};
+        if(const auto found=binary_factory_routines_.find(key);found!=binary_factory_routines_.end())return found->second;
+        (void)default_encoding();const auto encoding=encoding_type(),owner=binary_type(Type::invalid,location);
+        if(module_.routines.size()>=256 || module_.locals.size()+3>4096)
+            throw Error("E_LIMIT",location,"Binary factory helper limit exceeded","Превышен лимит помощников двоичных фабрик");
+        hir::RoutineBody helper;helper.signature.name=std::string("$stdlib.")+(create ? "createbinary" : "openbinary")+(provided ? "_encoding" : "");
+        helper.signature.result=owner;std::vector<std::unique_ptr<hir::Expr>> arguments;
+        const auto local=[&](std::string name,Type type){
+            const auto slot=module_.locals.size();module_.locals.push_back({std::move(name),type,false});
+            helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;
+        };
+        for(const auto type:provided ? std::vector<Type>{Type::string,encoding} : std::vector<Type>{Type::string}){
+            const auto slot=local("$argument",type);helper.signature.parameters.push_back({slot,type});
+            auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::local;
+            value->type=type;value->local=slot;value->location=location;arguments.push_back(std::move(value));
+        }
+        helper.signature.result_local=local("$result",owner);
+        const auto method=provided ? (create ? BinaryFactoryMethod::create_encoding : BinaryFactoryMethod::open_encoding)
+            : create ? BinaryFactoryMethod::create : BinaryFactoryMethod::open;
+        helper.body.kind=hir::StmtKind::return_stmt;helper.body.location=location;
+        helper.body.expression=binary_expression(owner,static_cast<BinaryMethod>(method),std::move(arguments),location);
+        const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));binary_factory_routines_[key]=id;return id;
+    }
+    std::unique_ptr<hir::Expr> bind_binary_factory(const SyntaxExpr& source,Type expected){
+        const bool create=source.token.text=="createbinary";
+        if(!create && source.token.text!="openbinary")return {};
+        const auto location=source.token.location;
+        const bool bare=source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field;
+        const auto count=bare && callable_type(expected) ? info(expected,location).parameters.size() : source.arguments.size();
+        if(count!=1 && count!=2)throw Error("E_TYPE",location,"Binary factory requires a filename and optional Encoding",
+            "Двоичной фабрике нужны имя файла и необязательная Encoding");
+        const auto id=binary_factory_routine(create,count==2,location);
+        if(bare && callable_type(expected))return routine_value(id,location,expected);
+        const auto signature=module_.routines[id].signature;
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;
+        result->local=id;result->type=signature.result;result->location=location;
+        for(std::size_t i=0;i<count;++i)result->arguments.push_back(convert(expression(*source.arguments[i],signature.parameters[i].type),signature.parameters[i].type));
+        return result;
     }
     bool bind_binary_function(hir::Expr& result,std::string_view name,std::string_view unit={}){
         if (!unit.empty() && unit!="pabcsystem") return false;
@@ -6731,6 +6772,7 @@ private:
             if(auto locale=bind_locale(source,expected))return locale;
             if(source.left->token.text=="pabcsystem")if(auto safe=bind_format_safe(source,expected))return safe;
             if(source.left->token.text=="pabcextensions"){
+                if(auto factory=bind_binary_factory(source,expected))return factory;
                 if(auto slice=bind_slice_helper(source,expected))return slice;
                 if(source.kind==SyntaxExprKind::field)if(auto value=stdlib::constant(source.token.text,"pabcextensions")){
                     result->kind=hir::ExprKind::literal;result->type=Type::string;result->value=std::move(*value);return result;
@@ -7583,6 +7625,8 @@ private:
                 result->type=module_.locals[result->local].type;
             } else if(auto locale=bind_locale(source,expected)) {
                 return locale;
+            } else if(auto factory=bind_binary_factory(source,expected)) {
+                return factory;
             } else if(auto slice=bind_slice_helper(source,expected)) {
                 return slice;
             } else if(auto safe=bind_format_safe(source,expected)) {
@@ -7686,6 +7730,8 @@ private:
             }
             if(!routine_names_.contains(source.token.text))
                 if(auto locale=bind_locale(source,expected))return locale;
+            if(!routine_names_.contains(source.token.text))
+                if(auto factory=bind_binary_factory(source,expected))return factory;
             if(!routine_names_.contains(source.token.text))
                 if(auto slice=bind_slice_helper(source,expected))return slice;
             if(!routine_names_.contains(source.token.text))
@@ -12299,6 +12345,7 @@ private:
     std::optional<std::size_t> format_safe_routine_;
     std::map<std::pair<Type,Type>,std::size_t> array_factory_converters_;
     std::map<std::pair<Type,unsigned>,std::size_t> binary_read_routines_;
+    std::map<std::pair<bool,bool>,std::size_t> binary_factory_routines_;
     std::map<std::string,Type> aliases_;
     std::map<std::string,Subrange> subrange_aliases_;
     std::map<const SyntaxType*,Subrange> subranges_;
