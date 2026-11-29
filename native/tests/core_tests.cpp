@@ -102,6 +102,21 @@ void runtime_error(std::string_view source, std::string_view code) {
     error([&] { (void)run(source); }, code,source);
 }
 
+void native_locale_configuration() {
+    result("begin Writeln(PABCExtensions.GetCurrentLocale,'|',PABCExtensions.GetTranslation('ru!!en'));end.","ru|ru\n");
+    result("begin __CONFIG__['locale']:=42;Writeln(GetCurrentLocale=nil,'|',GetTranslation('ru!!en'));end.","True|ru\n");
+    result("begin var text:string:=nil;__CONFIG__['locale']:=text;Writeln(GetCurrentLocale=nil);end.","True\n");
+    result("begin __CONFIG__['locale']:=Arr(1,2);Writeln(GetCurrentLocale=nil);end.","True\n");
+    result("function GetTranslation(s:string):string:=s+'!';begin Writeln(GetTranslation('user'));end.","user!\n");
+    runtime_error("uses PABCExtensions;begin var text:string:=nil;Writeln(GetTranslation(text));end.","E_NIL");
+    runtime_error("begin __CONFIG__:=nil;Writeln(GetCurrentLocale);end.","E_NIL");
+    compile_error("begin Writeln(PABCSystem.GetCurrentLocale);end.","E_NAME");
+    compile_error("begin Writeln(GetTranslation(42));end.","E_TYPE");
+    compile_error("begin Writeln(GetCurrentLocale('en'));end.","E_TYPE");
+    compile_error("begin var f:integer->string:=GetTranslation;end.","E_TYPE");
+    compile_error("begin __CONFIG__:=new Dictionary<string,string>;end.","E_TYPE");
+}
+
 void typed_encoding_language() {
     result("uses System.Text;begin Writeln(Encoding.UTF8.CodePage,' ',Encoding.Unicode.CodePage,' ',Encoding.BigEndianUnicode.CodePage,' ',Encoding.UTF32.CodePage,' ',Encoding.ASCII.CodePage);end.","65001 1200 1201 12000 20127\n");
     result("begin var e:Encoding:=Encoding.GetEncoding(1251);var b:array of byte:=e.GetBytes('Привет');Writeln(b);Writeln(e.GetString(b));end.","[207,240,232,226,229,242]\nПривет\n");
@@ -8014,6 +8029,7 @@ void characters() {
 } // namespace
 
 int main() {
+    native_locale_configuration();
     language();
     enumerations(); comparable_ranges(); compound_assignments(); array_operator_library(); membership_library(); hash_set_library(); hash_set_extra_library(); hash_set_factories_library(); ordinal_ranges_library(); real_intervals_and_range_random(); random_sequences_library(); new_set_library(); set_literal_library(); print_extensions_library(); include_exclude_library();
     structured_loops();

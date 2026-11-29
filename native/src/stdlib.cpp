@@ -44,6 +44,7 @@ std::span<const Signature> signatures() {
         add("milliseconds",{},Type::integer,Function::milliseconds);
         add("millisecondsdelta",{},Type::integer,Function::milliseconds_delta);
         add("sleep",{Type::integer},Type::unit,Function::sleep);
+        add("$translate_message",{Type::string,Type::string},Type::string,Function::translate_message);
         add("halt",{},Type::unit,Function::terminate_program);
         add("halt",{Type::integer},Type::unit,Function::terminate_program);
         add("assert",{Type::boolean},Type::unit,Function::assertion);
@@ -419,6 +420,17 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::translate_message){
+        if(std::holds_alternative<NilString>(arguments[0]))throw runtime_error(RuntimeError::nil_reference,location);
+        const auto& message=string_text(arguments[0]);
+        const auto first=message.find(u"!!");
+        if(first==std::u16string::npos)return message;
+        if(!std::holds_alternative<NilString>(arguments[1]) && string_text(arguments[1])==u"en"){
+            const auto start=first+2,finish=message.find(u"!!",start);
+            return message.substr(start,finish==std::u16string::npos ? finish : finish-start);
+        }
+        return message.substr(0,first);
+    }
     if(typed_utils_eval(function))return utils_eval(context.values,arguments[0],signature.result,context.options);
     if(function==Function::show_message){
         if(!context.options.show_message)

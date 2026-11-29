@@ -388,7 +388,7 @@ public:
         if (accept("uses")) {
             do {
                 auto module = name();while(accept("."))module.text+="."+name().text;
-                if (module.text != "pabcsystem" && module.text != "arrays" && module.text != "collections" && module.text != "system.collections.generic"
+                if (module.text != "pabcsystem" && module.text != "pabcextensions" && module.text != "arrays" && module.text != "collections" && module.text != "system.collections.generic"
                     && module.text != "system.reflection" && module.text != "system.runtime.interopservices"
                     && module.text != "filesoperations" && module.text != "events" && module.text != "pointrect" && module.text != "school" && module.text != "system" && module.text != "system.text" && module.text != "system.numerics" && module.text != "system.data.sqltypes" && module.text != "inifile" && module.text != "oberon00system" && module.text != "sockets" && module.text != "clientserver" && module.text != "utils" && module.text != "countries")
                     throw Error("E_UNSUPPORTED", module.location, "Unit is not ported yet: '" + module.text + "'");
@@ -1548,7 +1548,7 @@ public:
     hir::Module analyze(SyntaxStmt source) {
         syntax_root_=&source;module_.routines.reserve(256);
         collections_imported_ = source.collections_imported;
-        imported_units_=source.imported_units; imported_units_.insert("pabcsystem");
+        imported_units_=source.imported_units; imported_units_.insert("pabcsystem");imported_units_.insert("pabcextensions");
         if(imported_units_.contains("clientserver")) {
             module_.client_server=ClientServerGlobals{module_.locals.size(),module_.locals.size()+1};
             module_.locals.push_back({"$clientserver.servername",Type::string,true});
@@ -1706,6 +1706,11 @@ public:
         }
         scopes_.pop_back();
         if (module_.locals.size() > 4096) throw Error("E_LIMIT",{},"Local variable limit exceeded");
+        if(configuration_local_){
+            hir::Stmt initial;initial.kind=hir::StmtKind::assign;initial.local=*configuration_local_;
+            initial.expression=dictionary_expression(module_.locals[initial.local].type,DictionaryMethod::construct,{},{});
+            module_.body.statements.insert(module_.body.statements.begin(),std::move(initial));
+        }
         return std::move(module_);
     }
 
@@ -2378,6 +2383,91 @@ private:
             module_.locals.push_back({"$printdelimdefault",Type::string,true});
         }
         return *module_.print_delimiter;
+    }
+    std::size_t configuration_local(SourceLocation location) {
+        if(!configuration_local_){
+            const auto type=dictionary_type(Type::string,object_type(location));
+            configuration_local_=module_.locals.size();module_.locals.push_back({"$pabcsystem.__config__",type,true});
+        }
+        return *configuration_local_;
+    }
+    // Ordinary typed routines share the same writable configuration dictionary as Pascal code.
+    std::size_t locale_routine(bool translate,SourceLocation location) {
+        auto& cached=translate ? translation_routine_ : locale_routine_;
+        if(cached)return *cached;
+        const auto config=configuration_local(location);const auto owner=module_.locals[config].type;
+        const auto object=dictionary_value_type(module_.types,owner);
+        const auto getter=translate ? locale_routine(false,location) : std::size_t{};
+        if(module_.routines.size()>=256 || module_.locals.size()+3>4096)
+            throw Error("E_LIMIT",location,"Locale routine resource limit exceeded","Превышен лимит ресурсов подпрограммы локализации");
+        hir::RoutineBody helper;helper.signature.name=translate ? "$gettranslation" : "$getcurrentlocale";
+        helper.signature.result=Type::string;
+        const auto local=[&](Type type){
+            const auto slot=module_.locals.size();module_.locals.push_back({"$locale_value",type,false});
+            helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;
+        };
+        const auto read=[&](std::size_t slot){
+            auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::local;
+            value->local=slot;value->type=module_.locals[slot].type;value->location=location;return value;
+        };
+        const auto text=[&](Value value){
+            auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::literal;
+            result->type=Type::string;result->value=std::move(value);result->location=location;return result;
+        };
+        const auto finish=[&](std::unique_ptr<hir::Expr> value){
+            hir::Stmt result;result.kind=hir::StmtKind::return_stmt;result.location=location;
+            result.expression=std::move(value);return result;
+        };
+        helper.signature.result_local=local(Type::string);
+        if(translate){
+            const auto message=local(Type::string);helper.signature.parameters.push_back({message,Type::string,false,false,false,"message"});
+            auto current=std::make_unique<hir::Expr>();current->kind=hir::ExprKind::user_call;
+            current->type=Type::string;current->local=getter;current->location=location;
+            auto call=std::make_unique<hir::Expr>();call->kind=hir::ExprKind::call;call->location=location;
+            call->arguments.push_back(read(message));call->arguments.push_back(std::move(current));
+            bind_builtin(*call,"$translate_message","pabcsystem");helper.body=finish(std::move(call));
+        }else{
+            const auto value=local(object);
+            std::vector<std::unique_ptr<hir::Expr>> args;args.push_back(read(config));
+            args.push_back(text(std::u16string{u"locale"}));args.push_back(read(value));
+            hir::Stmt branch;branch.kind=hir::StmtKind::conditional;branch.location=location;
+            branch.expression=dictionary_expression(owner,DictionaryMethod::try_get_value,std::move(args),location);
+            // Pascal's `as string` returns nil for non-string objects, including a boxed integer.
+            auto nonnil=std::make_unique<hir::Expr>();nonnil->kind=hir::ExprKind::binary;
+            nonnil->type=Type::boolean;nonnil->operation="<>";nonnil->location=location;nonnil->left=read(value);
+            auto zero=std::make_unique<hir::Expr>();zero->kind=hir::ExprKind::default_value;
+            zero->type=object;zero->operation="default";zero->location=location;nonnil->right=std::move(zero);
+            auto runtime=std::make_unique<hir::Expr>();runtime->kind=hir::ExprKind::type_operation;
+            runtime->type=Type::type_descriptor;runtime->operation_type=object;
+            runtime->local=static_cast<unsigned>(TypeOperation::runtime_type);runtime->left=read(value);runtime->location=location;
+            auto string_type=std::make_unique<hir::Expr>();string_type->kind=hir::ExprKind::literal;
+            string_type->type=Type::type_descriptor;string_type->value=ReflectedType{Type::string};string_type->location=location;
+            auto matches=std::make_unique<hir::Expr>();matches->kind=hir::ExprKind::binary;matches->type=Type::boolean;
+            matches->operation="=";matches->left=std::move(runtime);matches->right=std::move(string_type);matches->location=location;
+            auto test=std::make_unique<hir::Expr>();test->kind=hir::ExprKind::binary;test->type=Type::boolean;
+            test->operation="and";test->left=std::move(nonnil);test->right=std::move(matches);test->location=location;
+            auto cast=std::make_unique<hir::Expr>();cast->kind=hir::ExprKind::conditional;
+            cast->type=Type::string;cast->location=location;cast->left=std::move(test);
+            cast->right=object_conversion(read(value),Type::string,object);cast->arguments.push_back(text(NilString{}));
+            branch.body=std::make_unique<hir::Stmt>(finish(std::move(cast)));
+            branch.alternative=std::make_unique<hir::Stmt>(finish(text(std::u16string{u"ru"})));
+            helper.body=std::move(branch);
+        }
+        cached=module_.routines.size();module_.routines.push_back(std::move(helper));return *cached;
+    }
+    std::unique_ptr<hir::Expr> bind_locale(const SyntaxExpr& source,Type expected) {
+        const bool translate=source.token.text=="gettranslation";
+        if(!translate && source.token.text!="getcurrentlocale")return {};
+        const auto id=locale_routine(translate,source.token.location);
+        const bool bare=source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field;
+        if(bare && (callable_type(expected) || translate))return routine_value(id,source.token.location,expected);
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;
+        result->type=Type::string;result->local=id;result->location=source.token.location;
+        const auto count=translate ? 1U : 0U;
+        if(source.arguments.size()!=count)throw Error("E_TYPE",result->location,
+            "Wrong locale routine argument count","Неверное число аргументов подпрограммы локализации");
+        for(const auto& argument:source.arguments)result->arguments.push_back(convert(expression(*argument,Type::string),Type::string));
+        return result;
     }
     std::size_t print_matrix_format() {
         if(!module_.print_matrix_format){module_.print_matrix_format=module_.locals.size();module_.locals.push_back({"$printmatrixwithformat",Type::boolean,true});}
@@ -6388,6 +6478,18 @@ private:
         return result;
     }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_member_expression(const SyntaxExpr& source,Type expected,std::unique_ptr<hir::Expr> result) {
+        if(source.left->kind==SyntaxExprKind::name && !lookup(source.left->token)
+            && imported_units_.contains(source.left->token.text)
+            && (source.left->token.text=="pabcsystem" || source.left->token.text=="pabcextensions")){
+            if(source.left->token.text=="pabcsystem" && source.token.text=="getcurrentlocale")
+                throw Error("E_NAME",source.token.location,"GetCurrentLocale is exported by PABCExtensions",
+                    "GetCurrentLocale экспортируется модулем PABCExtensions");
+            if(auto locale=bind_locale(source,expected))return locale;
+            if(source.token.text=="__config__" && source.left->token.text=="pabcsystem" && source.kind==SyntaxExprKind::field){
+                result->kind=hir::ExprKind::local;result->local=configuration_local(result->location);
+                result->type=module_.locals[result->local].type;return result;
+            }
+        }
         if(source.left->kind==SyntaxExprKind::name && source.left->token.text=="$inherited")
             return bind_inherited_expression(source,expected,std::move(result));
         (void)expected;
@@ -7203,6 +7305,11 @@ private:
                 }else if(required_routine_arguments(id) || signature.result==Type::unit)return routine_value(id,result->location);
                 SyntaxExpr call{SyntaxExprKind::call,source.token,{},{},1,{},{}};
                 return expression(call);
+            } else if(source.token.text=="__config__") {
+                result->kind=hir::ExprKind::local;result->local=configuration_local(result->location);
+                result->type=module_.locals[result->local].type;
+            } else if(auto locale=bind_locale(source,expected)) {
+                return locale;
             } else if (auto builtin_value=builtin_function_value(source)) {
                 return builtin_value;
             } else if(bind_client_server_global(*result,source.token.text)) {
@@ -7300,6 +7407,8 @@ private:
                 result->left->local=callable; result->left->type=module_.locals[callable].type; result->left->location=result->location;
                 bind_value_call(*result,source.arguments,local_defaults(callable)); break;
             }
+            if(!routine_names_.contains(source.token.text))
+                if(auto locale=bind_locale(source,expected))return locale;
             if (source.token.text=="format" && !routine_names_.contains(source.token.text)) {
                 std::vector<std::unique_ptr<hir::Expr>> args;
                 for (const auto& arg:source.arguments) args.push_back(expression(*arg));
@@ -11806,6 +11915,7 @@ private:
         return result;
     }
     hir::Module module_;
+    std::optional<std::size_t> configuration_local_,locale_routine_,translation_routine_;
     std::map<std::string,Type> aliases_;
     std::map<std::string,Subrange> subrange_aliases_;
     std::map<const SyntaxType*,Subrange> subranges_;
