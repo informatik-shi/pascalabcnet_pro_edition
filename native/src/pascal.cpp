@@ -7349,8 +7349,8 @@ private:
         if(record && source.token.text=="equals")(void)object_type(result->location);
         if(record && source.token.text=="equals"
             && !reflection_signature(module_.types,current_owner_,ReflectionMethod::class_default_equals))
-            throw Error("E_UNSUPPORTED",result->location,"Inherited ValueType.Equals currently requires ordinal record fields",
-                "Унаследованный ValueType.Equals пока требует порядковые поля записи");
+            throw Error("E_UNSUPPORTED",result->location,"Inherited ValueType.Equals currently requires primitive record fields",
+                "Унаследованный ValueType.Equals пока требует примитивные поля записи");
         if(current_owner_==Type::invalid || (info(current_owner_,result->location).kind!=CompoundKind::object_class && !(record && native_identity))
             || current_static_initializer_ || (parent==Type::invalid && !constructor && !native_text && !native_identity))
             throw Error("E_TYPE",result->location,"Inherited member requires a base class and an instance",

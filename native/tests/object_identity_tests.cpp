@@ -81,7 +81,7 @@ int main(){
     const auto recordLoop=abc::compile("type P=record function GetHashCode:integer;override;begin while True do begin end;end;end;begin var value:P;var boxed:Object:=value;Writeln(boxed.GetHashCode);end.");
     error([&]{abc::execute(recordLoop,shortcutIn,shortcutOut,shortcutOptions);},"E_LIMIT");
     error([&]{abc::compile("type P=record function GetHashCode:integer;override;begin Result:=inherited GetHashCode;end;end;begin end.");},"E_UNSUPPORTED");
-    error([&]{abc::compile("type P=record n:single;function Equals(other:Object):boolean;override;begin Result:=inherited Equals(other);end;end;begin end.");},"E_UNSUPPORTED");
+    error([&]{abc::compile("type P=record n:string;function Equals(other:Object):boolean;override;begin Result:=inherited Equals(other);end;end;begin end.");},"E_UNSUPPORTED");
     auto baseEquals=abc::compile("type P=record function Equals(other:Object):boolean;override;begin Result:=inherited Equals(other);end;end;begin var value:P;Writeln(value.Equals(value));end.");
     changed=false;
     for(auto& method:baseEquals.routines)for(auto& instruction:method.code)

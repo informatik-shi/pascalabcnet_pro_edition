@@ -9,6 +9,7 @@
 #include "optional_attribute.hpp"
 #include "value_hash.hpp"
 #include "equality.hpp"
+#include "record_value.hpp"
 #include <set>
 #include <tuple>
 #include <limits>
@@ -495,12 +496,7 @@ std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeIn
         const auto& shape=types[static_cast<unsigned>(owner)-64U];
         if(shape.kind!=CompoundKind::object_class && !(shape.kind==CompoundKind::record && shape.native_record==NativeRecord::none))return {};
         if(shape.kind==CompoundKind::record && method==M::class_default_hash)return {};
-        if(shape.kind==CompoundKind::record)for(const auto& field:shape.fields){
-            const bool ordinal=integer_type(field.type) || field.type==Type::boolean || field.type==Type::character
-                || (compound(field.type) && static_cast<unsigned>(field.type)-64U<types.size()
-                    && types[static_cast<unsigned>(field.type)-64U].kind==CompoundKind::enumeration);
-            if(!ordinal)return {};
-        }
+        if(shape.kind==CompoundKind::record && !primitive_record_fields(types,shape))return {};
         if(method==M::class_default_hash)return ReflectionSignature{{owner},Type::integer};
         const auto object=named_type(types,"object");
         if(object==Type::invalid || types[static_cast<unsigned>(object)-64U].kind!=CompoundKind::boxed_object)return {};

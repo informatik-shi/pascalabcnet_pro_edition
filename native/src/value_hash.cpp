@@ -12,7 +12,9 @@
 #include "complex_number.hpp"
 #include "decimal.hpp"
 #include "interfaces.hpp"
+#include "record_value.hpp"
 #include <cmath>
+#include <bit>
 #include <type_traits>
 namespace abc {
 void ValueHashWork::step(){if(done>=options.instruction_limit)throw runtime_error(RuntimeError::instruction_limit,values.location);if((done++&255U)==0 && options.cancelled && options.cancelled())throw runtime_error(RuntimeError::cancelled,values.location);}
@@ -84,6 +86,17 @@ bool value_equal(ValueHashWork& work,const Value& a,const Value& b,bool dispatch
             if(sql_binary_record(shape))return compare_sql_binaries(Value{left},Value{y})==0;
             // RealRange overrides object equality using its IEEE comparison operator.
             if(real_interval_type(shape))return std::get<double>(left->items[0]->value)==std::get<double>(y->items[0]->value)&&std::get<double>(left->items[1]->value)==std::get<double>(y->items[1]->value);
+            if(bitwise_primitive_record(work.values.program.types,shape)){
+                for(std::size_t i=0;i<left->items.size();++i){
+                    work.step();const auto& first=left->items[i]->value;const auto& second=y->items[i]->value;
+                    if(shape.fields[i].type==Type::single){
+                        if(std::bit_cast<std::uint32_t>(std::get<float>(first))!=std::bit_cast<std::uint32_t>(std::get<float>(second)))return false;
+                    }else if(shape.fields[i].type==Type::real){
+                        if(std::bit_cast<std::uint64_t>(std::get<double>(first))!=std::bit_cast<std::uint64_t>(std::get<double>(second)))return false;
+                    }else if(!value_equal(work,first,second))return false;
+                }
+                return true;
+            }
             for(std::size_t i=0;i<left->items.size();++i)if(!value_equal(work,left->items[i]->value,y->items[i]->value))return false;return true;}
     }
     return work.values.equal(a,b);
