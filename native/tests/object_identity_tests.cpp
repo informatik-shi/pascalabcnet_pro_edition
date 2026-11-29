@@ -134,6 +134,12 @@ int main(){
     for(auto& method:pointerText.routines)if(method.object_to_string_override){method.object_to_string_override=false;textFlag=true;}
     check(textFlag,"Missing record text override used by output verification");
     error([&]{abc::verify(pointerText);},"E_BYTECODE");
+    for(const auto source:{
+        "type R=record n:integer;end;begin var value:R;Writeln(value.ToString(1));end.",
+        "type R=record n:integer;end;begin var value:R;var wrong:()->integer:=value.ToString;end.",
+        "type C=class end;begin var value:=new C;var wrong:integer->string:=value.ToString;end."})
+        error([&]{abc::compile(source);},"E_TYPE");
+    error([&]{run("type C=class end;begin var value:C;var saved:()->string:=value.ToString;end.");},"E_NIL");
     for(const auto call:{"Writeln(value)","Writeln(Arr(value))","Arr(value).Print"}){
         const auto looping=abc::compile(std::string("type R=record data:^integer;function ToString:string;override;begin while True do begin end;end;end;begin var value:R;")+call+";end.");
         abc::ExecutionOptions options;options.instruction_limit=2000;

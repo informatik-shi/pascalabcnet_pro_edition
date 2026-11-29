@@ -6819,8 +6819,10 @@ private:
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bound_method_value(std::unique_ptr<hir::Expr> receiver,std::size_t target,
         Type expected,SourceLocation location,bool dynamic_dispatch) {
         const auto signature=module_.routines[target].signature;
-        if(info(receiver->type,location).kind==CompoundKind::record
-            && (signature.object_equals_override || signature.object_hash_override || signature.object_to_string_override)){
+        if(!dynamic_dispatch && signature.abstract_method)
+            throw Error("E_TYPE",location,"Cannot bind an abstract base method","Нельзя привязать абстрактный метод базового класса");
+        if(signature.object_to_string_override || (info(receiver->type,location).kind==CompoundKind::record
+            && (signature.object_equals_override || signature.object_hash_override))){
             SyntaxExpr member;member.kind=SyntaxExprKind::field;
             member.token={TokenKind::name,signature.object_equals_override ? "equals" : signature.object_hash_override ? "gethashcode" : "tostring",location};
             if(signature.object_to_string_override)
@@ -6834,8 +6836,6 @@ private:
             && !(receiver_info.kind==CompoundKind::record && receiver_info.native_record==NativeRecord::none))
             throw Error("E_UNSUPPORTED",location,"Bound methods require a user class or record",
                 "Привязанный метод требует пользовательский класс или запись");
-        if(!dynamic_dispatch && signature.abstract_method)
-            throw Error("E_TYPE",location,"Cannot bind an abstract base method","Нельзя привязать абстрактный метод базового класса");
         if(module_.routines.size()>=256 || module_.locals.size()>=4096)
             throw Error("E_LIMIT",location,"Bound method resource limit exceeded","Превышен лимит ресурсов привязанного метода");
         const auto captured=module_.locals.size();
@@ -6939,6 +6939,12 @@ private:
             return result;
         }
         if (source.token.text=="create" && class_constructors_.contains(receiver)) throw Error("E_UNSUPPORTED",result->location,"Constructors require new ClassName(...)");
+        const auto default_text=[&]() -> std::unique_ptr<hir::Expr> {
+            if(!source.arguments.empty())throw Error("E_TYPE",result->location,"ToString takes no arguments",
+                "ToString не принимает аргументов");
+            if(!dynamic_dispatch)return class_default_text(std::move(result));
+            return object_to_string_member(source,std::move(result->left),expected);
+        };
         const auto methods=class_methods_.find(receiver);
         if (methods==class_methods_.end() || !methods->second.contains(source.token.text)){
             const auto parent=class_parent(module_.types,receiver);
@@ -6947,14 +6953,7 @@ private:
                 if(bind_inifile_member(*result,source))return result;
                 return class_member(std::move(result),source,expected,dynamic_dispatch);
             }
-            if(source.token.text=="tostring" && info(receiver,result->location).kind==CompoundKind::object_class
-                && source.arguments.empty() && !callable_type(expected)){
-                if(!dynamic_dispatch)return class_default_text(std::move(result));
-                result->kind=hir::ExprKind::object_text;
-                result->local=static_cast<unsigned>(ObjectTextMode::virtual_to_string);
-                result->type=Type::string;
-                return result;
-            }
+            if(source.token.text=="tostring")return default_text();
             if((source.token.text=="equals" || source.token.text=="gethashcode")
                 && info(receiver,result->location).kind==CompoundKind::object_class){
                 if(dynamic_dispatch)result->left=convert(std::move(result->left),object_type(result->location));
@@ -6965,6 +6964,20 @@ private:
         auto id=methods->second.at(source.token.text);std::vector<std::unique_ptr<hir::Expr>> bound_arguments;
         const auto& overloads=class_method_overloads_.at(receiver).at(source.token.text);
         const bool bare=source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::name;
+        if(source.token.text=="tostring" && source.arguments.empty()){
+            const bool bound=bare && callable_type(expected);
+            if(!bound || info(expected,result->location).parameters.empty()){
+                const bool applicable=std::ranges::any_of(overloads,[&](auto candidate){
+                    const auto& signature=module_.routines[candidate].signature;
+                    if(bound)return signature.parameters.size()==1;
+                    for(std::size_t n=1;n<signature.parameters.size();++n)
+                        if(!signature.parameters[n].variadic && (candidate>=parameter_defaults_.size()
+                            || n>=parameter_defaults_[candidate].size() || !parameter_defaults_[candidate][n]))return false;
+                    return true;
+                });
+                if(!applicable)return default_text();
+            }
+        }
         if(bare && callable_type(expected)){
             const auto& wanted=info(expected,result->location);
             std::optional<std::size_t> selected;

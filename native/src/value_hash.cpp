@@ -62,7 +62,7 @@ bool value_equal(ValueHashWork& work,const Value& a,const Value& b,bool dispatch
     if(const auto* x=std::get_if<std::u16string>(&a)){const auto* y=std::get_if<std::u16string>(&b);if(!y || x->size()!=y->size())return false;for(std::size_t i=0;i<x->size();++i){work.step();if((*x)[i]!=(*y)[i])return false;}return true;}
     if(const auto* x=std::get_if<std::shared_ptr<Aggregate>>(&a)){
         const auto& left=record_box_value(*x);const auto& y=record_box_value(std::get<std::shared_ptr<Aggregate>>(b));const auto& shape=type_info(work.values.program,left->type);const auto kind=shape.kind;
-        if(kind==CompoundKind::callable)return callable_equal(*left,*y);
+        if(kind==CompoundKind::callable)return callable_equal(work.values.program,*left,*y);
         if(dispatch_override && !left->nil && !y->nil)if(const auto result=object_identity_override(work.values,a,&b))return std::get<bool>(*result);
         if(kind==CompoundKind::boxed_object && !left->nil && !y->nil && !left->items.empty() && !y->items.empty()){
             const auto& first=*left->items.front();const auto& second=*y->items.front();
@@ -158,7 +158,7 @@ std::size_t value_hash(ValueHashWork& work,const Value& value){
             if(shape.name==optional_attribute_name)return static_cast<std::uint32_t>(value_hash(work,Value{ReflectedType{v->type}}));
             if(complex_number_type(shape))return static_cast<std::uint32_t>(complex_hash_code(value));
             if(kind==CompoundKind::record || kind==CompoundKind::tuple){std::size_t result=0;for(const auto& field:v->items)result=mix(result,value_hash(work,field->value));return result;}
-            if(kind==CompoundKind::callable)return callable_hash(*v);
+            if(kind==CompoundKind::callable)return callable_hash(work.values.program,*v);
             if(kind==CompoundKind::sequence && v->sequence && (collection_sequence(v->sequence->provider) || v->sequence->provider==SequenceProvider::hash_set || dictionary_provider(v->sequence->provider)))return std::hash<const void*>{}(v->sequence->source.get());
             return std::hash<const void*>{}(v.get());
         }else if constexpr(std::is_same_v<T,std::shared_ptr<Cell>> || std::is_same_v<T,std::shared_ptr<TextFile>>)return std::hash<const void*>{}(v.get());
