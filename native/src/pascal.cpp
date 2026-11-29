@@ -5949,40 +5949,79 @@ private:
         result.local=static_cast<std::size_t>(found->second);
         return true;
     }
-    std::unique_ptr<hir::Expr> collection_method_value(std::unique_ptr<hir::Expr> receiver,hir::ExprKind operation,
-        std::size_t method,std::vector<CallableParameter> parameters,Type output,Type expected,SourceLocation location,bool virtual_target=false) {
+    using NativeMethodBody=std::function<std::unique_ptr<hir::Expr>(std::unique_ptr<hir::Expr>,std::vector<std::unique_ptr<hir::Expr>>)>;
+    std::unique_ptr<hir::Expr> native_method_value(std::unique_ptr<hir::Expr> receiver,
+        std::vector<CallableParameter> parameters,Type output,Type expected,SourceLocation location,
+        const NativeMethodBody& bind,bool virtual_target=false) {
         if(expected==Type::invalid)expected=function_type(output,parameters,location);
         const auto& wanted=info(expected,location);
         if(wanted.element!=output || wanted.parameters.size()!=parameters.size()
             || !std::ranges::equal(wanted.parameters,parameters,[](const auto& left,const auto& right){
                 return left.type==right.type && left.by_reference==right.by_reference && left.variadic==right.variadic;
-            }))throw Error("E_TYPE",location,"Collection method does not match the callable type",
-                "Метод коллекции не соответствует типу подпрограммы");
+            }))throw Error("E_TYPE",location,"Native method does not match the callable type",
+                "Нативный метод не соответствует типу подпрограммы");
         if(module_.routines.size()>=256 || module_.locals.size()+parameters.size()+2>4096)
             throw Error("E_LIMIT",location,"Bound method resource limit exceeded","Превышен лимит ресурсов привязанного метода");
         const auto captured=module_.locals.size();
-        module_.locals.push_back({"$native_collection_receiver",receiver->type,!in_routine_});
-        hir::RoutineBody helper;helper.signature.name="$native_collection_method_"+std::to_string(module_.routines.size());
+        module_.locals.push_back({"$native_method_receiver",receiver->type,!in_routine_});
+        hir::RoutineBody helper;helper.signature.name="$native_bound_method_"+std::to_string(module_.routines.size());
         helper.signature.result=output;helper.signature.captures.push_back(captured);
         const auto local=[&](Type type){
             const auto slot=module_.locals.size();module_.locals.push_back({"$argument",type,false});
             helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;
         };
-        auto call=std::make_unique<hir::Expr>();call->kind=operation;call->local=method;call->type=output;call->location=location;
-        call->left=std::make_unique<hir::Expr>();call->left->kind=hir::ExprKind::local;
-        call->left->type=receiver->type;call->left->local=captured;call->left->location=location;
+        auto self=std::make_unique<hir::Expr>();self->kind=hir::ExprKind::local;
+        self->type=receiver->type;self->local=captured;self->location=location;
+        std::vector<std::unique_ptr<hir::Expr>> arguments;
         for(const auto& parameter:parameters){
             const auto slot=local(parameter.type);helper.signature.parameters.push_back({slot,parameter.type});
             auto argument=std::make_unique<hir::Expr>();argument->kind=hir::ExprKind::local;
-            argument->type=parameter.type;argument->local=slot;argument->location=location;call->arguments.push_back(std::move(argument));
+            argument->type=parameter.type;argument->local=slot;argument->location=location;arguments.push_back(std::move(argument));
         }
         if(output!=Type::unit)helper.signature.result_local=local(output);
         helper.body.kind=output==Type::unit ? hir::StmtKind::call : hir::StmtKind::return_stmt;
-        helper.body.location=location;helper.body.expression=std::move(call);
+        helper.body.location=location;helper.body.expression=bind(std::move(self),std::move(arguments));
         const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));
         auto value=routine_value(id,location,expected);value->left=std::move(receiver);value->temporaries.push_back(captured);
         if(virtual_target)value->operation="virtual";
         return value;
+    }
+    std::unique_ptr<hir::Expr> collection_method_value(std::unique_ptr<hir::Expr> receiver,hir::ExprKind operation,
+        std::size_t method,std::vector<CallableParameter> parameters,Type output,Type expected,SourceLocation location,bool virtual_target=false) {
+        return native_method_value(std::move(receiver),std::move(parameters),output,expected,location,
+            [=](std::unique_ptr<hir::Expr> self,std::vector<std::unique_ptr<hir::Expr>> arguments){
+                auto call=std::make_unique<hir::Expr>();call->kind=operation;call->local=method;call->type=output;
+                call->location=location;call->left=std::move(self);call->arguments=std::move(arguments);return call;
+            },virtual_target);
+    }
+    std::unique_ptr<hir::Expr> scalar_method_value(std::unique_ptr<hir::Expr> receiver,std::string_view name,
+        Type expected,SourceLocation location){
+        const auto type=receiver->type;
+        const auto wanted=info(expected,location);
+        if(name=="tobytearray"){
+            const auto output=sequence_type(CompoundKind::array,Type::byte,1);
+            return native_method_value(std::move(receiver),{},output,expected,location,
+                [this,location](std::unique_ptr<hir::Expr> self,std::vector<std::unique_ptr<hir::Expr>> arguments){
+                    arguments.insert(arguments.begin(),std::move(self));
+                    return big_integer_bytes_expression(BigIntegerBytesMethod::to_bytes,std::move(arguments),location);
+                });
+        }
+        const bool numeric=integer_type(type) || type==Type::real || type==Type::single || type==Type::big_integer;
+        const auto& parameters=wanted.parameters;
+        if(parameters.size()>1 || (!parameters.empty() && (!numeric || parameters[0].type!=Type::string
+            || parameters[0].by_reference || parameters[0].variadic)))
+            throw Error("E_TYPE",location,"This scalar ToString delegate requires no parameters or one numeric format string",
+                "Этому делегату скалярного ToString нужны ноль параметров либо одна строка числового формата");
+        const auto owner=string_builder_type(location);
+        return native_method_value(std::move(receiver),parameters,Type::string,expected,location,
+            [this,owner,type,location](std::unique_ptr<hir::Expr> self,std::vector<std::unique_ptr<hir::Expr>> arguments){
+                if(arguments.empty()){
+                    auto format=std::make_unique<hir::Expr>();format->kind=hir::ExprKind::literal;
+                    format->type=Type::string;format->value=NilString{};format->location=location;arguments.push_back(std::move(format));
+                }
+                arguments.insert(arguments.begin(),std::move(self));
+                return string_builder_expression(owner,StringBuilderMethod::scalar_text,std::move(arguments),location,type);
+            });
     }
     std::unique_ptr<hir::Expr> list_method_value(std::unique_ptr<hir::Expr> receiver,std::string_view name,
         Type expected,SourceLocation location) {
@@ -6873,6 +6912,9 @@ private:
             if(fixed(result->left->type)&&source.token.text!="gettype"&&source.token.text!="tostring"&&source.token.text!="equals"&&source.token.text!="gethashcode")result->left=fixed_view(std::move(result->left));
             if (short_string(result->left->type)) result->left=convert(std::move(result->left),Type::string);
             adapt_enumerable_member(*result,source.token.text);const auto receiver=result->left->type;
+            if(source.kind==SyntaxExprKind::field && callable_type(expected) && scalar(receiver)
+                && (source.token.text=="tostring" || (receiver==Type::big_integer && source.token.text=="tobytearray")))
+                return scalar_method_value(std::move(result->left),source.token.text,expected,result->location);
             if(source.token.text=="tostring" && scalar(receiver))
                 return scalar_to_string(source,std::move(result->left));
             if(receiver==Type::big_integer && source.token.text=="tobytearray"){

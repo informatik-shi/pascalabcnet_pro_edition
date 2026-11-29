@@ -730,7 +730,8 @@ private:
         case hir::ExprKind::routine_value:
             if(node.left){
                 expression(*node.left);
-                emit(Op::require_method_target,node.left->type,node.operation=="virtual" ? 1U : 0U,node.location);
+                if(!scalar(node.left->type) || node.left->type==Type::string)
+                    emit(Op::require_method_target,node.left->type,node.operation=="virtual" ? 1U : 0U,node.location);
                 emit(Op::fresh_local,node.left->type,node.temporaries.at(0),node.location);
             }
             emit(Op::routine_value,node.type,node.local,node.location); break;
@@ -1730,6 +1731,7 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
                 if (!program.locals[capture].global && !allowed_local(capture)) invalid(instruction,"Unavailable closure capture");
             break;
         case Op::require_method_target:
+            if(type==Type::string && instruction.operand==0)break;
             if(instruction.operand>1 || !compound(type) || !valid_value_type(program,type)
                 || !((type_info(program,type).kind==CompoundKind::object_class && valid_class_ancestry(program.types,type))
                     || (type_info(program,type).kind==CompoundKind::list && instruction.operand==0)
