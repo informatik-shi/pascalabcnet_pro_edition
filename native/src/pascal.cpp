@@ -6235,22 +6235,26 @@ private:
                 call->location=location;call->left=std::move(self);call->arguments=std::move(arguments);return call;
             },virtual_target);
     }
-    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> scalar_hash_member(const SyntaxExpr& source,
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> instance_hash_member(const SyntaxExpr& source,
         std::unique_ptr<hir::Expr> receiver,Type expected) {
         const auto type=receiver->type;const auto location=source.token.location;
+        const bool tuple=compound(type) && info(type,location).kind==CompoundKind::tuple;
+        if(tuple && info(type,location).fields.size()>7)
+            throw Error("E_UNSUPPORTED",location,"Long/rest tuple instance hashes are not ported yet",
+                "Хеши экземпляров длинных/rest-кортежей ещё не перенесены");
         if(!source.arguments.empty())throw Error("E_TYPE",location,"GetHashCode takes no arguments",
             "GetHashCode не принимает аргументы");
-        auto found=scalar_hash_routines_.find(type);
-        if(found==scalar_hash_routines_.end()) {
+        auto found=instance_hash_routines_.find(type);
+        if(found==instance_hash_routines_.end()) {
             const auto comparer=comparison_type(CompoundKind::equality_comparer,type);
             const auto contract=comparison_type(CompoundKind::equality_comparer_interface,type);
             if(module_.routines.size()>=256 || module_.locals.size()+2>4096)
-                throw Error("E_LIMIT",location,"Scalar hash routine limit exceeded",
-                    "Превышен лимит подпрограмм хеширования скаляров");
-            hir::RoutineBody helper;helper.signature.name="$stdlib.scalar_hash_"+std::to_string(static_cast<unsigned>(type));
+                throw Error("E_LIMIT",location,"Instance hash routine limit exceeded",
+                    "Превышен лимит подпрограмм хеширования экземпляров");
+            hir::RoutineBody helper;helper.signature.name="$stdlib.instance_hash_"+std::to_string(static_cast<unsigned>(type));
             helper.signature.result=Type::integer;
             const auto local=[&](Type element) {
-                const auto slot=module_.locals.size();module_.locals.push_back({"$scalar_hash_value",element,false});
+                const auto slot=module_.locals.size();module_.locals.push_back({"$instance_hash_value",element,false});
                 helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;
             };
             const auto argument=local(type);helper.signature.parameters={{argument,type}};
@@ -6265,16 +6269,16 @@ private:
             hash->type=Type::integer;hash->operation_type=contract;hash->local=1;hash->location=location;
             hash->left=convert(std::move(policy),contract);hash->arguments.push_back(read());
             std::unique_ptr<hir::Expr> body=std::move(hash);
-            if(type==Type::string) {
-                auto guard=std::make_unique<hir::Expr>();guard->kind=hir::ExprKind::call;guard->location=location;
-                guard->arguments.push_back(read());bind_builtin(*guard,"$string_length","pabcsystem");
+            if(type==Type::string || tuple) {
+                auto guard=std::make_unique<hir::Expr>();guard->kind=hir::ExprKind::require_target;
+                guard->type=type;guard->local=1;guard->left=read();guard->location=location;
                 auto checked=std::make_unique<hir::Expr>();checked->kind=hir::ExprKind::evaluate_then;
                 checked->type=Type::integer;checked->location=location;checked->left=std::move(guard);checked->right=std::move(body);
                 body=std::move(checked);
             }
             helper.body.kind=hir::StmtKind::return_stmt;helper.body.location=location;helper.body.expression=std::move(body);
             const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));
-            found=scalar_hash_routines_.emplace(type,id).first;
+            found=instance_hash_routines_.emplace(type,id).first;
         }
         const auto id=found->second;
         const auto call=[=](std::unique_ptr<hir::Expr> self) {
@@ -6283,8 +6287,8 @@ private:
         };
         if(source.kind==SyntaxExprKind::field && callable_type(expected)) {
             auto bound=native_method_value(std::move(receiver),{},Type::integer,expected,location,
-                [=](std::unique_ptr<hir::Expr> self,std::vector<std::unique_ptr<hir::Expr>>) {return call(std::move(self));});
-            module_.routines[bound->local].signature.name="$stdlib.bound_scalar_hash_"+std::to_string(bound->local);
+                [=](std::unique_ptr<hir::Expr> self,std::vector<std::unique_ptr<hir::Expr>>) {return call(std::move(self));},tuple);
+            module_.routines[bound->local].signature.name="$stdlib.bound_instance_hash_"+std::to_string(bound->local);
             return bound;
         }
         return call(std::move(receiver));
@@ -7330,8 +7334,9 @@ private:
             if(fixed(result->left->type)&&source.token.text!="gettype"&&source.token.text!="tostring"&&source.token.text!="equals"&&source.token.text!="gethashcode")result->left=fixed_view(std::move(result->left));
             if (short_string(result->left->type)) result->left=convert(std::move(result->left),Type::string);
             adapt_enumerable_member(*result,source.token.text);const auto receiver=result->left->type;
-            if(source.token.text=="gethashcode" && (scalar(receiver) || enumeration(receiver)))
-                return scalar_hash_member(source,std::move(result->left),expected);
+            if(source.token.text=="gethashcode" && (scalar(receiver) || enumeration(receiver)
+                || (compound(receiver) && info(receiver,result->location).kind==CompoundKind::tuple)))
+                return instance_hash_member(source,std::move(result->left),expected);
             if(receiver==Type::string && (source.token.text=="systemsliceassignment" || source.token.text=="systemsliceassignment0"))
                 return bind_string_slice_assignment(source,std::move(result->left));
             if(receiver==Type::string && (source.token.text=="systemslice" || source.token.text=="systemslice0"))
@@ -12811,7 +12816,7 @@ private:
     std::map<Type,std::size_t> benchmark_routines_;
     std::map<Type,std::size_t> eval_routines_;
     std::map<Type,std::size_t> record_bytes_routines_;
-    std::map<Type,std::size_t> scalar_hash_routines_;
+    std::map<Type,std::size_t> instance_hash_routines_;
     std::array<std::optional<std::size_t>,4> oberon_print_routines_{};
     std::map<std::pair<std::string,Type>,std::size_t> array_library_routines_;
     struct ClassProperty { Type type;std::optional<std::size_t> getter,setter;std::vector<Type> indices{};bool default_indexer=false; };

@@ -23,7 +23,7 @@ int main(){
     check(run("begin var value:=7;var method:()->integer:=value.GetHashCode;value:=9;Writeln(method(),'|',value.GetHashCode());end.")=="7|9\n",
         "Bound scalar hash must capture the original value");
     auto damaged=abc::compile("begin var value:=7;Writeln(value.GetHashCode());end.");bool changed=false;
-    for(auto& routine:damaged.routines)if(routine.name.starts_with("$stdlib.scalar_hash_"))
+    for(auto& routine:damaged.routines)if(routine.name.starts_with("$stdlib.instance_hash_"))
         for(auto& instruction:routine.code)if(instruction.op==abc::Op::interface_call){instruction.operand=99;changed=true;break;}
     check(changed,"Missing typed hash interface call");error([&]{abc::verify(damaged);},"E_BYTECODE");
     abc::ExecutionOptions options;options.instruction_limit=100;

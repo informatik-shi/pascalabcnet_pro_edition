@@ -262,6 +262,7 @@ private:
         case hir::ExprKind::association_call:
         case hir::ExprKind::buffer_call:
         case hir::ExprKind::endpoint_call: expression_part_4(node);break;
+        case hir::ExprKind::require_target:
         case hir::ExprKind::cache_value:
         case hir::ExprKind::evaluate_then:
         case hir::ExprKind::new_set_hash:
@@ -594,6 +595,8 @@ private:
     }
     ABC_BYTECODE_NOINLINE void expression_part_5(const hir::Expr& node) {
         switch(node.kind) {
+        case hir::ExprKind::require_target:
+            expression(*node.left);emit(Op::require_method_target,node.type,node.local,node.location);break;
         case hir::ExprKind::cache_value:
             expression(*node.left);local(Op::store,node.local,node.location);local(Op::load,node.local,node.location);break;
         case hir::ExprKind::evaluate_then:
@@ -1732,10 +1735,11 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
                 if (!program.locals[capture].global && !allowed_local(capture)) invalid(instruction,"Unavailable closure capture");
             break;
         case Op::require_method_target:
-            if(type==Type::string && instruction.operand==0)break;
+            if(type==Type::string && instruction.operand<=1)break;
             if(instruction.operand>1 || !compound(type) || !valid_value_type(program,type)
                 || !((type_info(program,type).kind==CompoundKind::object_class && valid_class_ancestry(program.types,type))
                     || (type_info(program,type).kind==CompoundKind::list && instruction.operand==0)
+                    || (type_info(program,type).kind==CompoundKind::tuple && instruction.operand==1)
                     || ((type_info(program,type).kind==CompoundKind::equality_comparer_interface
                         || type_info(program,type).kind==CompoundKind::comparer_interface) && instruction.operand==1)
                     || endpoint_collection(type_info(program,type).kind) || buffer_collection(type_info(program,type).kind)
