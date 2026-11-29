@@ -5701,32 +5701,26 @@ private:
         result.local=static_cast<std::size_t>(found->second);
         return true;
     }
-    std::unique_ptr<hir::Expr> list_method_value(std::unique_ptr<hir::Expr> receiver,std::string_view name,
-        Type expected,SourceLocation location) {
-        const auto element=info(receiver->type,location).element;
-        const auto output=name=="contains" ? Type::boolean : Type::unit;
-        const auto operation=name=="add" ? hir::ExprKind::list_add : name=="contains" ? hir::ExprKind::list_contains
-            : name=="removeat" ? hir::ExprKind::list_remove : hir::ExprKind::list_clear;
-        std::vector<CallableParameter> parameters;
-        if(name!="clear")parameters.push_back({name=="removeat" ? Type::integer : element,false,false});
+    std::unique_ptr<hir::Expr> collection_method_value(std::unique_ptr<hir::Expr> receiver,hir::ExprKind operation,
+        std::size_t method,std::vector<CallableParameter> parameters,Type output,Type expected,SourceLocation location,bool virtual_target=false) {
         if(expected==Type::invalid)expected=function_type(output,parameters,location);
         const auto& wanted=info(expected,location);
         if(wanted.element!=output || wanted.parameters.size()!=parameters.size()
             || !std::ranges::equal(wanted.parameters,parameters,[](const auto& left,const auto& right){
                 return left.type==right.type && left.by_reference==right.by_reference && left.variadic==right.variadic;
-            }))throw Error("E_TYPE",location,"List method does not match the callable type",
-                "Метод List не соответствует типу подпрограммы");
+            }))throw Error("E_TYPE",location,"Collection method does not match the callable type",
+                "Метод коллекции не соответствует типу подпрограммы");
         if(module_.routines.size()>=256 || module_.locals.size()+parameters.size()+2>4096)
             throw Error("E_LIMIT",location,"Bound method resource limit exceeded","Превышен лимит ресурсов привязанного метода");
         const auto captured=module_.locals.size();
-        module_.locals.push_back({"$native_list_receiver",receiver->type,!in_routine_});
-        hir::RoutineBody helper;helper.signature.name="$native_list_method_"+std::to_string(module_.routines.size());
+        module_.locals.push_back({"$native_collection_receiver",receiver->type,!in_routine_});
+        hir::RoutineBody helper;helper.signature.name="$native_collection_method_"+std::to_string(module_.routines.size());
         helper.signature.result=output;helper.signature.captures.push_back(captured);
         const auto local=[&](Type type){
             const auto slot=module_.locals.size();module_.locals.push_back({"$argument",type,false});
             helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;
         };
-        auto call=std::make_unique<hir::Expr>();call->kind=operation;call->type=output;call->location=location;
+        auto call=std::make_unique<hir::Expr>();call->kind=operation;call->local=method;call->type=output;call->location=location;
         call->left=std::make_unique<hir::Expr>();call->left->kind=hir::ExprKind::local;
         call->left->type=receiver->type;call->left->local=captured;call->left->location=location;
         for(const auto& parameter:parameters){
@@ -5739,7 +5733,18 @@ private:
         helper.body.location=location;helper.body.expression=std::move(call);
         const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));
         auto value=routine_value(id,location,expected);value->left=std::move(receiver);value->temporaries.push_back(captured);
+        if(virtual_target)value->operation="virtual";
         return value;
+    }
+    std::unique_ptr<hir::Expr> list_method_value(std::unique_ptr<hir::Expr> receiver,std::string_view name,
+        Type expected,SourceLocation location) {
+        const auto element=info(receiver->type,location).element;
+        const auto output=name=="contains" ? Type::boolean : Type::unit;
+        const auto operation=name=="add" ? hir::ExprKind::list_add : name=="contains" ? hir::ExprKind::list_contains
+            : name=="removeat" ? hir::ExprKind::list_remove : hir::ExprKind::list_clear;
+        std::vector<CallableParameter> parameters;
+        if(name!="clear")parameters.push_back({name=="removeat" ? Type::integer : element,false,false});
+        return collection_method_value(std::move(receiver),operation,0,std::move(parameters),output,expected,location);
     }
     std::size_t country_method_routine(Type owner,CountriesMethod method,SourceLocation location) {
         const auto key=std::pair{owner,method};
@@ -7087,10 +7092,18 @@ private:
                 else if (name == "println") method = EndpointMethod::println;
                 else throw Error("E_NAME",result->location,"Unknown stack or queue method '"+name+"'");
                 const auto count = method == EndpointMethod::add ? 1U : 0U;
-                if (source.arguments.size() != count) throw Error("E_TYPE",result->location,"Wrong collection method argument count");
                 if (method >= EndpointMethod::to_string && !text_scalar(element)
                     && (!compound(element) || info(element,result->location).kind!=CompoundKind::object_class))
                     throw Error("E_UNSUPPORTED",result->location,"Collection text output requires scalar or class elements","Строковое представление коллекции поддерживает скалярные элементы и экземпляры классов");
+                const auto output=endpoint_result(element,method);
+                if(source.kind==SyntaxExprKind::field && ((callable_type(expected) && expected!=output)
+                    || (expected==Type::invalid && count))){
+                    std::vector<CallableParameter> parameters;
+                    if(count)parameters.push_back({element,false,false});
+                    return collection_method_value(std::move(result->left),hir::ExprKind::endpoint_call,
+                        static_cast<std::size_t>(method),std::move(parameters),output,expected,result->location,method==EndpointMethod::to_string);
+                }
+                if (source.arguments.size() != count) throw Error("E_TYPE",result->location,"Wrong collection method argument count");
                 result->kind = hir::ExprKind::endpoint_call; result->local = static_cast<std::size_t>(method);
                 result->type = endpoint_result(element,method);
                 if (count) result->arguments.push_back(convert(expression(*source.arguments[0],element),element));

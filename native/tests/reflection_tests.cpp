@@ -26,6 +26,18 @@ void execute(std::string_view source) {
 }
 
 int main() {
+    for(const auto collection:{"Stack","Queue"}){
+        const auto prefix=std::string("uses Collections;begin var value:")+collection+"<integer>;";
+        const auto add=std::string_view(collection)=="Stack" ? "Push" : "Enqueue";
+        const auto remove=std::string_view(collection)=="Stack" ? "Pop" : "Dequeue";
+        for(const auto declaration:{std::string("var callback:integer->():=value.")+add+";",
+            std::string("var callback:()->integer:=value.")+remove+";",
+            std::string("var callback:()->integer:=value.Top;"),std::string("var callback:()->boolean:=value.IsEmpty;"),
+            std::string("var callback:()->():=value.Print;"),std::string("var callback:()->():=value.Println;")})
+            expect_error([&]{execute(prefix+declaration+"end.");},"E_ARGUMENT");
+        expect_error([&]{execute(prefix+"var callback:()->string:=value.ToString;end.");},"E_NIL");
+        expect_error([&]{(void)abc::compile(prefix+"var callback:string->():=value."+add+";end.");},"E_TYPE");
+    }
     for(const auto declaration:{
         "var callback:integer->():=value.Add;","var callback:=value.Add;",
         "var callback:integer->boolean:=value.Contains;","var callback:integer->():=value.RemoveAt;",

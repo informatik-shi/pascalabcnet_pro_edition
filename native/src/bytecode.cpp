@@ -1732,7 +1732,8 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
         case Op::require_method_target:
             if(instruction.operand>1 || !compound(type) || !valid_value_type(program,type)
                 || !((type_info(program,type).kind==CompoundKind::object_class && valid_class_ancestry(program.types,type))
-                    || (type_info(program,type).kind==CompoundKind::list && instruction.operand==0)))
+                    || (type_info(program,type).kind==CompoundKind::list && instruction.operand==0)
+                    || endpoint_collection(type_info(program,type).kind)))
                 invalid(instruction,"Invalid bound method receiver metadata");
             break;
         case Op::call_value:
