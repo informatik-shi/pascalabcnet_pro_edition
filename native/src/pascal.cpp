@@ -2469,6 +2469,45 @@ private:
         for(const auto& argument:source.arguments)result->arguments.push_back(convert(expression(*argument,Type::string),Type::string));
         return result;
     }
+    std::unique_ptr<hir::Expr> bind_format_safe(const SyntaxExpr& source,Type expected) {
+        if(source.token.text!="formatsafe")return {};
+        const auto location=source.token.location;
+        if(!format_safe_routine_){
+            const auto translation=locale_routine(true,location);
+            const auto array=sequence_type(CompoundKind::array,object_type(location));
+            const auto builder=string_builder_type(location);
+            if(module_.routines.size()>=256 || module_.locals.size()+3>4096)
+                throw Error("E_LIMIT",location,"FormatSafe resource limit exceeded","Превышен лимит ресурсов FormatSafe");
+            hir::RoutineBody helper;helper.signature.name="$stdlib.formatsafe";helper.signature.result=Type::string;
+            const auto local=[&](Type type){
+                const auto slot=module_.locals.size();module_.locals.push_back({"$format_safe_value",type,false});
+                helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;
+            };
+            const auto message=local(Type::string),arguments=local(array);
+            helper.signature.parameters={{message,Type::string,false,false,false,"msg"},{arguments,array,false,false,false,"args"}};
+            helper.signature.result_local=local(Type::string);
+            const auto read=[&](std::size_t slot){
+                auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::local;
+                value->type=module_.locals[slot].type;value->local=slot;value->location=location;return value;
+            };
+            auto translated=std::make_unique<hir::Expr>();translated->kind=hir::ExprKind::user_call;
+            translated->local=translation;translated->type=Type::string;translated->location=location;
+            translated->arguments.push_back(read(message));
+            std::vector<std::unique_ptr<hir::Expr>> args;args.push_back(std::move(translated));args.push_back(read(arguments));
+            helper.body.kind=hir::StmtKind::return_stmt;helper.body.location=location;
+            helper.body.expression=string_builder_expression(builder,StringBuilderMethod::format_safe,std::move(args),location,array);
+            format_safe_routine_=module_.routines.size();module_.routines.push_back(std::move(helper));
+        }
+        const auto id=*format_safe_routine_;
+        if(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field)return routine_value(id,location,expected);
+        const auto parameters=module_.routines[id].signature.parameters;
+        if(source.arguments.size()!=2)throw Error("E_TYPE",location,"FormatSafe requires a string and an Object array",
+            "FormatSafe требует строку и массив Object");
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;
+        result->local=id;result->type=Type::string;result->location=location;
+        for(std::size_t i=0;i<2;++i)result->arguments.push_back(convert(expression(*source.arguments[i],parameters[i].type),parameters[i].type));
+        return result;
+    }
     std::size_t slice_helper_routine(bool checked,SourceLocation location) {
         auto& cached=checked ? checked_slice_routine_ : correct_slice_routine_;
         if(cached)return *cached;
@@ -6557,6 +6596,7 @@ private:
                 throw Error("E_NAME",source.token.location,"GetCurrentLocale is exported by PABCExtensions",
                     "GetCurrentLocale экспортируется модулем PABCExtensions");
             if(auto locale=bind_locale(source,expected))return locale;
+            if(source.left->token.text=="pabcsystem")if(auto safe=bind_format_safe(source,expected))return safe;
             if(source.left->token.text=="pabcextensions"){
                 if(auto slice=bind_slice_helper(source,expected))return slice;
                 if(source.kind==SyntaxExprKind::field)if(auto value=stdlib::constant(source.token.text,"pabcextensions")){
@@ -6784,6 +6824,12 @@ private:
             if(fixed(result->left->type)&&source.token.text!="gettype"&&source.token.text!="tostring"&&source.token.text!="equals"&&source.token.text!="gethashcode")result->left=fixed_view(std::move(result->left));
             if (short_string(result->left->type)) result->left=convert(std::move(result->left),Type::string);
             adapt_enumerable_member(*result,source.token.text);const auto receiver=result->left->type;
+            if(source.token.text=="tostring" && receiver!=Type::string && scalar(receiver)){
+                if(!source.arguments.empty())throw Error("E_TYPE",result->location,
+                    "Scalar ToString currently takes no arguments","Скалярный ToString пока не принимает аргументы");
+                result->arguments.push_back(std::move(result->left));
+                (void)bind_object_text(*result,"objecttostring","pabcsystem");break;
+            }
             if(bind_reflection_member(*result,source))break;
             if(receiver==Type::type_descriptor){
                 const auto operation=source.token.text=="name" ? TypeOperation::name : source.token.text=="fullname" ? TypeOperation::full_name
@@ -7390,6 +7436,8 @@ private:
                 return locale;
             } else if(auto slice=bind_slice_helper(source,expected)) {
                 return slice;
+            } else if(auto safe=bind_format_safe(source,expected)) {
+                return safe;
             } else if (auto builtin_value=builtin_function_value(source)) {
                 return builtin_value;
             } else if(bind_client_server_global(*result,source.token.text)) {
@@ -7491,6 +7539,8 @@ private:
                 if(auto locale=bind_locale(source,expected))return locale;
             if(!routine_names_.contains(source.token.text))
                 if(auto slice=bind_slice_helper(source,expected))return slice;
+            if(!routine_names_.contains(source.token.text))
+                if(auto safe=bind_format_safe(source,expected))return safe;
             if (source.token.text=="format" && !routine_names_.contains(source.token.text)) {
                 std::vector<std::unique_ptr<hir::Expr>> args;
                 for (const auto& arg:source.arguments) args.push_back(expression(*arg));
@@ -11999,6 +12049,7 @@ private:
     hir::Module module_;
     std::optional<std::size_t> configuration_local_,locale_routine_,translation_routine_;
     std::optional<std::size_t> correct_slice_routine_,checked_slice_routine_;
+    std::optional<std::size_t> format_safe_routine_;
     std::map<std::string,Type> aliases_;
     std::map<std::string,Subrange> subrange_aliases_;
     std::map<const SyntaxType*,Subrange> subranges_;

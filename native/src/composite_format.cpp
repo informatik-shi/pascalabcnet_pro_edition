@@ -8,6 +8,7 @@
 #include "runtime_values.hpp"
 #include "type_names.hpp"
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <type_traits>
@@ -229,7 +230,7 @@ std::u16string hexadecimal(const Value& value,std::size_t precision,bool upper,S
     return text;
 }
 std::u16string render_argument(const Program& program,const Value& argument,std::u16string_view specifier,const NumberFormatSettings& format,
-    SourceLocation location) {
+    SourceLocation location,const std::function<std::u16string(const Value&)>& class_text) {
     const auto& object=std::get<std::shared_ptr<Aggregate>>(argument);
     if (!object || object->nil) return {};
     if (object->items.empty()) return u"System.Object";
@@ -244,6 +245,8 @@ std::u16string render_argument(const Program& program,const Value& argument,std:
         if (complex_number_type(shape)) return complex_dotnet_text(value,specifier,format,location);
         if (calendar_record(shape)) return calendar_text(value,specifier,location);
         if (decimal_type(shape)) return format_decimal(value,specifier,format,location);
+        if(class_text && (shape.kind==CompoundKind::object_class || shape.kind==CompoundKind::ini_file))
+            return class_text(argument);
     }
     if (!scalar(item.type))
         throw Error("E_UNSUPPORTED",location,"Formatting this object type is not supported",
@@ -256,8 +259,12 @@ bool digit(char16_t ch) { return ch>=u'0' && ch<=u'9'; }
 
 std::u16string format_number(const Value& value,Type type,std::u16string_view specifier,
     const NumberFormatSettings& format,SourceLocation location) {
+    if(floating(value) && !std::isfinite(floating_value(value)))
+        return localize_number(format_scalar(value,location),format,location);
     if (specifier.empty()) return localize_number(format_scalar(value,location),format,location);
     const auto [symbol,letter,precision]=numeric_format(specifier,location);
+    if((letter>=u'A' && letter<=u'Z' && std::u16string_view(u"CDEFGNPRX").find(letter)==std::u16string_view::npos)
+        || (letter==u'R' && !floating(value)))throw invalid_format(location);
     if (letter==u'D') {
         if (!integer_type(type)) throw invalid_format(location);
         auto text=format_scalar(value,location);
@@ -289,7 +296,8 @@ std::u16string format_decimal(const Value& value,std::u16string_view specifier,
     const auto text=decimal_text(value);
     if (specifier.empty()) return localize_number(text,format,location);
     const auto [symbol,letter,precision]=numeric_format(specifier,location);
-    if (letter==u'D' || letter==u'X') throw invalid_format(location);
+    if (letter==u'D' || letter==u'X' || letter==u'R'
+        || (letter>=u'A' && letter<=u'Z' && std::u16string_view(u"CEFGNP").find(letter)==std::u16string_view::npos))throw invalid_format(location);
     if (letter==u'G' && precision<=0) return localize_number(text,format,location);
     const auto number=exact_decimal_digits(text);
     if (letter==u'E') return localize_number(scientific_number(number,precision<0?6:precision,symbol),format,location);
@@ -329,11 +337,15 @@ std::u16string localize_number(std::u16string_view input,const NumberFormatSetti
     return result;
 }
 void composite_format(const Program& program,const Value& format,const Value& arguments,const NumberFormatSettings& settings,SourceLocation location,
-    const std::function<void(std::u16string_view)>& append) {
+    const std::function<void(std::u16string_view)>& append,const std::function<std::u16string(const Value&)>& class_text) {
     const auto& args=std::get<std::shared_ptr<Aggregate>>(arguments);
     if (std::holds_alternative<NilString>(format) || !args || args->nil)
         throw runtime_error(RuntimeError::nil_reference,location);
     const auto& text=string_text(format);
+    // The source runtime's ParamsArray caches slots 0..2. Remaining slots stay
+    // live when ToString changes the caller's array during formatting.
+    std::array<Value,3> cached;
+    for(std::size_t i=0;i<std::min(cached.size(),args->items.size());++i)cached[i]=args->items[i]->value;
     std::size_t cursor=0;
     const auto next=[&](char16_t ch){return cursor<text.size() && text[cursor]==ch;};
     const auto spaces=[&]{while (next(u' ')) ++cursor;};
@@ -388,7 +400,10 @@ void composite_format(const Program& program,const Value& format,const Value& ar
         }
         if (!next(u'}')) throw invalid_format(location);
         ++cursor;
-        const auto rendered=render_argument(program,args->items[index]->value,specifier,settings,location);
+        // A ToString callback may replace this very array cell. Retain its object
+        // until rendering completes, while later placeholders read the live array.
+        const auto argument=index<cached.size() ? cached[index] : args->items[index]->value;
+        const auto rendered=render_argument(program,argument,specifier,settings,location,class_text);
         const auto padding=width>rendered.size()?width-rendered.size():0U;
         if (padding && !left) append(std::u16string(padding,u' '));
         append(rendered);

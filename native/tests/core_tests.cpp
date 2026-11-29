@@ -145,6 +145,34 @@ void native_slice_helpers() {
     }
 }
 
+void native_safe_formatting() {
+    runtime_error("begin var message:string:=nil;Writeln(FormatSafe(message,new Object[0]));end.","E_NIL");
+    runtime_error("begin Writeln(FormatSafe('{0:C2}',new Object[1](42)));end.","E_UNSUPPORTED");
+    for(const auto source:{
+        "begin Writeln(FormatSafe('x'));end.",
+        "begin Writeln(FormatSafe('x',42));end.",
+        "begin Writeln(FormatSafe(42,new Object[0]));end.",
+        "begin var f:integer->string:=FormatSafe;end."})compile_error(source,"E_TYPE");
+    const auto looping="type C=class public function ToString:string;override;begin while true do begin end;end;end;begin Writeln(FormatSafe('{0}',new Object[1](new C)));end.";
+    abc::ExecutionOptions limits;limits.instruction_limit=200;
+    error([&]{(void)run(looping,"",limits);},"E_LIMIT");
+    limits.instruction_limit=10000;unsigned polls=0;limits.cancelled=[&]{return ++polls>150;};
+    error([&]{(void)run(looping,"",limits);},"E_CANCELLED");
+    try{(void)run("begin\n Writeln(FormatSafe('ok',new Object[0]));\n __CONFIG__:=nil;\n Writeln(FormatSafe('again',new Object[0]));\nend.");require(false,"Expected nil configuration failure");}
+    catch(const abc::Error& caught){require(caught.code=="E_NIL" && caught.location.line==4,"FormatSafe translation failures keep the external call site");}
+    auto program=abc::compile("begin var words:=new string[0];Writeln(FormatSafe('ok',new Object[0]));end.");
+    abc::Type strings=abc::Type::invalid;
+    for(std::size_t i=0;i<program.types.size();++i)if(program.types[i].kind==abc::CompoundKind::array && program.types[i].element==abc::Type::string)
+        strings=static_cast<abc::Type>(64+i);
+    bool changed=false;
+    for(auto& routine:program.routines)for(auto& instruction:routine.code)
+        if(instruction.op==abc::Op::encoding_call && program.types[static_cast<unsigned>(instruction.type)-64U].kind==abc::CompoundKind::string_builder){
+            instruction.operand=(instruction.operand&255U)|(static_cast<std::size_t>(strings)<<8U);changed=true;
+        }
+    require(changed && strings!=abc::Type::invalid,"FormatSafe exposes a verified native object-array operation");
+    error([&]{abc::verify(program);},"E_BYTECODE");
+}
+
 void typed_encoding_language() {
     result("uses System.Text;begin Writeln(Encoding.UTF8.CodePage,' ',Encoding.Unicode.CodePage,' ',Encoding.BigEndianUnicode.CodePage,' ',Encoding.UTF32.CodePage,' ',Encoding.ASCII.CodePage);end.","65001 1200 1201 12000 20127\n");
     result("begin var e:Encoding:=Encoding.GetEncoding(1251);var b:array of byte:=e.GetBytes('Привет');Writeln(b);Writeln(e.GetString(b));end.","[207,240,232,226,229,242]\nПривет\n");
@@ -8059,6 +8087,7 @@ void characters() {
 int main() {
     native_locale_configuration();
     native_slice_helpers();
+    native_safe_formatting();
     language();
     enumerations(); comparable_ranges(); compound_assignments(); array_operator_library(); membership_library(); hash_set_library(); hash_set_extra_library(); hash_set_factories_library(); ordinal_ranges_library(); real_intervals_and_range_random(); random_sequences_library(); new_set_library(); set_literal_library(); print_extensions_library(); include_exclude_library();
     structured_loops();

@@ -2,6 +2,7 @@
 #include "composite_format.hpp"
 #include "decimal.hpp"
 #include "number_format.hpp"
+#include "formatting.hpp"
 #include "runtime_values.hpp"
 #include <algorithm>
 #include <limits>
@@ -272,7 +273,7 @@ bool string_builder_signature(const Program& program,Type owner,std::size_t oper
         const auto& shape=type_info(program,payload);
         return shape.kind==CompoundKind::array && shape.rank==1 && shape.element==Type::character;
     }
-    if (method==M::append_format || method==M::format || method==M::append_format_provider) {
+    if (method==M::append_format || method==M::format || method==M::format_safe || method==M::append_format_provider) {
         if (method==M::append_format_provider && known_number_format_type(program)==Type::invalid) return false;
         if (!compound(payload) || static_cast<unsigned>(payload)-64U>=program.types.size()) return false;
         const auto& shape=type_info(program,payload);
@@ -314,7 +315,7 @@ std::vector<Type> string_builder_parameters(Type owner,StringBuilderMethod metho
     case M::replace_text_range: return {owner,Type::string,Type::string,Type::integer,Type::integer};
     case M::append_format: return {owner,Type::string,payload};
     case M::append_format_provider: return {owner,provider,Type::string,payload};
-    case M::format: return {Type::string,payload};
+    case M::format: case M::format_safe: return {Type::string,payload};
     default: return {owner};
     }
 }
@@ -323,13 +324,13 @@ Type string_builder_result(Type owner,StringBuilderMethod method) {
     switch (method) {
     case M::length: case M::capacity: case M::max_capacity: case M::ensure_capacity: return Type::integer;
     case M::set_length: case M::set_capacity: case M::set_char: case M::copy_to: return Type::unit;
-    case M::text: case M::text_range: case M::format: return Type::string;
+    case M::text: case M::text_range: case M::format: case M::format_safe: return Type::string;
     case M::get_char: return Type::character;
     case M::equals: return Type::boolean;
     default: return owner;
     }
 }
-Value string_builder_invoke(Values& values,Type owner,StringBuilderMethod method,std::span<const Value> args) {
+Value string_builder_invoke(Values& values,Type owner,StringBuilderMethod method,std::span<const Value> args,const ExecutionOptions& options) {
     using M=StringBuilderMethod;
     if (method<=M::create_slice) return construct(values,owner,method,args);
     const auto location=values.location;
@@ -338,12 +339,21 @@ Value string_builder_invoke(Values& values,Type owner,StringBuilderMethod method
         if (compound(value_type(value))) return format_decimal(value,{},settings,location);
         return localize_number(format_scalar(value,location),settings,location);
     };
-    if (method==M::format) {
+    const auto class_text=[&](const Value& value){return std::u16string(string_text(object_method_to_string(values,value,options)));};
+    if (method==M::format || method==M::format_safe) {
         std::u16string text;
-        composite_format(values.program,args[0],args[1],pabc_number_settings(values),location,[&](std::u16string_view part) {
-            if (part.size()>text_limit-text.size()) throw runtime_error(RuntimeError::string_limit,location);
-            text.append(part);
-        });
+        try{
+            composite_format(values.program,args[0],args[1],pabc_number_settings(values),location,[&](std::u16string_view part) {
+                if (part.size()>text_limit-text.size()) throw runtime_error(RuntimeError::string_limit,location);
+                text.append(part);
+            },class_text);
+        }catch(const Error& error){
+            // Host limits and unported formats must remain visible; source formatting
+            // and user ToString failures return the entire translated template.
+            if(method!=M::format_safe || error.code=="E_LIMIT" || error.code=="E_CANCELLED"
+                || error.code=="E_BYTECODE" || error.code=="E_UNSUPPORTED")throw;
+            return args[0];
+        }
         return text;
     }
     auto& builder=state(std::get<std::shared_ptr<Aggregate>>(args[0]),location);
@@ -446,7 +456,7 @@ Value string_builder_invoke(Values& values,Type owner,StringBuilderMethod method
         const auto at=provided?2U:1U;
         composite_format(values.program,args[at],args[at+1],settings,location,[&](std::u16string_view part) {
             append_text(builder,part,location);
-        });
+        },class_text);
         break;
     }
     case M::append_line: case M::append_line_text:

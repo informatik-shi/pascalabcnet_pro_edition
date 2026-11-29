@@ -61,11 +61,11 @@ Type native_resource_result(const Program& program,Type owner,std::size_t method
     if (decimal_resource(program,owner)) return decimal_result(owner,method);
     return encoding_result(program,owner,static_cast<EncodingMethod>(method));
 }
-Value native_resource_invoke(EncodingContext& enc,Values& values,FileContext& files,Type owner,std::size_t method,std::span<const Value> args) {
+Value native_resource_invoke(EncodingContext& enc,Values& values,FileContext& files,Type owner,std::size_t method,std::span<const Value> args,const ExecutionOptions& options) {
     if (pascal_copy_type(values.program.types,owner)) return fixed_invoke(values,owner,method,args);
     if (resource_kind(values.program,owner,CompoundKind::binary_file)) return binary_invoke(values,files,owner,method,args);
     if (resource_kind(values.program,owner,CompoundKind::string_builder))
-        return string_builder_invoke(values,owner,static_cast<StringBuilderMethod>(method&255U),args);
+        return string_builder_invoke(values,owner,static_cast<StringBuilderMethod>(method&255U),args,options);
     if (resource_kind(values.program,owner,CompoundKind::number_format))
         return number_format_invoke(values,owner,method,args);
     if (complex_resource(values.program,owner)) return complex_invoke(values,owner,method,args);

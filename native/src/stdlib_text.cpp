@@ -383,8 +383,17 @@ std::optional<Value> invoke_text(Function function, std::span<const Value> argum
             if (function==Function::parse_real) throw runtime_error(RuntimeError::nil_reference,location);
             return 0.0;
         }
-        return parse_decimal(string_text(arguments[0]), arguments.size() == 2
-            ? std::u16string_view(string_text(arguments[1])) : u".", arguments.size() == 2 ? u',' : u'.', location);
+        try{
+            return parse_decimal(string_text(arguments[0]), arguments.size() == 2
+                ? std::u16string_view(string_text(arguments[1])) : u".", arguments.size() == 2 ? u',' : u'.', location);
+        }catch(const Error& error){
+            if(error.code!="E_FORMAT")throw;
+            const auto text=number_text(string_text(arguments[0]),false);
+            if(text==u"NaN")return std::numeric_limits<double>::quiet_NaN();
+            if(text==u"Infinity")return std::numeric_limits<double>::infinity();
+            if(text==u"-Infinity")return -std::numeric_limits<double>::infinity();
+            throw;
+        }
     }
     case Function::compare_str: {
         const auto& left = string_text(arguments[0]);
