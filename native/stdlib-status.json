@@ -1,5 +1,6 @@
 {
   "schema": 1,
+  "native_ini_constructor_overload_interop": "Explicit user Create groups hide the native TIniFile constructor for new and inherited calls; a missing signature raises a bilingual static error instead of falling back to opening a file. Types without an explicit user group retain native constructor inheritance. Six original output rows cover overloaded and inherited construction, multi-level field initialization, one-time argument evaluation, Save and reload. Native negatives cover hidden signatures and direct TIniFile without its required filename. The separately source-valid inherited Create() behavior is preserved. Other Object APIs, general source-unit interoperability and complete platform failure parity remain pending.",
   "native_user_constructor_overloads": "User class/record Create declarations form verified overload groups, rejecting duplicate type/ref signatures. New and inherited calls select closed signatures before execution with default/params, numeric exact matches and var arguments, reusing argument expressions once. Explicit local groups hide base constructors; classes without one inherit the base group. Parameterless record constructors drive automatic initialization regardless of declaration order, while ordinary records without one stay zero and new with optional arguments invokes its selected Create. Source-compatible default class construction without calling a required-argument Create is retained. Twenty-three original output rows cover these rules, out-of-class definitions, same-source-unit access and Object/IComparable. Native negatives cover duplicates, ambiguity, hidden base types/arity and var mismatches. Native ancestor overload interoperability remains pending.",
   "native_comparable_overload_applicability": "Global routine and instance-method overload applicability includes supported builtin-to-IComparable boxing. The source prefers Object over nongeneric IComparable for values, user classes/records, Tuple and nil; an exactly interface-typed argument still selects IComparable. Derived-interface arguments preserve source ambiguity rather than silently preferring the base interface. Fourteen original output rows cover these priorities, String competition and methods; a native negative test checks bilingual pre-execution ambiguity. User Create overloads are covered by the subsequent dedicated profile; native ancestor constructor interoperability remains open.",
   "native_implicit_comparable_boxing": "Assignments, expression results and exactly typed parameters convert supported builtin values to nongeneric IComparable through statically closed Object boxing and checked interface-cast operations. Short strings normalize to String and nil strings stay nil interface values. Ten original output rows cover scalar/Char/String/short-string/Tuple values, routine arguments, nil and unchanged Object-overload selection. Var parameters still require exact interface-typed variables. Native ancestor constructor interoperability and other builtin contracts remain pending.",
@@ -873,10 +874,11 @@
         "Derived classes with inherited construction, fields, methods and checked reference conversions",
         "Explicit inherited TIniFile.Create on the same object, inherited method dispatch and source field-initializer order",
         "User-defined base constructor chains and parameterless derived construction with inherited field initialization",
-        "Virtual ToString through TIniFile references and inherited default rendering"
+        "Virtual ToString through TIniFile references and inherited default rendering",
+        "User Create overload groups and native-ancestor hiding for new and inherited calls"
       ],
       "remaining": [
-        "Full constructor overload resolution and the remaining System.Object API",
+        "Remaining System.Object APIs and unrepresented CLR/source-unit constructor cases",
         "General source-unit interoperability and complete platform error parity"
       ]
     },

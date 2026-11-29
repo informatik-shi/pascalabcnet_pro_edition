@@ -7226,7 +7226,8 @@ private:
                 if(info(type,result->location).kind==CompoundKind::object_class){
                     if(const auto constructor=find_user_constructor(type,source.arguments.size())){
                         bind_class_constructor(*result,source,type,*constructor);
-                    }else if(!source.arguments.empty() && ini_ancestor(module_.types,type)!=Type::invalid){
+                    }else if(!source.arguments.empty() && ini_ancestor(module_.types,type)!=Type::invalid
+                        && !has_explicit_user_constructor(type)){
                         for(const auto& argument:source.arguments)result->arguments.push_back(expression(*argument));
                         ini_expression(*result,type,IniMethod::construct);
                     }else if(source.arguments.empty()){
@@ -7557,7 +7558,7 @@ private:
             result->left=std::move(self);
             return result;
         }
-        if(ini==Type::invalid)
+        if(ini==Type::invalid || has_explicit_user_constructor(parent))
             throw Error("E_TYPE",result->location,"No matching base constructor","Нет подходящего конструктора базового класса");
         result->arguments.push_back(convert(std::move(self),ini));
         for(const auto& argument:source.arguments)result->arguments.push_back(expression(*argument,Type::string));
@@ -10465,6 +10466,11 @@ private:
         }
         const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));
         country_constructor_routines_[key]=id;return id;
+    }
+    bool has_explicit_user_constructor(Type type) const {
+        for(auto parent=type;parent!=Type::invalid;parent=class_parent(module_.types,parent))
+            if(class_constructor_overloads_.contains(parent) && !implicit_class_constructors_.contains(parent))return true;
+        return false;
     }
     std::optional<std::size_t> find_user_constructor(Type type,std::size_t count){
         for(auto parent=type;parent!=Type::invalid;parent=class_parent(module_.types,parent)){

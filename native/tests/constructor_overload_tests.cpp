@@ -16,6 +16,9 @@ int main(){
     error([&]{abc::compile("type Base=class public constructor Create(value:string);begin end;end;Derived=class(Base) public constructor Create(value:real);begin inherited Create('text');end;end;begin var itemValue:=new Derived('text');end.");},"E_TYPE");
     error([&]{abc::compile("type First=class end;Second=class end;Item=class public constructor Create(value:First);begin end;constructor Create(value:Second);begin end;end;begin var itemValue:=new Item(nil);end.");},"E_TYPE");
     error([&]{abc::compile("type Item=class public constructor Create(var value:integer);begin end;constructor Create(value:string);begin end;end;begin var itemValue:=new Item(1);end.");},"E_TYPE");
+    error([&]{abc::compile("uses IniFile;type Item=class(TIniFile) public constructor Create(name:string;number:integer);begin inherited Create(name);end;end;begin Write('bad');var itemValue:=new Item('hidden.ini');end.");},"E_TYPE");
+    error([&]{abc::compile("uses IniFile;type Base=class(TIniFile) public constructor Create(name:string;number:integer);begin inherited Create(name);end;end;Derived=class(Base) public constructor Create(name:string);begin inherited Create(name);end;end;begin end.");},"E_TYPE");
+    error([&]{abc::compile("uses IniFile;begin var value:=new TIniFile;end.");},"E_TYPE");
     {
         auto p=abc::compile("type Item=class public number:integer;constructor Create(value:integer);begin number:=value;end;end;begin var itemValue:=new Item;Writeln(itemValue.number);end.");
         std::istringstream in;std::ostringstream out;abc::execute(p,in,out);
