@@ -1,4 +1,5 @@
 #include "composite_format.hpp"
+#include "big_integer_runtime.hpp"
 #include "calendar.hpp"
 #include "complex_number.hpp"
 #include "decimal.hpp"
@@ -231,7 +232,7 @@ std::u16string hexadecimal(const Value& value,std::size_t precision,bool upper,S
     return text;
 }
 std::u16string render_argument(const Program& program,const Value& argument,std::u16string_view specifier,const NumberFormatSettings& format,
-    SourceLocation location,const std::function<std::u16string(const Value&)>& class_text) {
+    SourceLocation location,const std::function<std::u16string(const Value&)>& class_text,const ExecutionOptions& options) {
     const auto& object=std::get<std::shared_ptr<Aggregate>>(argument);
     if (!object || object->nil) return {};
     if (object->items.empty()) return u"System.Object";
@@ -252,12 +253,49 @@ std::u16string render_argument(const Program& program,const Value& argument,std:
     if (!scalar(item.type))
         throw Error("E_UNSUPPORTED",location,"Formatting this object type is not supported",
             "Форматирование этого типа объекта ещё не поддерживается");
+    if(item.type==Type::big_integer)return format_big_number(std::get<BigInteger>(value),specifier,format,location,options);
     if (!integer_type(item.type) && !floating(value)) return format_scalar(value,location);
     return format_number(value,item.type,specifier,format,location);
 }
 bool digit(char16_t ch) { return ch>=u'0' && ch<=u'9'; }
 }
 
+std::u16string format_big_number(const BigInteger& value,std::u16string_view specifier,
+    const NumberFormatSettings& format,SourceLocation location,const ExecutionOptions& options) {
+    const auto parsed=specifier.empty() ? NumericFormat{u'G',u'G',-1} : numeric_format(specifier,location);
+    const auto [symbol,letter,precision]=parsed;
+    if(letter>=u'A' && letter<=u'Z' && std::u16string_view(u"CDEFGNPRX").find(letter)==std::u16string_view::npos)
+        throw invalid_format(location);
+    if(letter!=u'D' && letter!=u'G' && letter!=u'R' && letter!=u'X')throw unsupported_number(location);
+    const auto limbs=(value.bits()+27)/28+1;
+    big_work(letter==u'X' ? limbs : limbs*limbs,location,options);
+    return checked_big(location,[&] {
+        const bool negative=value.negative();
+        if(letter==u'X'){
+            // Signed hexadecimal uses the smallest complete two's-complement
+            // nibble sequence, then sign-extends to the requested precision.
+            const auto magnitude=negative ? value.complement() : value;
+            auto digits=magnitude.text(16);
+            const auto width=std::max<std::size_t>(1,(magnitude.bits()+4)/4);
+            digits.insert(0,width-digits.size(),'0');
+            const char* alphabet=symbol==u'X' ? "0123456789ABCDEF" : "0123456789abcdef";
+            for(auto& ch:digits){
+                const auto nibble=ch<='9' ? ch-'0' : ch-'A'+10;
+                ch=alphabet[negative ? 15-nibble : nibble];
+            }
+            if(precision>0 && static_cast<std::size_t>(precision)>digits.size())
+                digits.insert(0,static_cast<std::size_t>(precision)-digits.size(),negative ? alphabet[15] : '0');
+            return std::u16string(digits.begin(),digits.end());
+        }
+        auto digits=value.text();
+        if(negative)digits.erase(0,1);
+        if(precision>0 && static_cast<std::size_t>(precision)>digits.size())
+            digits.insert(0,static_cast<std::size_t>(precision)-digits.size(),'0');
+        std::u16string result=negative ? format.negative : std::u16string{};
+        result.append(digits.begin(),digits.end());
+        return result;
+    });
+}
 std::u16string format_number(const Value& value,Type type,std::u16string_view specifier,
     const NumberFormatSettings& format,SourceLocation location) {
     if(floating(value) && !std::isfinite(floating_value(value)))
@@ -346,7 +384,7 @@ std::u16string localize_number(std::u16string_view input,const NumberFormatSetti
     return result;
 }
 void composite_format(const Program& program,const Value& format,const Value& arguments,const NumberFormatSettings& settings,SourceLocation location,
-    const std::function<void(std::u16string_view)>& append,const std::function<std::u16string(const Value&)>& class_text) {
+    const std::function<void(std::u16string_view)>& append,const std::function<std::u16string(const Value&)>& class_text,const ExecutionOptions& options) {
     const auto& args=std::get<std::shared_ptr<Aggregate>>(arguments);
     if (std::holds_alternative<NilString>(format) || !args || args->nil)
         throw runtime_error(RuntimeError::nil_reference,location);
@@ -412,7 +450,7 @@ void composite_format(const Program& program,const Value& format,const Value& ar
         // A ToString callback may replace this very array cell. Retain its object
         // until rendering completes, while later placeholders read the live array.
         const auto argument=index<cached.size() ? cached[index] : args->items[index]->value;
-        const auto rendered=render_argument(program,argument,specifier,settings,location,class_text);
+        const auto rendered=render_argument(program,argument,specifier,settings,location,class_text,options);
         const auto padding=width>rendered.size()?width-rendered.size():0U;
         if (padding && !left) append(std::u16string(padding,u' '));
         append(rendered);

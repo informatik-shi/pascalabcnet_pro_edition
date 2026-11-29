@@ -1,5 +1,7 @@
 #include "abc/core.hpp"
 #include "../src/string_builder.hpp"
+#include "../src/composite_format.hpp"
+#include "../src/number_format.hpp"
 #include <iostream>
 #include <sstream>
 #include <string_view>
@@ -27,6 +29,20 @@ int main(){
     error([]{(void)run("begin var s:string:=nil;Writeln(s.ToString);end.");},"E_NIL");
     error([]{(void)run("begin var n:=1;Writeln(n.ToString('Q2'));end.");},"E_FORMAT");
     error([]{(void)run("begin var n:=1;Writeln(n.ToString('C2'));end.");},"E_UNSUPPORTED");
+    error([]{(void)run("begin Writeln(1bi.ToString('Q2'));end.");},"E_FORMAT");
+    error([]{(void)run("begin Writeln(1bi.ToString('C2'));end.");},"E_UNSUPPORTED");
+    {
+        abc::ExecutionOptions options;options.instruction_limit=0;
+        const auto big=abc::BigInteger::from_signed(-129);
+        error([&]{(void)abc::format_big_number(big,u"X",{}, {},options);},"E_LIMIT");
+        options.instruction_limit=1000;options.cancelled=[]{return true;};
+        error([&]{(void)abc::format_big_number(big,u"D",{}, {},options);},"E_CANCELLED");
+        auto program=abc::compile("begin Writeln(FormatSafe('{0:X}',Arr&<Object>(1bi)));end.");
+        // A cancellation callback reached inside the formatter must not be
+        // swallowed by FormatSafe. Direct checks above isolate that boundary.
+        std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_CANCELLED");
+    }
     {
         auto program=abc::compile("var text:string:=nil;function Provider:NumberFormatInfo;begin Writeln('provider');Result:=nil;end;begin Writeln(text.ToString(Provider));end.");
         std::istringstream input;std::ostringstream output;

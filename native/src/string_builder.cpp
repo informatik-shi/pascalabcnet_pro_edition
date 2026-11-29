@@ -265,7 +265,7 @@ bool string_builder_signature(const Program& program,Type owner,std::size_t oper
     const auto payload=static_cast<Type>(operation>>8U);
     if(scalar_text_method(method)){
         if(string_builder_provider(method) && known_number_format_type(program)==Type::invalid)return false;
-        return integer_type(payload) || payload==Type::real || payload==Type::single || payload==Type::boolean
+        return integer_type(payload) || payload==Type::big_integer || payload==Type::real || payload==Type::single || payload==Type::boolean
             || payload==Type::character || (payload==Type::string && !scalar_text_reference(method));
     }
     if (method==M::append_scalar || method==M::insert_scalar)
@@ -352,6 +352,8 @@ Value string_builder_invoke(Values& values,Type owner,StringBuilderMethod method
             return value;
         }
         if(type==Type::boolean || type==Type::character)return format_scalar(value,location);
+        if(type==Type::big_integer)return format_big_number(std::get<BigInteger>(value),string_text(args[1]),
+            number_settings(values,string_builder_provider(method)?&args[2]:nullptr),location,options);
         return format_number(value,type,string_text(args[1]),number_settings(values,string_builder_provider(method)?&args[2]:nullptr),location);
     }
     const auto number_text=[&](const Value& value) {
@@ -366,7 +368,7 @@ Value string_builder_invoke(Values& values,Type owner,StringBuilderMethod method
             composite_format(values.program,args[0],args[1],pabc_number_settings(values),location,[&](std::u16string_view part) {
                 if (part.size()>text_limit-text.size()) throw runtime_error(RuntimeError::string_limit,location);
                 text.append(part);
-            },class_text);
+            },class_text,options);
         }catch(const Error& error){
             // Host limits and unported formats must remain visible; source formatting
             // and user ToString failures return the entire translated template.
@@ -476,7 +478,7 @@ Value string_builder_invoke(Values& values,Type owner,StringBuilderMethod method
         const auto at=provided?2U:1U;
         composite_format(values.program,args[at],args[at+1],settings,location,[&](std::u16string_view part) {
             append_text(builder,part,location);
-        },class_text);
+        },class_text,options);
         break;
     }
     case M::append_line: case M::append_line_text:

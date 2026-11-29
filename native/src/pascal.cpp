@@ -4613,7 +4613,7 @@ private:
     std::unique_ptr<hir::Expr> scalar_to_string(const SyntaxExpr& source,std::unique_ptr<hir::Expr> self) {
         using M=StringBuilderMethod;
         const auto location=source.token.location;const auto type=self->type;
-        const bool numeric=integer_type(type) || type==Type::real || type==Type::single;
+        const bool numeric=integer_type(type) || type==Type::big_integer || type==Type::real || type==Type::single;
         const auto count=source.arguments.size();
         if(count>(numeric ? 2U : 1U))throw Error("E_TYPE",location,"Wrong scalar ToString argument count",
             "Неверное число аргументов скалярного ToString");
@@ -6857,14 +6857,8 @@ private:
             if(fixed(result->left->type)&&source.token.text!="gettype"&&source.token.text!="tostring"&&source.token.text!="equals"&&source.token.text!="gethashcode")result->left=fixed_view(std::move(result->left));
             if (short_string(result->left->type)) result->left=convert(std::move(result->left),Type::string);
             adapt_enumerable_member(*result,source.token.text);const auto receiver=result->left->type;
-            if(source.token.text=="tostring" && scalar(receiver) && receiver!=Type::big_integer)
+            if(source.token.text=="tostring" && scalar(receiver))
                 return scalar_to_string(source,std::move(result->left));
-            if(source.token.text=="tostring" && receiver==Type::big_integer){
-                if(!source.arguments.empty())throw Error("E_TYPE",result->location,
-                    "Scalar ToString currently takes no arguments","Скалярный ToString пока не принимает аргументы");
-                result->arguments.push_back(std::move(result->left));
-                (void)bind_object_text(*result,"objecttostring","pabcsystem");break;
-            }
             if(bind_reflection_member(*result,source))break;
             if(receiver==Type::type_descriptor){
                 const auto operation=source.token.text=="name" ? TypeOperation::name : source.token.text=="fullname" ? TypeOperation::full_name
