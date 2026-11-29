@@ -100,6 +100,19 @@ void bound_identity(){
  check(out.str()=="False|1|2\n","A changed thunk body must not share the original method identity");
  abc::ExecutionOptions options;options.instruction_limit=2000;
  check(run("uses System.Collections.Generic;type C=class public function F:integer;begin while True do begin end;end;end;begin var owner:=new C;var a:()->integer:=owner.F;var b:()->integer:=owner.F;var eq:=EqualityComparer&<()->integer>.Default;Writeln(eq.Equals(a,b),'|',eq.GetHashCode(a)=eq.GetHashCode(b));end.",options)=="True|True\n","Bound method equality and hashing must not invoke the method");
+ for(const auto& shape:std::array<std::pair<const char*,const char*>,4>{{{"GetType","()->System.Type"},{"GetHashCode","()->integer"},{"ToString","()->string"},{"Equals","Object->boolean"}}}){
+  auto intrinsic=abc::compile("uses System.Collections.Generic;type Fn="+std::string(shape.second)+";C=class end;begin var owner:Object:=new C;var a:Fn:=owner."+shape.first+";var b:Fn:=owner."+shape.first+";Writeln(EqualityComparer&<Fn>.Default.Equals(a,b));end.");
+  std::size_t count=0;bool modified=false;
+  for(auto& routine:intrinsic.routines)if(routine.name.starts_with("$stdlib.bound_") && ++count==2){
+   for(std::size_t n=0;n<routine.code.size();++n)if(routine.code[n].op==abc::Op::store){
+    const auto store=routine.code[n];auto load=store;load.op=abc::Op::load;
+    routine.code.insert(routine.code.begin()+n,{store,load});modified=true;break;
+   }
+  }
+  check(modified,"An intrinsic method thunk was modified");abc::verify(intrinsic);
+  std::istringstream input;std::ostringstream output;abc::execute(intrinsic,input,output);
+  check(output.str()=="False\n","Modified intrinsic thunk bodies must retain separate identities");
+ }
 }
 }
 int main(){try{reference();semantics();retained_arrays();bound_methods();bound_identity();}catch(const std::exception& e){check(false,e.what());}std::cout<<checks<<" record method checks, "<<failures<<" failures\n";return failures?1:0;}

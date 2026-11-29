@@ -2,37 +2,82 @@
 #include "runtime_values.hpp"
 #include "formatting.hpp"
 #include "interfaces.hpp"
+#include "reflection.hpp"
+#include "type_names.hpp"
 namespace abc {
 namespace {
-const Aggregate* object_text_target(const Program& program,const Aggregate& value){
- if(!value.routine || *value.routine>=program.routines.size() || value.captures.size()!=1 || !value.captures[0])return nullptr;
- const auto& routine=program.routines[*value.routine];
- if(!routine.name.starts_with("$stdlib.bound_object_text_") || !routine.parameters.empty()
-    || routine.result!=Type::string || routine.captures.size()!=1 || routine.code.size()!=5)return nullptr;
- const auto& load=routine.code[0];const auto& text=routine.code[1];const auto& store=routine.code[2];
- const auto& result=routine.code[3];const auto& end=routine.code[4];
- if((load.op!=Op::load && load.op!=Op::load_global) || load.operand!=routine.captures[0]
-    || text.op!=Op::object_text || text.operand!=static_cast<std::size_t>(ObjectTextMode::virtual_to_string)
-    || store.op!=Op::store || store.type!=Type::string || store.operand!=routine.result_local
-    || result.op!=Op::return_user || result.type!=Type::string
-    || end.op!=Op::return_user || end.type!=Type::string)return nullptr;
- const auto* target=std::get_if<std::shared_ptr<Aggregate>>(&value.captures[0]->value);
- if(!target || !*target || (*target)->nil)return nullptr;
- const auto* object=record_box_identity(target->get());
- if(type_info(program,object->type).kind==CompoundKind::boxed_object && object->items.size()==1){
-  if(const auto* payload=std::get_if<std::shared_ptr<Aggregate>>(&object->items[0]->value);payload && *payload && !(*payload)->nil)
-   object=record_box_identity(payload->get());
- }
- return object;
-}
+using BoundTarget=std::variant<const Aggregate*,ReflectedType>;
+enum class BoundMethodKind { user, object_text, object_equals, object_hash, runtime_type, runtime_type_descriptor };
 struct BoundMethodIdentity {
- const Aggregate* target;
+ BoundTarget target;
  std::size_t method;
- bool object_text=false;
+ BoundMethodKind kind=BoundMethodKind::user;
  bool operator==(const BoundMethodIdentity&)const=default;
 };
+std::optional<BoundTarget> intrinsic_target(const Program& program,const Value& value){
+ if(const auto* descriptor=std::get_if<ReflectedType>(&value)){
+  if(descriptor->target!=Type::invalid)return *descriptor;
+  return {};
+ }
+ const auto* reference=std::get_if<std::shared_ptr<Aggregate>>(&value);
+ if(!reference || !*reference || (*reference)->nil)return {};
+ const auto* object=reference->get();
+ for(std::size_t depth=0;depth<256;++depth){
+  object=record_box_identity(object);
+  const auto& shape=type_info(program,object->type);
+  if(shape.kind==CompoundKind::boxed_object && object->items.size()==1){
+   const auto& payload=object->items[0]->value;
+   if(const auto* descriptor=std::get_if<ReflectedType>(&payload)){
+    if(descriptor->target!=Type::invalid)return *descriptor;
+    return {};
+   }
+   if(const auto* nested=std::get_if<std::shared_ptr<Aggregate>>(&payload);nested && *nested && !(*nested)->nil){object=nested->get();continue;}
+  }
+  if(shape.kind==CompoundKind::sequence && object->sequence && object->sequence->source){
+   const auto provider=object->sequence->provider;
+   if(provider==SequenceProvider::user_source || provider==SequenceProvider::ordinal_range
+      || collection_sequence(provider) || provider==SequenceProvider::hash_set || dictionary_provider(provider)){
+    object=object->sequence->source.get();continue;
+   }
+  }
+  return object;
+ }
+ return {};
+}
+std::optional<BoundMethodIdentity> intrinsic_method_identity(const Program& program,const Aggregate& value){
+ if(!value.routine || *value.routine>=program.routines.size() || value.captures.size()!=1 || !value.captures[0])return {};
+ const auto& thunk=program.routines[*value.routine];
+ if(thunk.captures.size()!=1 || thunk.code.size()!=thunk.parameters.size()+5)return {};
+ const auto callIndex=thunk.parameters.size()+1;
+ const auto& load=thunk.code[0];const auto& call=thunk.code[callIndex];
+ if(load.op!=Op::load || load.operand!=thunk.captures[0] || load.type!=value.captures[0]->type || call.type!=load.type)return {};
+ BoundMethodKind kind;
+ if(thunk.name.starts_with("$stdlib.bound_object_text_") && thunk.parameters.empty() && thunk.result==Type::string
+    && call.op==Op::object_text && call.operand==static_cast<std::size_t>(ObjectTextMode::virtual_to_string))kind=BoundMethodKind::object_text;
+ else if(thunk.name.starts_with("$stdlib.bound_runtime_type_") && thunk.parameters.empty() && thunk.result==Type::type_descriptor
+    && call.op==Op::type_operation && call.operand==static_cast<std::size_t>(TypeOperation::runtime_type))
+  kind=load.type==Type::type_descriptor ? BoundMethodKind::runtime_type_descriptor : BoundMethodKind::runtime_type;
+ else if(thunk.name.starts_with("$stdlib.bound_member_metadata_") && call.op==Op::reflection_call
+    && compound(call.type) && type_info(program,call.type).kind==CompoundKind::boxed_object){
+  if(call.operand==static_cast<std::size_t>(ReflectionMethod::object_equals) && thunk.result==Type::boolean
+     && thunk.parameters.size()==1 && thunk.parameters[0].type==call.type)kind=BoundMethodKind::object_equals;
+  else if(call.operand==static_cast<std::size_t>(ReflectionMethod::object_hash) && thunk.result==Type::integer
+     && thunk.parameters.empty())kind=BoundMethodKind::object_hash;
+  else return {};
+ }else return {};
+ for(std::size_t n=0;n<thunk.parameters.size();++n){
+  const auto& argument=thunk.code[n+1];const auto& parameter=thunk.parameters[n];
+  if(parameter.by_reference || parameter.variadic || argument.op!=Op::load
+     || argument.type!=parameter.type || argument.operand!=parameter.local)return {};
+ }
+ const auto& store=thunk.code[callIndex+1];const auto& result=thunk.code[callIndex+2];const auto& end=thunk.code[callIndex+3];
+ if(store.op!=Op::store || store.type!=thunk.result || store.operand!=thunk.result_local
+    || result.op!=Op::return_user || result.type!=thunk.result || end.op!=Op::return_user || end.type!=thunk.result)return {};
+ if(auto target=intrinsic_target(program,value.captures[0]->value))return BoundMethodIdentity{*target,0,kind};
+ return {};
+}
 std::optional<BoundMethodIdentity> bound_method_identity(const Program& program,const Aggregate& value){
- if(const auto* target=object_text_target(program,value))return BoundMethodIdentity{target,0,true};
+ if(const auto intrinsic=intrinsic_method_identity(program,value))return intrinsic;
  if(!value.routine || *value.routine>=program.routines.size() || value.captures.size()!=1 || !value.captures[0])return {};
  const auto& thunk=program.routines[*value.routine];
  const bool interface=thunk.name.starts_with("$stdlib.bound_interface_");
@@ -87,9 +132,11 @@ std::optional<BoundMethodIdentity> bound_method_identity(const Program& program,
   const auto& a=thunk.parameters[n];const auto& b=signature.parameters[n+1];
   if(a.type!=b.type || a.by_reference!=b.by_reference || a.variadic!=b.variadic)return {};
  }
- // Object.ToString wrappers and interface dispatch to the same override share
- // the virtual Object method identity. Other user methods retain their slot.
- if(signature.object_to_string_override)return BoundMethodIdentity{target,0,true};
+ // Intrinsic wrappers and interface dispatch to the same Object override
+ // share its method identity. Other user methods retain their routine slot.
+ if(signature.object_to_string_override)return BoundMethodIdentity{target,0,BoundMethodKind::object_text};
+ if(signature.object_equals_override)return BoundMethodIdentity{target,0,BoundMethodKind::object_equals};
+ if(signature.object_hash_override)return BoundMethodIdentity{target,0,BoundMethodKind::object_hash};
  return BoundMethodIdentity{target,*method};
 }
 }
@@ -114,8 +161,9 @@ std::size_t callable_hash(const Program& program,const Aggregate& value){
  const auto mix=[&](std::size_t n){result^=n+static_cast<std::size_t>(0x9e3779b9U)+(result<<6U)+(result>>2U);};
  if(value.delegate_source)mix(std::hash<const void*>{}(value.delegate_source.get()));
  else if(const auto method=bound_method_identity(program,value)){
-  mix(static_cast<std::size_t>(method->object_text ? Op::object_text : Op::call_user));
-  mix(method->method);mix(std::hash<const void*>{}(method->target));
+  mix(static_cast<std::size_t>(method->kind));mix(method->method);
+  if(const auto* target=std::get_if<const Aggregate*>(&method->target))mix(std::hash<const void*>{}(*target));
+  else{const auto& type=std::get<ReflectedType>(method->target);mix(static_cast<unsigned>(type.target));mix(type.implementation);mix(static_cast<unsigned>(type.source));}
  }
  else {mix(value.routine.value_or(0));for(const auto& cell:value.captures)mix(std::hash<const void*>{}(cell.get()));}
  return result;
