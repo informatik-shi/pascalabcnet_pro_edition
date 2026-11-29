@@ -3320,6 +3320,55 @@ private:
         helper.body.expression=binary_expression(owner,static_cast<BinaryMethod>(method),std::move(arguments),location);
         const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));binary_factory_routines_[key]=id;return id;
     }
+    std::size_t write_elements_routine(Type element,SourceLocation location){
+        if(const auto found=write_elements_routines_.find(element);found!=write_elements_routines_.end())return found->second;
+        const auto factory=binary_factory_routine(true,false,location,element);
+        const auto owner=module_.routines[factory].signature.result,sequence=sequence_type(CompoundKind::sequence,element);
+        if(module_.routines.size()>=256 || module_.locals.size()+7>4096)
+            throw Error("E_LIMIT",location,"WriteElements helper limit exceeded","Превышен лимит помощников WriteElements");
+        hir::RoutineBody helper;helper.signature.name="$stdlib.writeelements_"+std::to_string(static_cast<unsigned>(element));
+        helper.signature.result=Type::unit;helper.body.kind=hir::StmtKind::block;helper.body.location=location;
+        const auto local=[&](Type type){
+            const auto slot=module_.locals.size();module_.locals.push_back({"$write_elements",type,false});
+            helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;
+        };
+        const auto read=[&](std::size_t slot){
+            auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::local;value->location=location;
+            value->type=module_.locals[slot].type;value->local=slot;return value;
+        };
+        const auto filename=local(Type::string),source=local(sequence),file=local(owner),item=local(element);
+        helper.signature.parameters={{filename,Type::string},{source,sequence}};
+        hir::Stmt create;create.kind=hir::StmtKind::assign;create.location=location;create.target=read(file);
+        create.expression=std::make_unique<hir::Expr>();create.expression->kind=hir::ExprKind::user_call;
+        create.expression->location=location;create.expression->local=factory;create.expression->type=owner;
+        create.expression->arguments.push_back(read(filename));helper.body.statements.push_back(std::move(create));
+        hir::Stmt loop;loop.kind=hir::StmtKind::foreach_loop;loop.location=location;loop.expression=read(source);loop.target=read(item);
+        loop.sequence_local=local(sequence);loop.index_local=local(Type::int64);loop.version_local=local(Type::int64);
+        loop.body=std::make_unique<hir::Stmt>();loop.body->kind=hir::StmtKind::call;loop.body->location=location;
+        std::vector<std::unique_ptr<hir::Expr>> arguments;arguments.push_back(read(file));arguments.push_back(read(item));
+        loop.body->expression=binary_expression(owner,BinaryMethod::write_one,std::move(arguments),location,element);
+        helper.body.statements.push_back(std::move(loop));
+        hir::Stmt close;close.kind=hir::StmtKind::call;close.location=location;
+        arguments.clear();arguments.push_back(read(file));close.expression=binary_expression(owner,BinaryMethod::close,std::move(arguments),location);
+        helper.body.statements.push_back(std::move(close));
+        const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));write_elements_routines_[element]=id;return id;
+    }
+    std::unique_ptr<hir::Expr> bind_write_elements(const SyntaxExpr& source,Type element=Type::invalid){
+        if(source.token.text!="writeelements")return {};
+        const auto location=source.token.location;
+        if(source.arguments.empty() && element!=Type::invalid)return routine_value(write_elements_routine(element,location),location);
+        if(source.arguments.size()!=2)throw Error("E_TYPE",location,"WriteElements requires a filename and a typed sequence",
+            "Для WriteElements нужны имя файла и типизированная последовательность");
+        auto filename=convert(expression(*source.arguments[0],Type::string),Type::string);
+        auto values=expression(*source.arguments[1],element==Type::invalid ? Type::invalid : sequence_type(CompoundKind::sequence,element));
+        if(element==Type::invalid)element=sequence_source(values->type,location).element;
+        const auto sequence=sequence_type(CompoundKind::sequence,element);
+        values=convert(std::move(values),sequence);
+        const auto id=write_elements_routine(element,location);
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=Type::unit;
+        result->location=location;result->local=id;result->arguments.push_back(std::move(filename));result->arguments.push_back(std::move(values));
+        return result;
+    }
     std::unique_ptr<hir::Expr> bind_binary_factory(const SyntaxExpr& source,Type expected,Type element=Type::invalid){
         const auto& name=source.token.text;
         const bool generic=name=="createfile" || name=="openfile";
@@ -6885,6 +6934,7 @@ private:
             if(auto locale=bind_locale(source,expected))return locale;
             if(source.left->token.text=="pabcsystem")if(auto safe=bind_format_safe(source,expected))return safe;
             if(source.left->token.text=="pabcextensions"){
+                if(auto write=bind_write_elements(source))return write;
                 if(auto factory=bind_binary_factory(source,expected))return factory;
                 if(auto slice=bind_slice_helper(source,expected))return slice;
                 if(source.kind==SyntaxExprKind::field)if(auto value=stdlib::constant(source.token.text,"pabcextensions")){
@@ -7749,6 +7799,8 @@ private:
                 return locale;
             } else if(auto factory=bind_binary_factory(source,expected)) {
                 return factory;
+            } else if(auto write=bind_write_elements(source)) {
+                return write;
             } else if(auto slice=bind_slice_helper(source,expected)) {
                 return slice;
             } else if(auto safe=bind_format_safe(source,expected)) {
@@ -7854,6 +7906,8 @@ private:
                 if(auto locale=bind_locale(source,expected))return locale;
             if(!routine_names_.contains(source.token.text))
                 if(auto factory=bind_binary_factory(source,expected))return factory;
+            if(!routine_names_.contains(source.token.text))
+                if(auto write=bind_write_elements(source))return write;
             if(!routine_names_.contains(source.token.text))
                 if(auto slice=bind_slice_helper(source,expected))return slice;
             if(!routine_names_.contains(source.token.text))
@@ -9878,13 +9932,14 @@ private:
         const bool standard_call=(source.kind==SyntaxExprKind::call && !lookup(source.token) && !routine_names_.contains(name)) || qualified_unit;
         const bool file_unit=qualified && source.left && source.left->kind==SyntaxExprKind::name
             && source.left->token.text=="pabcextensions" && !lookup(source.left->token);
-        if((name=="openfile" || name=="createfile") && (file_unit
+        if((name=="openfile" || name=="createfile" || name=="writeelements") && (file_unit
             || (source.kind==SyntaxExprKind::call && !lookup(source.token) && !routine_names_.contains(name)))){
             if(source.type_arguments.size()!=1)throw Error("E_TYPE",source.token.location,"Typed file factory requires exactly one type argument",
                 "Фабрике типизированного файла нужен ровно один аргумент типа");
             const auto element=resolve_type(*source.type_arguments.front());
             if(fixed(element) || short_string(element))throw Error("E_TYPE",source.token.location,"Bounded array or short string cannot be a generic argument",
                 "Ограниченный массив или короткая строка не могут быть обобщённым аргументом");
+            if(name=="writeelements")return bind_write_elements(source,element);
             return bind_binary_factory(source,Type::invalid,element);
         }
         if(name=="arr" && standard_call)return explicit_array_factory(source);
@@ -12480,6 +12535,7 @@ private:
     std::map<std::pair<Type,Type>,std::size_t> array_factory_converters_;
     std::map<std::pair<Type,unsigned>,std::size_t> binary_read_routines_;
     std::map<std::tuple<Type,bool,bool>,std::size_t> binary_factory_routines_;
+    std::map<Type,std::size_t> write_elements_routines_;
     std::map<std::pair<Type,bool>,std::size_t> binary_cursor_routines_;
     std::map<std::string,Type> aliases_;
     std::map<std::string,Subrange> subrange_aliases_;
