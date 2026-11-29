@@ -758,11 +758,18 @@ private:
                 else if (result->kind!="func" && result->kind!="action" && result->kind!="predicate" && result->kind!="type" && result->kind!="void" && result->kind!="single" && result->kind!="object" && result->kind!="icomparable" && result->kind!="iequatable"
                     && result->kind!="datetime" && result->kind!="timespan" && result->kind!="datetimekind" && result->kind!="dayofweek"
                     && result->kind!="decimal" && result->kind!="midpointrounding" && result->kind!="dbnull" && result->kind!="guid"
-                    && result->kind!="datetimeoffset" && result->kind!="attribute")
+                    && result->kind!="datetimeoffset" && result->kind!="attribute" && result->kind!="tuple")
                     throw Error("E_UNSUPPORTED",result->token.location,"Unknown or unsupported type 'System."+result->kind+"'");
             }
             if (result->kind=="comparer" || result->kind=="equalitycomparer") accept("&");
-            if (result->kind=="func" || result->kind=="func0" || result->kind=="func2" || result->kind=="func3"
+            if(result->kind=="tuple" && accept("<")){
+                result->kind="$system_tuple";result->named=false;
+                do{
+                    if(result->fields.size()>=7)throw Error("E_UNSUPPORTED",result->token.location,
+                        "Tuple arities above seven require nested Rest tuples","Кортежи более семи элементов требуют вложенного Rest");
+                    result->fields.emplace_back(result->token,type_syntax());
+                }while(accept(","));expect(">");
+            }else if (result->kind=="func" || result->kind=="func0" || result->kind=="func2" || result->kind=="func3"
                 || result->kind=="action" || result->kind=="action0" || result->kind=="action2" || result->kind=="action3"
                 || result->kind=="predicate" || result->kind=="predicate2" || result->kind=="predicate3") {
                 result->named=false;
@@ -2688,7 +2695,8 @@ private:
         return true;
     }
     Type tuple_type(const std::vector<Type>& elements,SourceLocation location) {
-        if (elements.size()<2 || elements.size()>7) throw Error("E_TYPE",location,"Tuple requires two to seven statically typed elements");
+        if (elements.empty() || elements.size()>7) throw Error("E_TYPE",location,"Tuple requires one to seven statically typed elements",
+            "Tuple требует от одного до семи статически типизированных элементов");
         for (auto element:elements) if (element==Type::nil || element==Type::unit || element==Type::invalid)
             throw Error("E_TYPE",location,"Tuple element needs a known value type");
         for (std::size_t i=0;i<module_.types.size();++i) {
@@ -5569,6 +5577,12 @@ private:
             }return type;
         }
 
+        if(syntax.kind=="$system_tuple"){
+            if(syntax.enum_flags)throw Error("E_TYPE",syntax.token.location,"FlagsAttribute requires an enumeration",
+                "FlagsAttribute требует тип перечисления");
+            std::vector<Type> elements;for(const auto& field:syntax.fields)elements.push_back(resolve_type(*field.second));
+            const auto type=tuple_type(elements,syntax.token.location);resolved_types_[&syntax]=type;return type;
+        }
         if (syntax.named && !syntax.system_qualified && syntax.unit.empty() && !syntax.element && syntax.fields.empty())
             if (const auto found=aliases_.find(syntax.kind);found!=aliases_.end()) {
                 if(syntax.enum_flags){if(!enumeration(found->second))throw Error("E_TYPE",syntax.token.location,"FlagsAttribute requires an enumeration");module_.types[static_cast<unsigned>(found->second)-64U].enum_flags=true;}
@@ -6414,6 +6428,25 @@ private:
                 call->location=location;call->left=std::move(self);call->arguments=std::move(arguments);return call;
             },virtual_target);
     }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> tuple_to_string_member(const SyntaxExpr& source,
+        std::unique_ptr<hir::Expr> receiver,Type expected){
+        const auto location=source.token.location;
+        if(!source.arguments.empty())throw Error("E_TYPE",location,"Tuple.ToString takes no arguments",
+            "Tuple.ToString не принимает аргументов");
+        receiver=convert(std::move(receiver),object_type(location));
+        const auto render=[location](auto self){
+            auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::object_text;
+            result->type=Type::string;result->location=location;result->left=std::move(self);
+            result->local=static_cast<std::size_t>(ObjectTextMode::virtual_to_string);return result;
+        };
+        if(source.kind==SyntaxExprKind::field && callable_type(expected)){
+            auto result=native_method_value(std::move(receiver),{},Type::string,expected,location,
+                [render](auto self,auto){return render(std::move(self));},true);
+            module_.routines[result->local].signature.name="$stdlib.bound_tuple_text_"+std::to_string(result->local);
+            return result;
+        }
+        return render(std::move(receiver));
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> instance_hash_member(const SyntaxExpr& source,
         std::unique_ptr<hir::Expr> receiver,Type expected) {
         const auto type=receiver->type;const auto location=source.token.location;
@@ -6897,6 +6930,15 @@ private:
         do {
  {
             auto type = resolve_type(*source.constructed);
+            if(!source.array_construction && compound(type) && info(type,result->location).kind==CompoundKind::tuple){
+                const auto fields=info(type,result->location).fields;
+                if(source.arguments.size()!=fields.size())throw Error("E_TYPE",result->location,
+                    "Tuple constructor requires one argument per element","Конструктор Tuple требует по аргументу для каждого элемента");
+                result->kind=hir::ExprKind::tuple_literal;result->type=type;
+                for(std::size_t i=0;i<fields.size();++i)
+                    result->arguments.push_back(convert_callable_argument(expression(*source.arguments[i],fields[i].type),fields[i].type,true));
+                return result;
+            }
             if(!source.array_construction && compound(type) && info(type,result->location).name==optional_attribute_name
                 && !source.arguments.empty())throw Error("E_TYPE",result->location,"OptionalAttribute constructor takes no arguments",
                     "Конструктор OptionalAttribute не принимает аргументов");
@@ -7635,6 +7677,8 @@ private:
             if(fixed(result->left->type)&&source.token.text!="gettype"&&source.token.text!="tostring"&&source.token.text!="equals"&&source.token.text!="gethashcode")result->left=fixed_view(std::move(result->left));
             if (short_string(result->left->type)) result->left=convert(std::move(result->left),Type::string);
             adapt_enumerable_member(*result,source.token.text);const auto receiver=result->left->type;
+            if(source.token.text=="tostring" && compound(receiver) && info(receiver,result->location).kind==CompoundKind::tuple)
+                return tuple_to_string_member(source,std::move(result->left),expected);
             if((source.token.text=="equals" && (scalar(receiver) || enumeration(receiver)
                     || (compound(receiver) && info(receiver,result->location).kind==CompoundKind::tuple)))
                 || (source.token.text=="compareto" && (scalar(receiver) || enumeration(receiver))))
@@ -10206,6 +10250,8 @@ private:
         }
         const bool pair=name=="ноднок" && imported_units_.contains("school") && (unit.empty() || unit=="school");
         if (!pair && (name!="rec" || (!unit.empty() && unit!="pabcsystem"))) return false;
+        if(!pair && result.arguments.size()<2)throw Error("E_TYPE",result.location,
+            "Rec requires two to seven arguments","Rec требует от двух до семи аргументов");
         if (pair) {
             if (result.arguments.size()!=2) throw Error("E_TYPE",result.location,"НОДНОК requires two integers");
             for (auto& argument:result.arguments) argument=convert(std::move(argument),Type::int64);

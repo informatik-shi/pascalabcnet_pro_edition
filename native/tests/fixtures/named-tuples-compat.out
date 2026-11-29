@@ -1,0 +1,18 @@
+1|1|Tuple`1|True|True
+2|1|Tuple`2|True|True
+3|1|Tuple`3|True|True
+4|1|Tuple`4|True|True
+5|1|Tuple`5|True|True
+6|1|Tuple`6|True|True
+7|1|Tuple`7|True|True
+alias|True|text
+nested|1|text
+record|7
+byte|255
+saved|True|1
+12|1|2
+single|(7)|-1
+null-string|()|True|0
+null-object|()|True|0
+pair-text|(1, text)
+saved-text|(9)

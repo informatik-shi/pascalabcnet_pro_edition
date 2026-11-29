@@ -2774,7 +2774,7 @@ void verify(const Program& program) {
             if(key_value_pair_type(type) && (type.name!="keyvaluepair" || type.element!=Type::invalid || type.key!=Type::invalid || type.fields.size()!=2 || type.fields[0].name!="key" || type.fields[1].name!="value" || type.fields[0].global || type.fields[1].global))throw Error("E_BYTECODE",{},"Invalid KeyValuePair metadata");
             if (type.fields.size() > 256) throw Error("E_BYTECODE",{},"Too many record fields");
             if (type.kind==CompoundKind::tuple) {
-                if (type.fields.size()<2 || type.fields.size()>7 || type.element!=Type::invalid || type.key!=Type::invalid)
+                if (type.fields.empty() || type.fields.size()>7 || type.element!=Type::invalid || type.key!=Type::invalid)
                     throw Error("E_BYTECODE",{},"Invalid tuple shape");
                 for (std::size_t n=0;n<type.fields.size();++n) if (type.fields[n].global || type.fields[n].name!="item"+std::to_string(n+1))
                     throw Error("E_BYTECODE",{},"Invalid tuple field metadata");
