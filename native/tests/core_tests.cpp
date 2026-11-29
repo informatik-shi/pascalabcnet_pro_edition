@@ -518,7 +518,7 @@ void native_class_constructors_language() {
     runtime_error("type N=class next:N;constructor;begin next:=Self;Assert(False);end;end;begin var n:=new N;end.","E_ASSERT");
     for(const auto source:{"type C=class constructor(n:integer);begin end;end;begin var c:=new C('abc');end.","type C=class constructor Build;begin end;end;begin end.","type C=class constructor;begin Exit(1);end;end;begin end."})compile_error(source,"E_TYPE");
     result("type C=class value:integer:=3;constructor(n:integer);begin value:=n;end;end;begin var c:=new C;Writeln(c.value);end.","3\n");
-    compile_error("type C=class constructor;begin end;constructor(n:integer);begin end;end;begin end.","E_DUPLICATE");
+    compile_error("type C=class constructor;begin end;constructor;begin end;end;begin end.","E_DUPLICATE");
     compile_error("type C=class constructor;begin end;end;begin var c:=new C;c.Create();end.","E_UNSUPPORTED");
     abc::ExecutionOptions options;options.call_limit=2;error([&]{(void)run("type N=class next:N;constructor;begin next:=new N;end;end;begin var n:=new N;end.","",options);},"E_LIMIT");
     auto p=abc::compile("type C=class n:integer;constructor(value:integer);begin n:=value;end;end;begin var c:=new C(7);end.");const auto ctor=std::find_if(p.routines.begin(),p.routines.end(),[](const auto& r){return r.constructor;});require(ctor!=p.routines.end() && ctor->result==abc::Type::unit && ctor->owner==ctor->parameters[0].type,"Constructor body has a closed receiver and unit signature, with a dedicated object-producing call");

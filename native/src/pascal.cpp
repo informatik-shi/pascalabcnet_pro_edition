@@ -1615,7 +1615,7 @@ public:
             const auto explicit_target=routine->explicit_interface?resolve_type(*routine->explicit_interface):Type::invalid;
             if(explicit_target!=Type::invalid&&(routine->owner.empty()||routine->constructor||!compound(explicit_target)||!interface_kind(info(explicit_target,routine->name.location))))throw Error("E_TYPE",routine->name.location,"Explicit method qualifier must be an interface","Явная реализация метода требует имени интерфейса");
             const auto qualified=routine->owner.empty() ? routine->name.text : routine->owner+"."+(routine->static_member?std::string{"$static."}:explicit_target==Type::invalid?std::string{}:"$interface"+std::to_string(static_cast<unsigned>(explicit_target))+".")+routine->name.text;
-            if ((routine_names_.contains(qualified)&&routine->constructor) || (routine->owner.empty() && lookup(routine->name))) throw Error("E_DUPLICATE",routine->name.location,"Duplicate routine");
+            if (routine->owner.empty() && lookup(routine->name)) throw Error("E_DUPLICATE",routine->name.location,"Duplicate routine");
             if (module_.routines.size()>=256) throw Error("E_LIMIT",routine->name.location,"Routine limit exceeded");
             hir::RoutineBody body;
             body.signature.name=qualified;body.signature.constructor=routine->constructor;body.signature.access=routine->static_member?MemberAccess::public_member:explicit_target==Type::invalid?routine->access:MemberAccess::explicit_interface_member;
@@ -1624,7 +1624,7 @@ public:
                 for (const auto& field:info(owner,routine->name.location).fields) if (explicit_target==Type::invalid&&field.name==routine->name.text)
                     throw Error("E_DUPLICATE",routine->name.location,"Class method conflicts with a field");
                 if(routine->constructor){
-                    class_constructors_[body.signature.owner]=module_.routines.size();
+                    class_constructors_.try_emplace(body.signature.owner,module_.routines.size());
                     if(routine->implicit_constructor)implicit_class_constructors_.insert(owner);
                 }
                 else if(!routine->static_member&&explicit_target==Type::invalid)class_methods_[body.signature.owner].try_emplace(routine->name.text,module_.routines.size());
@@ -1638,6 +1638,16 @@ public:
                     throw Error("E_TYPE",parameter.name.location,"params requires a final rank-one array parameter");
                 body.signature.parameters.push_back({0,type,parameter.by_reference,parameter.variadic,parameter.read_only,
                     parameter.name.spelling.empty() ? parameter.name.text : parameter.name.spelling});
+            }
+            if(body.signature.constructor){
+                auto& overloads=class_constructor_overloads_[body.signature.owner];
+                for(const auto previous:overloads){const auto& parameters=module_.routines[previous].signature.parameters;
+                    if(std::equal(parameters.begin(),parameters.end(),body.signature.parameters.begin(),body.signature.parameters.end(),
+                        [](const auto& a,const auto& b){return a.type==b.type && a.by_reference==b.by_reference;}))
+                        throw Error("E_DUPLICATE",routine->name.location,"Duplicate constructor signature","Повторная сигнатура конструктора");
+                }
+                overloads.push_back(module_.routines.size());
+                if(body.signature.parameters.size()==1)class_constructors_[body.signature.owner]=module_.routines.size();
             }
             if(routine->owner.empty()){
                 auto& overloads=global_overloads_[qualified];
@@ -7250,10 +7260,12 @@ private:
                     for (std::size_t i=0;i<parameters.size();++i) result->arguments.push_back(convert(expression(*source.arguments[i],parameters[i]),parameters[i]));
                     break;
                 }
-                if(info(type,result->location).kind==CompoundKind::record && class_constructors_.contains(type)
-                    && (!source.arguments.empty() || module_.routines[class_constructors_.at(type)].signature.parameters.size()==1)){
-                    bind_class_constructor(*result,source,type);
-                    break;
+                if(info(type,result->location).kind==CompoundKind::record && class_constructors_.contains(type)){
+                    if(const auto constructor=find_user_constructor(type,source.arguments.size())){
+                        bind_class_constructor(*result,source,type,*constructor);break;
+                    }
+                    if(!source.arguments.empty())throw Error("E_TYPE",result->location,"No matching record constructor",
+                        "Нет подходящего конструктора записи");
                 }
                 if (info(type,result->location).kind==CompoundKind::list && !source.arguments.empty()) {
                     if (source.arguments.size()!=1) throw Error("E_TYPE",result->location,"List constructor requires zero or one argument");
@@ -7528,12 +7540,14 @@ private:
                 "Вызов унаследованного конструктора должен быть первым в теле конструктора");
         const auto ini=ini_ancestor(module_.types,parent);
         if(const auto candidate=find_user_constructor(parent,source.arguments.size())){
-            const auto& target=module_.routines[*candidate].signature;
+            std::vector<std::unique_ptr<hir::Expr>> arguments;
+            const auto id=select_constructor_overload(source,*candidate,arguments);
+            const auto target=module_.routines[id].signature;
             result->kind=hir::ExprKind::base_constructor_call;
-            result->local=*candidate;
+            result->local=id;
             result->type=Type::unit;
             result->arguments.push_back(convert(std::move(self),target.owner));
-            bind_constructor_arguments(*result,source,*candidate);
+            bind_constructor_arguments(*result,source,id,std::move(arguments));
             return result;
         }
         if(source.arguments.empty()){
@@ -10455,21 +10469,43 @@ private:
     std::optional<std::size_t> find_user_constructor(Type type,std::size_t count){
         for(auto parent=type;parent!=Type::invalid;parent=class_parent(module_.types,parent)){
             if(info(parent,{}).name==country_class_name && (count==0 || count==4))return country_constructor(parent,count);
-            const auto found=class_constructors_.find(parent);
-            if(found==class_constructors_.end() || implicit_class_constructors_.contains(parent))continue;
-            const auto id=found->second;
-            const auto& parameters=module_.routines[id].signature.parameters;
-            auto required=parameters.size()-1;
-            const bool variadic=parameters.back().variadic;
-            if(variadic)--required;
-            while(required && id<parameter_defaults_.size() && parameter_defaults_[id][required])--required;
-            if(count>=required && (variadic || count+1<=parameters.size()))return id;
+            const auto found=class_constructor_overloads_.find(parent);
+            if(found==class_constructor_overloads_.end() || implicit_class_constructors_.contains(parent))continue;
+            for(const auto id:found->second){
+                const auto& parameters=module_.routines[id].signature.parameters;
+                auto required=parameters.size()-1;
+                const bool variadic=parameters.back().variadic;
+                if(variadic)--required;
+                while(required && id<parameter_defaults_.size() && parameter_defaults_[id][required])--required;
+                if(count>=required && (variadic || count+1<=parameters.size()))return id;
+            }
+            // Explicit Create declarations hide the base constructor group.
+            return std::nullopt;
         }
         return std::nullopt;
     }
-    void bind_constructor_arguments(hir::Expr& result,const SyntaxExpr& source,std::size_t id){
+    std::size_t select_constructor_overload(const SyntaxExpr& source,std::size_t id,
+        std::vector<std::unique_ptr<hir::Expr>>& arguments){
+        const auto found=class_constructor_overloads_.find(module_.routines[id].signature.owner);
+        if(found==class_constructor_overloads_.end() || found->second.size()<2)return id;
+        std::vector<MethodOverload> candidates;
+        for(const auto candidate:found->second){
+            const auto signature=module_.routines[candidate].signature;
+            std::vector<CallableParameter> parameters;
+            for(std::size_t n=1;n<signature.parameters.size();++n){const auto& parameter=signature.parameters[n];
+                parameters.push_back({parameter.type,parameter.by_reference,parameter.variadic});
+            }
+            auto required=parameters.size()-(parameters.size() && parameters.back().variadic ? 1U : 0U);
+            while(required && candidate<parameter_defaults_.size() && parameter_defaults_[candidate][required])--required;
+            candidates.push_back({candidate,std::move(parameters),required});
+        }
+        return choose_method_overload(std::move(candidates),source,arguments);
+    }
+    void bind_constructor_arguments(hir::Expr& result,const SyntaxExpr& source,std::size_t id,
+        std::vector<std::unique_ptr<hir::Expr>> arguments={}){
         const auto signature=module_.routines[id].signature;
-        for (std::size_t i=0;i<source.arguments.size();++i) {
+        if(!arguments.empty())for(auto& argument:arguments)result.arguments.push_back(std::move(argument));
+        else for (std::size_t i=0;i<source.arguments.size();++i) {
             auto context=i+1<signature.parameters.size() ? signature.parameters[i+1].type : Type::invalid;
             if (signature.parameters.back().variadic && i+2>=signature.parameters.size())
                 context=info(signature.parameters.back().type,result.location).element;
@@ -10485,6 +10521,8 @@ private:
         }
     }
     void bind_class_constructor(hir::Expr& result,const SyntaxExpr& source,Type owner,std::size_t id){
+        std::vector<std::unique_ptr<hir::Expr>> arguments;
+        id=select_constructor_overload(source,id,arguments);
         result.kind=hir::ExprKind::class_construct;
         result.type=owner;
         result.local=id;
@@ -10493,7 +10531,7 @@ private:
         self->type=module_.routines[id].signature.owner;
         self->location=result.location;
         result.arguments.push_back(std::move(self));
-        bind_constructor_arguments(result,source,id);
+        bind_constructor_arguments(result,source,id,std::move(arguments));
         // The VM allocates Self after argument evaluation.
         result.arguments.erase(result.arguments.begin());
     }
@@ -13344,6 +13382,7 @@ private:
     std::map<Type,std::map<std::string,std::vector<std::size_t>>> class_method_overloads_;
     std::map<Type,std::map<Type,std::map<std::string,std::vector<std::size_t>>>> class_explicit_methods_;
     std::map<Type,std::size_t> class_constructors_;
+    std::map<Type,std::vector<std::size_t>> class_constructor_overloads_;
     std::set<Type> implicit_class_constructors_;
     std::map<std::pair<Type,std::size_t>,std::size_t> country_constructor_routines_;
     std::map<std::pair<Type,CountriesMethod>,std::size_t> country_method_routines_;
