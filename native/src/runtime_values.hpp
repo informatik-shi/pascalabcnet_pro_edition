@@ -186,8 +186,13 @@ struct Values {
                 const auto& second=*b->items.front();
                 if(first.type==Type::type_descriptor && second.type==Type::type_descriptor)
                     return std::get<ReflectedType>(first.value)==std::get<ReflectedType>(second.value);
-                if (first.type==second.type && compound(first.type))
-                    return std::get<std::shared_ptr<Aggregate>>(first.value)==std::get<std::shared_ptr<Aggregate>>(second.value);
+                if (first.type==second.type && compound(first.type)) {
+                    if(const auto* reference=std::get_if<std::shared_ptr<Aggregate>>(&first.value))
+                        if(const auto* other=std::get_if<std::shared_ptr<Aggregate>>(&second.value))return *reference==*other;
+                    // An enum is compound in metadata but stores EnumValue,
+                    // and two value boxes still have distinct object identity.
+                    return *a==b;
+                }
             }
             if (kind!=CompoundKind::record && kind!=CompoundKind::tuple) return ((*a)->nil && b->nil) || *a == b;
             if ((*a)->nil || b->nil) return (*a)->nil && b->nil;

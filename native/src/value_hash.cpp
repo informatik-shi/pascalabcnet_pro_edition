@@ -25,9 +25,14 @@ bool value_equal(ValueHashWork& work,const Value& a,const Value& b){
         const auto& left=record_box_value(*x);const auto& y=record_box_value(std::get<std::shared_ptr<Aggregate>>(b));const auto& shape=type_info(work.values.program,left->type);const auto kind=shape.kind;
         if(kind==CompoundKind::boxed_object && !left->nil && !y->nil && !left->items.empty() && !y->items.empty()){
             const auto& first=*left->items.front();const auto& second=*y->items.front();
-            if(compound(first.type) && (type_info(work.values.program,first.type).name==country_attribute_name
-                || type_info(work.values.program,first.type).name==optional_attribute_name))
-                return first.type==second.type && value_equal(work,first.value,second.value);
+            // EqualityComparer<Object> uses virtual value equality, separately
+            // from Pascal's Object reference equality operator.
+            if(first.type!=second.type)return false;
+            if(!compound(first.type))return value_equal(work,first.value,second.value);
+            const auto& payload=type_info(work.values.program,first.type);
+            if(payload.kind==CompoundKind::record || payload.kind==CompoundKind::tuple || payload.kind==CompoundKind::enumeration
+                || payload.name==country_attribute_name || payload.name==optional_attribute_name)
+                return value_equal(work,first.value,second.value);
         }
         if(shape.name==country_attribute_name){
             if(left->nil || y->nil)return left->nil==y->nil;
@@ -65,10 +70,10 @@ std::size_t value_hash(ValueHashWork& work,const Value& value){
             if(!v || v->nil)return 0;const auto& shape=type_info(work.values.program,v->type);const auto kind=shape.kind;
             if(kind==CompoundKind::boxed_object && !v->items.empty()){
                 const auto& item=*v->items.front();
-                if(item.type==Type::type_descriptor)return value_hash(work,item.value);
-                if(compound(item.type) && (type_info(work.values.program,item.type).name==country_attribute_name
-                    || type_info(work.values.program,item.type).name==optional_attribute_name))
-                    return value_hash(work,item.value);
+                if(!compound(item.type))return value_hash(work,item.value);
+                const auto& payload=type_info(work.values.program,item.type);
+                if(payload.kind==CompoundKind::record || payload.kind==CompoundKind::tuple || payload.kind==CompoundKind::enumeration
+                    || payload.name==country_attribute_name || payload.name==optional_attribute_name)return value_hash(work,item.value);
                 if(const auto* object=std::get_if<std::shared_ptr<Aggregate>>(&item.value))
                     return std::hash<const void*>{}(object->get());
             }
