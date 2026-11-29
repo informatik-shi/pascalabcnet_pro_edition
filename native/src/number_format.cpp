@@ -11,6 +11,12 @@ struct NumberFormatState : NumberFormatSettings {
 namespace {
 using M=NumberFormatMethod;
 using F=NumberFormatField;
+const NumberFormatSettings& current_defaults(){
+    static const auto defaults=[]{
+        NumberFormatSettings format;format.positive_infinity=u"\u221e";format.negative_infinity=u"-\u221e";return format;
+    }();
+    return defaults;
+}
 constexpr std::array string_fields{
     &NumberFormatState::decimal,&NumberFormatState::group,&NumberFormatState::positive,
     &NumberFormatState::negative,&NumberFormatState::nan,&NumberFormatState::positive_infinity,
@@ -49,6 +55,7 @@ std::shared_ptr<Aggregate> culture_format(Values& values,Type owner,bool invaria
     auto& cached=invariant?values.invariant_number_format:values.current_number_format;
     if (!cached) {
         NumberFormatState initial;
+        if(!invariant)static_cast<NumberFormatSettings&>(initial)=current_defaults();
         initial.readonly=invariant;
         cached=create(values,owner,std::move(initial));
     }
@@ -118,8 +125,7 @@ const NumberFormatSettings& number_settings(const Values& values,const Value* pr
     }
     if (values.current_number_format)
         return state(Value{values.current_number_format},values.location);
-    static const NumberFormatSettings en_us;
-    return en_us;
+    return current_defaults();
 }
 const NumberFormatSettings& pabc_number_settings(const Values& values) {
     if (values.pabc_number_format) return *values.pabc_number_format->number_format;

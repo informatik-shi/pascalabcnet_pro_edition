@@ -6,6 +6,7 @@
 #include "formatting.hpp"
 #include "number_format.hpp"
 #include "runtime_values.hpp"
+#include "legacy_roundtrip.hpp"
 #include "type_names.hpp"
 #include <algorithm>
 #include <array>
@@ -275,6 +276,14 @@ std::u16string format_number(const Value& value,Type type,std::u16string_view sp
         return localize_number(text,format,location);
     }
     if (letter==u'X') return hexadecimal(value,static_cast<std::size_t>(std::max(0,precision)),symbol==u'X',location);
+    if(letter==u'R'){
+        auto text=format_legacy_float(value,location);
+        const bool single=std::holds_alternative<float>(value);
+        const auto parsed=legacy_number::probe(text);
+        const bool restored=single ? static_cast<float>(parsed)==std::get<float>(value) : parsed==std::get<double>(value);
+        if(!restored)text=general_digits(decimal_digits(value,location,768),single ? 9 : 17,u'E',{},location);
+        return localize_number(text,format,location);
+    }
     if (letter==u'G' && floating(value))
         return localize_number(general_float(value,std::max(0,precision),symbol==u'g'?'e':'E',location),format,location);
     if (letter==u'G') {

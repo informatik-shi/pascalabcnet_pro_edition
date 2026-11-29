@@ -697,6 +697,12 @@ if(BUILD_TESTING)
             "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
             -DABC_FIXTURE_NAME=${fixture}-compat -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdlib.cmake")
     endforeach()
+    foreach(fixture IN ITEMS roundtrip-format roundtrip-bits roundtrip-edges current-number-symbols)
+        string(REPLACE "-" "_" test_name "${fixture}")
+        add_test(NAME ${test_name}_compatibility COMMAND ${CMAKE_COMMAND}
+            "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+            -DABC_FIXTURE_NAME=${fixture}-compat -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdlib.cmake")
+    endforeach()
     add_test(NAME bound_method_association_values_compatibility COMMAND ${CMAKE_COMMAND}
         "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
         -DABC_FIXTURE_NAME=association-method-values-compat -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdlib.cmake")
