@@ -36,6 +36,10 @@ bool equality_value(Values& values,Type type,const Value& a,const Value& b,const
 }
 std::int32_t equality_hash(Values& values,Type type,const Value& value,const ExecutionOptions& options){
  guard(values,options);if(nil(value))return 0;ValueHashWork work{values,options};
+ if(compound(type) && type_info(values.program,type).kind==CompoundKind::boxed_object){
+  const auto& box=std::get<Object>(value);
+  if(!box->items.empty()){const auto& payload=*box->items.front();return equality_hash(values,payload.type,payload.value,options);}
+ }
  if(type==Type::string){std::uint32_t first=5381,second=5381;const auto& s=string_text(value);std::size_t i=0;while(i<s.size() && s[i]){work.step();first=(first*33U)^s[i++];if(i==s.size() || !s[i])break;work.step();second=(second*33U)^s[i++];}return signed_hash(first+second*1566083941U);}
  if(type==Type::big_integer){const auto& v=std::get<BigInteger>(value);big_work(v.bits()/16+1,values.location,options);auto s=v.text(16);const bool negative=!s.empty() && s[0]=='-';if(negative)s.erase(0,1);if(s.size()<=8){std::uint32_t n=0;std::from_chars(s.data(),s.data()+s.size(),n,16);if(n<=2147483647U)return signed_hash(negative ? 0U-n : n);}std::uint32_t result=negative ? 0xffffffffU : 1U;std::size_t pos=0;auto count=s.size()%8;if(!count)count=8;while(pos<s.size()){work.step();std::uint32_t n=0;std::from_chars(s.data()+pos,s.data()+pos+count,n,16);result=std::rotl(result,7)^n;pos+=count;count=8;}return signed_hash(result);}
  return std::visit([&](const auto& v)->std::int32_t{using T=std::decay_t<decltype(v)>;
