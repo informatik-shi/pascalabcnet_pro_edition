@@ -6,13 +6,25 @@
 #include <type_traits>
 namespace abc {
 static_assert(sizeof(float)==4 && std::numeric_limits<float>::is_iec559,"single requires IEEE binary32");
+namespace {
+float narrow_single(double number) {
+    if(std::isnan(number))return static_cast<float>(number);
+    const auto magnitude=std::abs(number);
+    // Halfway between binary32 MaxValue and overflow: ties round to infinity.
+    constexpr double overflow=0x1.ffffffp+127;
+    if(magnitude>=overflow)return std::signbit(number) ? -std::numeric_limits<float>::infinity() : std::numeric_limits<float>::infinity();
+    if(magnitude>std::numeric_limits<float>::max())
+        return std::signbit(number) ? -std::numeric_limits<float>::max() : std::numeric_limits<float>::max();
+    return static_cast<float>(number);
+}
+}
 float single_number(const Value& value,SourceLocation location){
-    const auto result=std::visit([&](const auto& number)->float{using T=std::decay_t<decltype(number)>;
-        if constexpr(std::is_arithmetic_v<T> && !std::is_same_v<T,bool>)return static_cast<float>(number);
-        else if constexpr(std::is_same_v<T,BigInteger>)return static_cast<float>(number.to_real());
+    return std::visit([&](const auto& number)->float{using T=std::decay_t<decltype(number)>;
+        if constexpr(std::is_same_v<T,double>)return narrow_single(number);
+        else if constexpr(std::is_arithmetic_v<T> && !std::is_same_v<T,bool>)return static_cast<float>(number);
+        else if constexpr(std::is_same_v<T,BigInteger>)return narrow_single(number.to_real());
         else throw runtime_error(RuntimeError::invalid_bytecode,location);
     },value);
-    if(!std::isfinite(result))throw runtime_error(RuntimeError::real_overflow,location);return result;
 }
 Value floating_integer_cast(Type target,const Value& value,SourceLocation location){
     const auto number=std::holds_alternative<float>(value) ? static_cast<double>(std::get<float>(value)) : std::get<double>(value);

@@ -84,7 +84,8 @@ void language(){
  result("begin var a:=Arr(single(1),single(2));Writeln(a.Select(Abs).ToArray,' ',a.Select(x->x+single(0.5)).ToArray);end.","[1,2] [1.5,2.5]\n");
  for(const auto source:{"begin var s:single;var b:boolean:=s;end.","begin var s:single;Inc(s);end.","begin Writeln(single(2) div 1);end.","begin Writeln(single(2) mod 1);end.","begin var s:single;Read(single(1));end.","procedure P(var n:real);begin end;begin var s:single;P(s);end.","begin var a:=Arr(single(1));Writeln(a.Product);end.","begin var a:=Arr(single(1));Writeln(a.PartialSum.ToArray);end.","begin var r:real;TryStrToSingle('1',r);end.","begin single.MaxValue();end."})
   error([&]{abc::compile(source);},"E_TYPE");
- for(const auto source:{"begin var s:single:=MaxSingle;s:=s*2;end.","begin var s:single:=1e39;end.","begin Writeln(single.Parse('1e39'));end.","begin Writeln(integer(single(2147483648)));end.","begin Writeln(uint64(single(18446744073709551615)));end."})
+ result("begin var s:single:=1e39;Writeln(Single.IsPositiveInfinity(s));end.","True\n");
+ for(const auto source:{"begin var s:single:=MaxSingle;s:=s*2;end.","begin Writeln(single.Parse('1e39'));end.","begin Writeln(integer(single(2147483648)));end.","begin Writeln(uint64(single(18446744073709551615)));end."})
   error([&]{run(source);},"E_OVERFLOW");
  error([]{run("begin var s:single:=1;Writeln(s/single(0));end.");},"E_DIV_ZERO");
  error([]{run("begin Writeln(single.Parse('bad'));end.");},"E_FORMAT");
