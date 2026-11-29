@@ -1,0 +1,7 @@
+-1|-1
+-1|99
+1|2
+True|True|False|1|2
+-1
+-1|42
+ObjectComparer`1|GenericComparer`1

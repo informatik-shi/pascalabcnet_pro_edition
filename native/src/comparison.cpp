@@ -46,13 +46,21 @@ struct ComparisonWork {
    if(nongeneric_comparable_type(values.program.types[i]))return nongeneric=static_cast<Type>(64+i);
   }return Type::invalid;
  }
- std::optional<int> nongeneric_compare(const Value& receiver,Type argument_type,const Value& argument){
+ std::optional<int> nongeneric_compare(const Value& receiver,Type argument_type,const Value& argument,
+     const std::shared_ptr<Cell>& boxed_receiver={}){
   const auto contract=nongeneric_type();if(contract==Type::invalid)return {};
   const auto* value=std::get_if<Object>(&receiver);if(!value || !*value || (*value)->nil)return {};
   const auto actual=(*value)->type;
-  if(type_info(values.program,actual).kind!=CompoundKind::object_class
+  const auto& shape=type_info(values.program,actual);
+  if((shape.kind!=CompoundKind::object_class && !(shape.kind==CompoundKind::record && shape.native_record==NativeRecord::none))
      || !interface_compatible(values.program.types,actual,contract))return {};
   step();const std::array<Value,1> arguments{as_object(argument_type,argument)};
+  if(shape.kind==CompoundKind::record && boxed_receiver){
+   const auto id=interface_target(values,contract,0,receiver,options);
+   if(!values.invoke || boxed_receiver->type!=actual)throw runtime_error(RuntimeError::invalid_bytecode,values.location);
+   const std::array<Value,2> input{boxed_receiver,arguments[0]};
+   return std::get<std::int32_t>(values.invoke(id,input));
+  }
   return std::get<std::int32_t>(interface_invoke(values,contract,0,receiver,arguments,options));
  }
  Value as_object(Type type,const Value& value){
@@ -86,8 +94,8 @@ int comparison_impl(Values& values,Type type,const Value& a,const Value& b,bool 
     if(left.type!=right.type)unsupported(values.location);
     return comparison_impl(values,left.type,left.value,right.value,false,ordinal_strings,options,work);
    }
-   if(const auto result=work.nongeneric_compare(left.value,type,b))return *result;
-   if(const auto result=work.nongeneric_compare(right.value,type,a))
+   if(const auto result=work.nongeneric_compare(left.value,type,b,first->items.front()))return *result;
+   if(const auto result=work.nongeneric_compare(right.value,type,a,second->items.front()))
     return std::bit_cast<std::int32_t>(std::uint32_t{0}-static_cast<std::uint32_t>(*result));
    unsupported(values.location);
   }

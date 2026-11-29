@@ -30,6 +30,12 @@ int main(){
     options={};int polls=0;options.cancelled=[&]{return ++polls==40;};
     error([&]{run(looping,options);},"E_CANCELLED");
     check(polls==40,"User CompareTo must observe cancellation");
+    const std::string record_loop="uses System.Collections.Generic;type Item=record(IComparable) public function CompareTo(other:Object):integer;begin while True do begin end;Result:=0;end;end;begin var a,b:Item;Comparer&<Item>.Default.Compare(a,b);end.";
+    options={};options.instruction_limit=100;
+    error([&]{run(record_loop,options);},"E_LIMIT");
+    options={};polls=0;options.cancelled=[&]{return ++polls==40;};
+    error([&]{run(record_loop,options);},"E_CANCELLED");
+    check(polls==40,"Record CompareTo must observe cancellation");
     auto valid=abc::compile("begin var target:IComparable;end.");
     std::size_t contract=valid.types.size();for(std::size_t n=0;n<valid.types.size();++n)
         if(abc::nongeneric_comparable_type(valid.types[n]))contract=n;
