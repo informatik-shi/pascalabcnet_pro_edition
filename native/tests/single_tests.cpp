@@ -94,7 +94,7 @@ void language(){
  auto p=abc::compile("begin var s:single:=1;var x:=s+s;var y:=s+1.0;end.");
  check(p.locals[0].type==abc::Type::single && p.locals[1].type==abc::Type::single && p.locals[2].type==abc::Type::real,"Binary32 types known before execution");
  auto bad=p;bool modified=false;for(auto& op:bad.code)if(op.op==abc::Op::add && op.type==abc::Type::single){op.type=abc::Type::real;modified=true;}check(modified,"Binary32 instruction found");error([&]{abc::verify(bad);},"E_BYTECODE");
- bad=abc::compile("begin Writeln(MaxSingle);end.");modified=false;for(auto& constant:bad.constants)if(std::holds_alternative<float>(constant)){constant=std::numeric_limits<float>::infinity();modified=true;}check(modified,"Binary32 constant found");error([&]{abc::verify(bad);},"E_BYTECODE");
+ bad=abc::compile("begin Writeln(MaxSingle);end.");modified=false;for(auto& constant:bad.constants)if(std::holds_alternative<float>(constant)){constant=std::numeric_limits<double>::infinity();modified=true;}check(modified,"Binary32 constant found");error([&]{abc::verify(bad);},"E_BYTECODE");
 }
 }
 int main(){reference();language();std::cout<<(checks-failures)<<'/'<<checks<<" single checks passed\n";return failures ? 1 : 0;}

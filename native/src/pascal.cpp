@@ -6840,6 +6840,7 @@ private:
             if(sql_type_owner(*base->left)!=Type::invalid)break;
             if (base->token.text=="create" && string_builder_constructor_owner(*base->left)!=Type::invalid) break;
             if (complex_type_name(*base->left)!=Type::invalid) break;
+            if (floating_static_owner(*base->left)!=Type::invalid) break;
             if ((base->token.text=="create" || base->token.text=="invariantinfo" || base->token.text=="currentinfo"
                 || base->token.text=="readonly") && number_format_type_name(*base->left)!=Type::invalid) break;
             if(base->left->kind==SyntaxExprKind::name && !lookup(base->left->token)
@@ -6853,6 +6854,43 @@ private:
             if(bind_sequence_value_member(*member,part))result=std::move(member);
             else result=bind_member_expression(part,i==1 ? expected : Type::invalid,std::move(member));
         }
+        return result;
+    }
+    ABC_PASCAL_NOINLINE Type floating_static_owner(const SyntaxExpr& target) const {
+        Type owner=Type::invalid;
+        if(target.kind==SyntaxExprKind::name && !lookup(target.token)) {
+            const auto alias=aliases_.find(target.token.text);
+            owner=alias!=aliases_.end() ? alias->second : find_type(target.token.text).value_or(Type::invalid);
+        } else if(target.kind==SyntaxExprKind::field && target.left && target.left->kind==SyntaxExprKind::name
+            && target.left->token.text=="system" && !lookup(target.left->token)) {
+            if(target.token.text=="single") owner=Type::single;
+            if(target.token.text=="double") owner=Type::real;
+        }
+        return owner==Type::single || owner==Type::real ? owner : Type::invalid;
+    }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> floating_constant_member(const SyntaxExpr& source) {
+        const auto& member=source.token.text;
+        if(member!="maxvalue" && member!="minvalue" && member!="epsilon" && member!="nan"
+            && member!="positiveinfinity" && member!="negativeinfinity") return {};
+        if(!source.left) return {};
+        const auto owner=floating_static_owner(*source.left);
+        if(owner==Type::invalid) return {};
+        if(source.kind!=SyntaxExprKind::field)
+            throw Error("E_TYPE",source.token.location,"Floating-point constant is not callable",
+                "Вещественную константу нельзя вызвать");
+        auto result=std::make_unique<hir::Expr>();
+        result->kind=hir::ExprKind::literal;result->type=owner;result->location=source.token.location;
+        const auto value=[&]<class Float>() {
+            using Limits=std::numeric_limits<Float>;
+            if(member=="maxvalue") return Limits::max();
+            if(member=="minvalue") return -Limits::max();
+            if(member=="epsilon") return Limits::denorm_min();
+            // Framework's canonical NaN has its sign bit set, observable in GetHashCode.
+            if(member=="nan") return -Limits::quiet_NaN();
+            return member=="positiveinfinity" ? Limits::infinity() : -Limits::infinity();
+        };
+        if(owner==Type::single) result->value=value.template operator()<float>();
+        else result->value=value.template operator()<double>();
         return result;
     }
     std::unique_ptr<hir::Expr> integer_limit_member(const SyntaxExpr& source) {
@@ -6989,7 +7027,10 @@ private:
             result->type=dbnull_type(result->location);
             return result;
         }
-        if (!result->left) if (auto limit=integer_limit_member(source)) return limit;
+        if (!result->left) {
+            if (auto constant=floating_constant_member(source)) return constant;
+            if (auto limit=integer_limit_member(source)) return limit;
+        }
         if(!result->left && source.left->kind==SyntaxExprKind::name && source.left->token.text=="countries"
             && !lookup(source.left->token) && imported_units_.contains("countries")
             && (source.token.text=="country" || source.token.text=="att")){
@@ -7028,10 +7069,6 @@ private:
             }
             if((source.left->kind==SyntaxExprKind::name && !lookup(source.left->token) && source.left->token.text=="single")
                 || (source.left->kind==SyntaxExprKind::field && source.left->token.text=="single" && source.left->left && source.left->left->kind==SyntaxExprKind::name && source.left->left->token.text=="system" && !lookup(source.left->left->token))){
-                if(source.token.text=="maxvalue" || source.token.text=="minvalue" || source.token.text=="epsilon"){
-                    if(source.kind!=SyntaxExprKind::field)throw Error("E_TYPE",result->location,"Single property is not callable");
-                    result->kind=hir::ExprKind::literal;result->type=Type::single;result->value=source.token.text=="epsilon" ? std::numeric_limits<float>::denorm_min() : source.token.text=="minvalue" ? -std::numeric_limits<float>::max() : std::numeric_limits<float>::max();break;
-                }
                 for(const auto& argument:source.arguments)result->arguments.push_back(expression(*argument));
                 if(source.token.text=="tryparse"){(void)bind_number_conversion(*result,"$try_single");break;}
                 if(source.token.text=="parse"){result->kind=hir::ExprKind::call;bind_builtin(*result,"$single_parse","pabcsystem");break;}

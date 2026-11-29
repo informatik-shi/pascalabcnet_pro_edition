@@ -7765,7 +7765,7 @@ void library_bytecode() {
     result("begin writeln(Pos('" + std::string(10000, 'a') + "b','" + std::string(100000, 'a') + "')); end.", "0\n");
     result("begin writeln(LastPos('" + std::string(10000, 'a') + "b','" + std::string(100000, 'a') + "')); end.", "0\n");
     program = abc::compile("begin writeln(Sign(1.0)); end.");
-    program.constants.front() = std::numeric_limits<double>::quiet_NaN();
+    program.constants.front() = std::numeric_limits<float>::quiet_NaN();
     error([&] { abc::verify(program); }, "E_BYTECODE");
     const std::u16string invalid(1, char16_t{0xd800});
     try { (void)abc::to_utf8(invalid); require(false, "Strict encoding must reject an unpaired surrogate"); }

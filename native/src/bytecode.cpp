@@ -1817,9 +1817,8 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
                 || type != value_type(program.constants[instruction.operand])) invalid(instruction, "Invalid constant");
             if(std::holds_alternative<EnumValue>(program.constants[instruction.operand]) && !enumeration(program,type))invalid(instruction,"Invalid enumeration constant");
             if(const auto* descriptor=std::get_if<ReflectedType>(&program.constants[instruction.operand]);descriptor && !reflected_type_valid(program,*descriptor))invalid(instruction,"Invalid type descriptor");
-            if(const auto* value=std::get_if<float>(&program.constants[instruction.operand]);value && !std::isfinite(*value))invalid(instruction,"Non-finite single constant");
-            if (const auto* value = std::get_if<double>(&program.constants[instruction.operand]); value && !std::isfinite(*value))
-                invalid(instruction, "Non-finite real constant");
+            // Single/Double expose NaN and infinities as typed language constants.
+            // All IEEE payloads are valid here; parsing and arithmetic enforce their own range rules.
             break;
         case Op::fresh_local: case Op::load: case Op::store: case Op::read_line: case Op::ref_local: case Op::load_global: case Op::store_global: case Op::ref_global:
             if (instruction.operand >= program.locals.size()
