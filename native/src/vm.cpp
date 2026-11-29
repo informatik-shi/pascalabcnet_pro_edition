@@ -210,19 +210,24 @@ void append_collection_text(Values& values,std::u16string& text, const Value& va
     std::u16string part;
     if(compound(type) && (type_info(program,type).kind==CompoundKind::boxed_object
         || type_info(program,type).kind==CompoundKind::user_interface
-        || (type_info(program,type).kind==CompoundKind::record && type_info(program,type).native_record==NativeRecord::none))){
+        || type_info(program,type).kind==CompoundKind::array || native_object_reference_payload(program.types,type)
+        || type_info(program,type).kind==CompoundKind::record)){
         const auto& object=std::get<std::shared_ptr<Aggregate>>(value);
         if(!object || object->nil){
             if(!concatenate)trap(instruction,RuntimeError::nil_reference);
         }else part=type_info(program,type).kind==CompoundKind::boxed_object
             ? std::u16string(string_text(object_method_to_string(values,value,options)))
-            : record_cell && record_cell->type==type ? std::u16string(string_text(record_cell_to_string(values,record_cell,options)))
+            : record_cell && record_cell->type==type && type_info(program,type).kind==CompoundKind::record
+                && type_info(program,type).native_record==NativeRecord::none ? std::u16string(string_text(record_cell_to_string(values,record_cell,options)))
             : framework_object_text(values,value,type,options);
     }else if(compound(type) && type_info(program,type).kind==CompoundKind::object_class){
         const auto& object=std::get<std::shared_ptr<Aggregate>>(value);
         if(!object || object->nil){
             if(!concatenate)trap(instruction,RuntimeError::nil_reference);
         }else part=string_text(class_object_to_string(values,value,options));
+    }else if(type==Type::type_descriptor){
+        if(std::get<ReflectedType>(value).target==Type::invalid){if(!concatenate)trap(instruction,RuntimeError::nil_reference);}
+        else part=framework_object_text(values,value,type,options);
     }else part=enumeration(program,type) ? enum_text(program,std::get<EnumValue>(value),instruction.location)
         : type==Type::string ? string_text(value)
         : type==Type::character ? std::u16string(1,std::get<char16_t>(value)) : from_utf8(format(value,instruction));

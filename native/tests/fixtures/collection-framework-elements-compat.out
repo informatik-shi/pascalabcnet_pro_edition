@@ -1,0 +1,10 @@
+array|System.Int32[] 
+matrix|System.Int32[,] 
+tuple|(1, text) 
+list|System.Collections.Generic.List`1[System.Int32] 
+builder|text 
+date|1/2/2020 12:00:00 AM 
+span|00:00:02 
+map|System.Int32[] (2, pair)
+
+linked|System.Int32[] 

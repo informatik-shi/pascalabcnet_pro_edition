@@ -70,6 +70,28 @@ int main(){
         std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(missing,input,output);},"E_NIL");
     }
-    if(!failures)std::cout<<"Collections compound/interface text errors, saved callbacks, limits and cancellation verified\n";
+    for(const auto family:{"Stack","Queue","DynArray","SimpleSet","LinkedList"})
+        for(const auto element:{"array of integer","Tuple<integer,string>","List<integer>","StringBuilder","System.Type"}){
+            const auto name=std::string(family);
+            const auto add=name=="Stack" ? "Push" : name=="Queue" ? "Enqueue" : name=="LinkedList" ? "AddLast" : "Add";
+            auto missing=abc::compile("uses System,System.Text,System.Collections.Generic,Collections;type Element="+std::string(element)+";begin var value:Element:=nil;var items:=new Collections."+family+"<Element>;items."+add+"(value);var saved:()->string:=items.ToString;Writeln(saved());end.");
+            std::istringstream input;std::ostringstream output;
+            if(name=="Queue"){
+                abc::execute(missing,input,output);check(output.str()==" \n","Queue concatenates nil framework elements as empty text");
+            }else error([&]{abc::execute(missing,input,output);},"E_NIL");
+        }
+    for(const auto suffix:{"Element,integer>;items[value]:=1;","integer,Element>;items[1]:=value;"}){
+        auto missing=abc::compile("uses Collections;type Element=array of integer;begin var value:Element;var items:=new Collections.AssocArray<"+std::string(suffix)+"Writeln(items.ToString);end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(missing,input,output);},"E_NIL");
+    }
+    for(const auto family:{"Stack","DynArray"}){
+        const auto add=std::string_view(family)=="Stack" ? "Push" : "Add";
+        const auto looping=abc::compile("uses System,Collections;type R=record function ToString:string;override;begin while True do begin end;end;end;Pair=Tuple<R,integer>;begin var item:R;var items:=new Collections."+std::string(family)+"<Pair>;items."+add+"(Tuple.Create(item,1));var saved:()->string:=items.ToString;Writeln(saved());end.");
+        abc::ExecutionOptions options;options.instruction_limit=2000;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(looping,input,output,options);},"E_LIMIT");
+        std::size_t polls=0;options.instruction_limit=1000000;options.cancelled=[&]{return ++polls>2;};
+        error([&]{abc::execute(looping,input,output,options);},"E_CANCELLED");
+    }
+    if(!failures)std::cout<<"Collections compound/interface/framework text, nil policies, saved callbacks, limits and cancellation verified\n";
     return failures ? 1 : 0;
 }

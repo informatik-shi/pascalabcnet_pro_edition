@@ -1,0 +1,10 @@
+type|System.Int32 
+hashset|System.Collections.Generic.HashSet`1[System.Int32] 
+dictionary|System.Collections.Generic.Dictionary`2[System.Int32,System.String] 
+sortedset|System.Collections.Generic.SortedSet`1[System.Int32] 
+sortedmap|System.Collections.Generic.SortedDictionary`2[System.Int32,System.String] 
+sortedlist|System.Collections.Generic.SortedList`2[System.Int32,System.String] 
+guid|00000000-0000-0000-0000-000000000000 
+decimal|1.25 
+saved|AB 
+live|ABC 

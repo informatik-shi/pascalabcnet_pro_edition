@@ -7628,8 +7628,8 @@ void association_collections() {
     compile_error("uses Collections; begin var m:=new AssocArray<string,integer>; m.Print(1); end.","E_TYPE");
     compile_error("uses Collections; procedure P(var x:integer); begin end; begin var m:=new AssocArray<string,integer>; P(m['x']); end.","E_TYPE");
     compile_error("uses Collections; type P=record x:integer; end; begin var m:=new AssocArray<string,P>; m['x'].x:=1; end.","E_TYPE");
-    compile_error("uses Collections; begin var m:=new AssocArray<array of integer,string>; m.Print; end.","E_UNSUPPORTED");
-    compile_error("uses Collections; begin var m:=new AssocArray<string,array of integer>; m.ToString; end.","E_UNSUPPORTED");
+    result("uses Collections; begin var m:=new AssocArray<array of integer,string>; m.Print; end.","");
+    result("uses Collections; begin var m:=new AssocArray<string,array of integer>; m.ToString; end.","");
     auto program=abc::compile("uses Collections; begin var m:=new AssocArray<string,integer>; m['x']:=1; end.");
     for (auto& instruction:program.code) if (instruction.op==abc::Op::association_call) instruction.operand=999;
     error([&]{abc::verify(program);},"E_BYTECODE");

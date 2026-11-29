@@ -1,4 +1,5 @@
 #include "formatting.hpp"
+#include "object_payload.hpp"
 #include "diagnostics.hpp"
 #include "stdlib.hpp"
 #include "big_integer_runtime.hpp"
@@ -231,14 +232,15 @@ bool object_text_supported(const Program& program,Type type){
     });
 }
 bool collection_element_text_supported(const std::vector<TypeInfo>& types,Type type){
-    if(scalar(type))return true;
+    if(scalar(type) || type==Type::type_descriptor)return true;
     if(!compound(type))return false;
     const auto index=static_cast<std::size_t>(type)-static_cast<std::size_t>(Type::first_compound);
     if(index>=types.size())return false;
     const auto& shape=types[index];
     return shape.kind==CompoundKind::enumeration || shape.kind==CompoundKind::object_class
         || shape.kind==CompoundKind::boxed_object || shape.kind==CompoundKind::user_interface
-        || (shape.kind==CompoundKind::record && shape.native_record==NativeRecord::none);
+        || shape.kind==CompoundKind::array || native_object_reference_payload(types,type)
+        || shape.kind==CompoundKind::record;
 }
 std::u16string object_text(Values& values, const Value& value, Type type, SourceLocation location,
     const ExecutionOptions& options,const NumberFormatSettings* settings) {
