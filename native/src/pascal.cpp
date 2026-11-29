@@ -33,6 +33,7 @@
 #include "single.hpp"
 #include "enumeration.hpp"
 #include "comparable.hpp"
+#include "nongeneric_comparable.hpp"
 #include "comparison.hpp"
 #include "sorting.hpp"
 #include "ini_file.hpp"
@@ -5369,6 +5370,16 @@ private:
         if(module_.types.size()>=1024)throw Error("E_LIMIT",{},"Type limit exceeded");
         TypeInfo type{"iset",CompoundKind::set_interface,element,{},array};type.interfaces.edit().parents.push_back(parent);module_.types.push_back(std::move(type));return static_cast<Type>(63+module_.types.size());
     }
+    ABC_PASCAL_NOINLINE Type nongeneric_comparable(){
+        for(std::size_t i=0;i<module_.types.size();++i)
+            if(nongeneric_comparable_type(module_.types[i]))return static_cast<Type>(64+i);
+        const auto object=object_type({});
+        if(module_.types.size()>=1024)throw Error("E_LIMIT",{},"Type limit exceeded");
+        TypeInfo type{std::string(nongeneric_comparable_name),CompoundKind::user_interface,Type::invalid,{}};
+        type.display_name="IComparable";
+        type.interfaces.edit().members.push_back({"compareto",Type::integer,{{object,false,false}},InterfaceMemberKind::method});
+        module_.types.push_back(std::move(type));return static_cast<Type>(63+module_.types.size());
+    }
     ABC_PASCAL_NOINLINE Type comparison_type(CompoundKind kind,Type element) {
         if(compound(element) && info(element,{}).kind==CompoundKind::tuple)(void)object_type({});
         for(std::size_t i=0;i<module_.types.size();++i)if(module_.types[i].kind==kind && module_.types[i].element==element)return static_cast<Type>(64+i);
@@ -5782,6 +5793,7 @@ private:
         if(syntax.kind=="icollection"&&syntax.element)return collection_interface_type(resolve_type(*syntax.element));
         if(syntax.kind=="ilist"&&syntax.element)return list_interface_type(resolve_type(*syntax.element));
         if(syntax.kind=="iset"&&syntax.element)return set_interface_type(resolve_type(*syntax.element));
+        if(syntax.kind=="icomparable" && !syntax.element)return nongeneric_comparable();
         if((syntax.kind=="icomparable" || syntax.kind=="icomparer" || syntax.kind=="comparer" || syntax.kind=="iequatable" || syntax.kind=="iequalitycomparer" || syntax.kind=="equalitycomparer") && syntax.element)return comparison_type(syntax.kind=="iequatable" ? CompoundKind::equatable_interface : syntax.kind=="iequalitycomparer" ? CompoundKind::equality_comparer_interface : syntax.kind=="equalitycomparer" ? CompoundKind::equality_comparer : syntax.kind=="icomparable" ? CompoundKind::comparable_interface : syntax.kind=="icomparer" ? CompoundKind::comparer_interface : CompoundKind::comparer,resolve_type(*syntax.element));
         if(syntax.kind=="ienumerator" && syntax.element)return enumerator_type(resolve_type(*syntax.element));
         if ((syntax.kind=="sequence" || syntax.kind=="ienumerable") && syntax.element) return sequence_type(CompoundKind::sequence,resolve_type(*syntax.element));
@@ -9592,7 +9604,8 @@ private:
         if(get || set){if(source.kind==SyntaxExprKind::member_call || !source.arguments.empty())throw Error("E_TYPE",result.location,"Interface property is not callable");result.kind=hir::ExprKind::property_access;result.type=get ? contract[*get].result : contract[*set].parameters.back().type;result.getter=get;result.setter=set;result.operation="interface";result.operation_type=owner;return true;}
         if(methods.empty())throw Error("E_NAME",result.location,"Unknown interface member");
         if(source.kind==SyntaxExprKind::field && callable_type(expected)
-            && (kind==CompoundKind::equality_comparer_interface || kind==CompoundKind::comparer_interface)){
+            && (kind==CompoundKind::equality_comparer_interface || kind==CompoundKind::comparer_interface
+                || nongeneric_comparable_type(info(owner,result.location)))){
             const auto& wanted=info(expected,result.location);std::optional<std::size_t> selected;
             for(const auto candidate:methods){const auto& member=contract[candidate];
                 if(member.result==wanted.element && std::ranges::equal(member.parameters,wanted.parameters,[](const auto& left,const auto& right){

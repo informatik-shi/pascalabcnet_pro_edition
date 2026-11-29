@@ -6,6 +6,7 @@
 #include "file_encoding.hpp"
 #include "dbcs.hpp"
 #include "reflection.hpp"
+#include "nongeneric_comparable.hpp"
 #include <new>
 namespace abc {
 namespace {
@@ -19,7 +20,7 @@ struct Work {
         if(options.cancelled && options.cancelled())throw runtime_error(RuntimeError::cancelled,location);used+=n;
     }
 };
-std::u16string named(const TypeInfo& type){return from_utf8(type.display_name.empty() ? type.name : type.display_name);}
+std::u16string named(const TypeInfo& type){return nongeneric_comparable_type(type) ? u"IComparable" : from_utf8(type.display_name.empty() ? type.name : type.display_name);}
 const TypeInfo& enumerator_pair(const Program& program,const TypeInfo& iterator){const auto& source=type_info(program,iterator.key);const auto& dictionary=dictionary_kind(source.kind) ? source : type_info(program,source.key);return type_info(program,dictionary.element);}
 std::u16string byref_name(const Program& program,Type type,Work& work){
     std::u16string suffix;

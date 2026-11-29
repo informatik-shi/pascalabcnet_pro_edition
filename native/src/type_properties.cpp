@@ -12,6 +12,7 @@
 #include "countries.hpp"
 #include "reflection.hpp"
 #include "optional_attribute.hpp"
+#include "nongeneric_comparable.hpp"
 #include <new>
 
 namespace abc {
@@ -155,6 +156,7 @@ Definition definition(const Program& program,ReflectedType type,Work& work){
             break;
         }
         if(database_null_type(info)){result.name=u"DBNull";break;}
+        if(nongeneric_comparable_type(info)){result.name=u"IComparable";break;}
         if(info.name==system_attribute_name){result.name=u"Attribute";break;}
         if(info.name==optional_attribute_name){result.name=u"OptionalAttribute";result.name_space=u"System.Runtime.InteropServices";break;}
         if(info.name==property_info_class_name){result.name=u"PropertyInfo";result.name_space=u"System.Reflection";break;}

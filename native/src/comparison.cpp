@@ -9,7 +9,9 @@
 #include "sql_guid.hpp"
 #include "sql_binary.hpp"
 #include "decimal.hpp"
+#include "nongeneric_comparable.hpp"
 #include <array>
+#include <bit>
 #include <cmath>
 #include <type_traits>
 namespace abc {
@@ -31,11 +33,35 @@ bool default_comparable(const std::vector<TypeInfo>& types,Type element){
 namespace {
 struct ComparisonWork {
  Values& values;const ExecutionOptions& options;std::uint64_t done=0;Type object=Type::invalid;
+ Type nongeneric=Type::invalid;bool nongeneric_scanned=false;
  void step(){if(done>=options.instruction_limit)throw runtime_error(RuntimeError::instruction_limit,values.location);++done;
   if(options.cancelled && options.cancelled())throw runtime_error(RuntimeError::cancelled,values.location);}
  Type object_type(){if(object!=Type::invalid)return object;
   for(std::size_t i=0;i<values.program.types.size();++i){step();if(values.program.types[i].kind==CompoundKind::boxed_object)return object=static_cast<Type>(64+i);}
   throw runtime_error(RuntimeError::invalid_bytecode,values.location);
+ }
+ Type nongeneric_type(){
+  if(nongeneric_scanned)return nongeneric;nongeneric_scanned=true;
+  for(std::size_t i=0;i<values.program.types.size();++i){step();
+   if(nongeneric_comparable_type(values.program.types[i]))return nongeneric=static_cast<Type>(64+i);
+  }return Type::invalid;
+ }
+ std::optional<int> nongeneric_compare(const Value& receiver,Type argument_type,const Value& argument){
+  const auto contract=nongeneric_type();if(contract==Type::invalid)return {};
+  const auto* value=std::get_if<Object>(&receiver);if(!value || !*value || (*value)->nil)return {};
+  const auto actual=(*value)->type;
+  if(type_info(values.program,actual).kind!=CompoundKind::object_class
+     || !interface_compatible(values.program.types,actual,contract))return {};
+  step();const std::array<Value,1> arguments{as_object(argument_type,argument)};
+  return std::get<std::int32_t>(interface_invoke(values,contract,0,receiver,arguments,options));
+ }
+ Value as_object(Type type,const Value& value){
+  if(compound(type) && type_info(values.program,type).kind==CompoundKind::boxed_object)return value;
+  if(compound(type) && interface_kind(type_info(values.program,type))){
+   const auto& actual=std::get<Object>(value);if(!actual || actual->nil)return values.zero(object_type());
+   type=actual->type;
+  }
+  return values.box_value(object_type(),type,values.copy(value));
  }
 };
 int comparison_impl(Values& values,Type type,const Value& a,const Value& b,bool null_safe,bool ordinal_strings,const ExecutionOptions& options,ComparisonWork& work){
@@ -50,15 +76,20 @@ int comparison_impl(Values& values,Type type,const Value& a,const Value& b,bool 
    const auto& first=std::get<Object>(a);const auto& second=std::get<Object>(b);
    if(first->items.empty() || second->items.empty())unsupported(values.location);
    const auto& left=*first->items.front();const auto& right=*second->items.front();
-   if(left.type!=right.type)unsupported(values.location);
    const bool primitive=scalar(left.type) || enumeration(values.program,left.type);
    const bool native_record=compound(left.type) && type_info(values.program,left.type).kind==CompoundKind::record
     && type_info(values.program,left.type).native_record!=NativeRecord::none && default_comparable(values.program.types,left.type);
    // Object's default ordering uses nongeneric IComparable. Do not treat a
    // user class's generic IComparable<T> implementation as that contract.
    const bool tuple=compound(left.type) && type_info(values.program,left.type).kind==CompoundKind::tuple;
-   if(!primitive && !native_record && !tuple)unsupported(values.location);
-   return comparison_impl(values,left.type,left.value,right.value,false,ordinal_strings,options,work);
+   if(primitive || native_record || tuple){
+    if(left.type!=right.type)unsupported(values.location);
+    return comparison_impl(values,left.type,left.value,right.value,false,ordinal_strings,options,work);
+   }
+   if(const auto result=work.nongeneric_compare(left.value,type,b))return *result;
+   if(const auto result=work.nongeneric_compare(right.value,type,a))
+    return std::bit_cast<std::int32_t>(std::uint32_t{0}-static_cast<std::uint32_t>(*result));
+   unsupported(values.location);
   }
   if(shape.kind==CompoundKind::tuple){
    if(an)throw runtime_error(RuntimeError::nil_reference,values.location);if(bn)return 1;
@@ -83,6 +114,11 @@ int comparison_impl(Values& values,Type type,const Value& a,const Value& b,bool 
   const auto target=comparable_contract(values.program.types,type);
   if(target!=Type::invalid && interface_compatible(values.program.types,type,target)){if(an)throw runtime_error(RuntimeError::nil_reference,values.location);const std::array<Value,1> arguments{b};return std::get<std::int32_t>(interface_invoke(values,target,0,a,arguments,options));}
   if(null_safe && shape.kind!=CompoundKind::record && std::get<Object>(a)==std::get<Object>(b))return 0;
+  if(work.nongeneric_type()!=Type::invalid){
+   if(const auto result=work.nongeneric_compare(a,type,b))return *result;
+   if(const auto result=work.nongeneric_compare(b,type,a))
+    return std::bit_cast<std::int32_t>(std::uint32_t{0}-static_cast<std::uint32_t>(*result));
+  }
   unsupported(values.location);
  }
  if(!scalar(type) && !enumeration(values.program,type)){if(null_safe && values.equal(a,b))return 0;unsupported(values.location);}

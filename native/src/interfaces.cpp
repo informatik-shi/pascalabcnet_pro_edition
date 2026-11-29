@@ -4,6 +4,7 @@
 #include "collection_interface.hpp"
 #include "record_interface.hpp"
 #include "callable_identity.hpp"
+#include "nongeneric_comparable.hpp"
 #include <array>
 #include <set>
 namespace abc {
@@ -195,6 +196,7 @@ bool interface_cast_valid(const Program& p,Type from,Type to,bool checked){
 }
 void verify_interfaces(const Program& p){
  std::size_t names=0;
+ bool nongeneric_seen=false;
  auto signature=[&](const InterfaceMember& member){
   if(member.name.empty() || member.parameters.size()>15 || (member.kind!=InterfaceMemberKind::method && member.kind!=InterfaceMemberKind::get && member.kind!=InterfaceMemberKind::set) || (member.result!=Type::unit && !valid_value_type(p,member.result)))throw Error("E_BYTECODE",{},"Invalid interface member signature");
   if(member.name.size()>1'048'576-names)throw Error("E_BYTECODE",{},"Interface metadata limit exceeded");names+=member.name.size();
@@ -207,6 +209,16 @@ void verify_interfaces(const Program& p){
   if(t.kind!=CompoundKind::object_class && !(t.kind==CompoundKind::record&&t.native_record==NativeRecord::none) && !t.interfaces.read().implementations.empty())throw Error("E_BYTECODE",{},"Interface implementation on a non-class type");
   if(t.kind==CompoundKind::user_interface){
    if(t.name.empty() || t.element!=Type::invalid || t.key!=Type::invalid || !t.fields.empty() || t.interfaces.read().parents.size()>16 || t.interfaces.read().members.size()>256 || !t.parameters.empty() || !t.enum_members.empty() || t.enum_flags || t.rank!=1)throw Error("E_BYTECODE",{},"Invalid interface metadata");
+   if(nongeneric_comparable_type(t)){
+    if(nongeneric_seen || !t.interfaces.read().parents.empty() || t.interfaces.read().members.size()!=1)
+     throw Error("E_BYTECODE",{},"Invalid nongeneric IComparable contract");
+    nongeneric_seen=true;const auto& member=t.interfaces.read().members.front();
+    if(member.name!="compareto" || member.result!=Type::integer || member.kind!=InterfaceMemberKind::method
+       || member.default_indexer || member.parameters.size()!=1 || member.parameters[0].by_reference
+       || member.parameters[0].variadic || !valid(p.types,member.parameters[0].type)
+       || info(p.types,member.parameters[0].type).kind!=CompoundKind::boxed_object)
+     throw Error("E_BYTECODE",{},"Invalid nongeneric IComparable signature");
+   }
    std::vector<InterfaceMember> keys;
    for(const auto& m:t.interfaces.read().members){signature(m);if(std::any_of(keys.begin(),keys.end(),[&](const auto& previous){return interface_member_key_equal(previous,m);}))throw Error("E_BYTECODE",{},"Duplicate interface member");keys.push_back(m);}
    std::string default_property;for(const auto& member:t.interfaces.read().members)if(member.default_indexer){if(!default_property.empty()&&default_property!=member.name)throw Error("E_BYTECODE",{},"Ambiguous default interface property");default_property=member.name;}
