@@ -6868,6 +6868,61 @@ private:
         }
         return owner==Type::single || owner==Type::real ? owner : Type::invalid;
     }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> floating_predicate_member(const SyntaxExpr& source,Type expected) {
+        const auto& member=source.token.text;
+        if(member!="isnan" && member!="isinfinity" && member!="ispositiveinfinity" && member!="isnegativeinfinity") return {};
+        if(!source.left) return {};
+        const auto owner=floating_static_owner(*source.left);
+        if(owner==Type::invalid) return {};
+        const auto location=source.token.location;
+        const auto key=std::pair{owner,member};
+        auto found=floating_predicate_routines_.find(key);
+        if(found==floating_predicate_routines_.end()) {
+            if(module_.routines.size()>=256 || module_.locals.size()+2>4096)
+                throw Error("E_LIMIT",location,"Floating predicate resource limit exceeded",
+                    "Превышен лимит ресурсов проверки вещественного числа");
+            hir::RoutineBody helper;
+            helper.signature.name="$stdlib.floating_"+std::string(type_name(owner))+"_"+member;
+            helper.signature.result=Type::boolean;
+            const auto local=[&](Type type) {
+                const auto slot=module_.locals.size();module_.locals.push_back({"$floating_predicate_value",type,false});
+                helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;
+            };
+            const auto argument=local(owner);
+            helper.signature.parameters={{argument,owner,false,false,false,"value"}};
+            helper.signature.result_local=local(Type::boolean);
+            const auto read=[&] {
+                auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::local;
+                value->type=owner;value->local=argument;value->location=location;return value;
+            };
+            const auto binary=[&](std::string operation,std::unique_ptr<hir::Expr> left,std::unique_ptr<hir::Expr> right) {
+                auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::binary;value->type=Type::boolean;
+                value->operation=std::move(operation);value->left=std::move(left);value->right=std::move(right);
+                value->location=location;return value;
+            };
+            const auto infinity=[&](bool negative) {
+                auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::literal;
+                value->type=owner;value->location=location;
+                if(owner==Type::single)value->value=negative ? -std::numeric_limits<float>::infinity() : std::numeric_limits<float>::infinity();
+                else value->value=negative ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity();
+                return binary("=",read(),std::move(value));
+            };
+            auto body=member=="isnan" ? binary("<>",read(),read())
+                : member=="isinfinity" ? binary("or",infinity(false),infinity(true))
+                : infinity(member=="isnegativeinfinity");
+            helper.body.kind=hir::StmtKind::return_stmt;helper.body.location=location;helper.body.expression=std::move(body);
+            const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));
+            found=floating_predicate_routines_.emplace(key,id).first;
+        }
+        const auto id=found->second;
+        if(source.kind==SyntaxExprKind::field) return routine_value(id,location,expected);
+        if(source.arguments.size()!=1)
+            throw Error("E_TYPE",location,"Floating predicate requires one argument",
+                "Для проверки вещественного числа нужен один аргумент");
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;
+        result->type=Type::boolean;result->local=id;result->location=location;
+        result->arguments.push_back(convert(expression(*source.arguments.front(),owner),owner));return result;
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> floating_constant_member(const SyntaxExpr& source) {
         const auto& member=source.token.text;
         if(member!="maxvalue" && member!="minvalue" && member!="epsilon" && member!="nan"
@@ -7029,6 +7084,7 @@ private:
         }
         if (!result->left) {
             if (auto constant=floating_constant_member(source)) return constant;
+            if (auto predicate=floating_predicate_member(source,expected)) return predicate;
             if (auto limit=integer_limit_member(source)) return limit;
         }
         if(!result->left && source.left->kind==SyntaxExprKind::name && source.left->token.text=="countries"
@@ -12675,6 +12731,7 @@ private:
     std::map<std::pair<Type,CountriesMethod>,std::size_t> country_method_routines_;
     std::set<const SyntaxExpr*> inherited_constructor_calls_;
     std::map<std::size_t,std::size_t> builtin_routines_;
+    std::map<std::pair<Type,std::string>,std::size_t> floating_predicate_routines_;
     std::map<Type,std::size_t> client_server_routines_;
     std::map<Type,std::size_t> benchmark_routines_;
     std::map<Type,std::size_t> eval_routines_;
