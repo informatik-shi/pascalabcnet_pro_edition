@@ -7213,7 +7213,7 @@ private:
                 if(source.arguments.size()!=1)throw Error("E_TYPE",result->location,"CompareTo requires one argument");result->arguments.push_back(std::move(result->left));result->arguments.push_back(convert(expression(*source.arguments[0],receiver),receiver));result->kind=hir::ExprKind::comparable_call;result->operation_type=receiver;result->local=static_cast<std::size_t>(ComparableMethod::compare_to);result->type=Type::integer;break;
             }
             if(bind_print_extension(*result,source,true))break;
-            if(bind_user_interface_member(*result,source))break;
+            if(bind_user_interface_member(*result,source,expected))break;
             if(bind_enumerator_member(*result,source))break;
             if(source.token.text=="contains" && source.arguments.size()==2 && !declared_member(receiver,"contains")){bool iterable=receiver==Type::string;if(compound(receiver)){const auto& shape=info(receiver,result->location);iterable=shape.kind==CompoundKind::sequence || enumerable_collection(shape);}if(iterable){result->arguments.push_back(std::move(result->left));for(const auto& argument:source.arguments)result->arguments.push_back(expression(*argument));if(bind_sequence_query(*result,"contains"))break;}}
             if(bind_dictionary_member(*result,source))break;
@@ -8927,11 +8927,34 @@ private:
         else result->type=method==EnumeratorMethod::move || method==EnumeratorMethod::collection_move || method==EnumeratorMethod::collection_move_copy ? Type::boolean : method==EnumeratorMethod::current || method==EnumeratorMethod::collection_current ? info(argument->type,argument->location).element : Type::unit;
         result->left=std::move(argument);return result;
     }
-    ABC_PASCAL_NOINLINE bool bind_user_interface_member(hir::Expr& result,const SyntaxExpr& source){
+    ABC_PASCAL_NOINLINE bool bind_user_interface_member(hir::Expr& result,const SyntaxExpr& source,Type expected){
         auto owner=result.left->type;if(!compound(owner))return false;auto kind=info(owner,result.location).kind;if(kind==CompoundKind::equality_comparer){if(source.token.text!="equals" && source.token.text!="gethashcode")return false;owner=comparison_type(CompoundKind::equality_comparer_interface,info(owner,result.location).element);result.left=convert(std::move(result.left),owner);kind=CompoundKind::equality_comparer_interface;}if(kind==CompoundKind::comparer){if(source.token.text!="compare")return false;owner=comparison_type(CompoundKind::comparer_interface,info(owner,result.location).element);result.left=convert(std::move(result.left),owner);kind=CompoundKind::comparer_interface;}if(kind!=CompoundKind::user_interface && kind!=CompoundKind::comparable_interface && kind!=CompoundKind::comparer_interface && kind!=CompoundKind::equatable_interface && kind!=CompoundKind::equality_comparer_interface && kind!=CompoundKind::collection_interface && kind!=CompoundKind::list_interface && kind!=CompoundKind::set_interface && kind!=CompoundKind::dictionary_interface)return false;const auto contract=interface_contract(module_.types,owner);
         std::vector<std::size_t> methods;std::optional<std::size_t> get,set;for(std::size_t i=0;i<contract.size();++i)if(contract[i].name==source.token.text){if(contract[i].kind==InterfaceMemberKind::method)methods.push_back(i);else if(contract[i].kind==InterfaceMemberKind::get)get=i;else set=i;}
         if(get || set){if(source.kind==SyntaxExprKind::member_call || !source.arguments.empty())throw Error("E_TYPE",result.location,"Interface property is not callable");result.kind=hir::ExprKind::property_access;result.type=get ? contract[*get].result : contract[*set].parameters.back().type;result.getter=get;result.setter=set;result.operation="interface";result.operation_type=owner;return true;}
         if(methods.empty())throw Error("E_NAME",result.location,"Unknown interface member");
+        if(source.kind==SyntaxExprKind::field && callable_type(expected)
+            && (kind==CompoundKind::equality_comparer_interface || kind==CompoundKind::comparer_interface)){
+            const auto& wanted=info(expected,result.location);std::optional<std::size_t> selected;
+            for(const auto candidate:methods){const auto& member=contract[candidate];
+                if(member.result==wanted.element && std::ranges::equal(member.parameters,wanted.parameters,[](const auto& left,const auto& right){
+                    return left.type==right.type && left.by_reference==right.by_reference && left.variadic==right.variadic;
+                })){
+                    if(selected)throw Error("E_TYPE",result.location,"Ambiguous comparer method value","Неоднозначное значение метода сравнивателя");
+                    selected=candidate;
+                }
+            }
+            if(!selected)throw Error("E_TYPE",result.location,"Comparer method does not match the callable type",
+                "Метод сравнивателя не соответствует типу подпрограммы");
+            const auto slot=*selected;const auto location=result.location;const auto& member=contract[slot];
+            auto bound=native_method_value(std::move(result.left),member.parameters,member.result,expected,location,
+                [owner,slot,location,output=member.result](std::unique_ptr<hir::Expr> self,std::vector<std::unique_ptr<hir::Expr>> arguments){
+                    auto call=std::make_unique<hir::Expr>();call->kind=hir::ExprKind::interface_call;
+                    call->type=output;call->operation_type=owner;call->local=slot;call->location=location;
+                    call->left=std::move(self);call->arguments=std::move(arguments);return call;
+                },true);
+            module_.routines[bound->local].signature.name="$stdlib.bound_comparer_"+std::to_string(bound->local);
+            result=std::move(*bound);return true;
+        }
         auto method=methods.front();if(methods.size()>1){std::vector<MethodOverload> candidates;for(auto slot:methods){const auto& parameters=contract[slot].parameters;candidates.push_back({slot,parameters,parameters.size()-(parameters.size()&&parameters.back().variadic?1U:0U)});}method=choose_method_overload(std::move(candidates),source,result.arguments);const auto signature=function_type(contract[method].result,contract[method].parameters,result.location);bind_typed_value_arguments(result,info(signature,result.location));result.type=contract[method].result;}
         else{auto receiver=std::move(result.left);result.left=std::make_unique<hir::Expr>();result.left->kind=hir::ExprKind::default_value;result.left->type=function_type(contract[method].result,contract[method].parameters,result.location);bind_value_call(result,source.arguments);result.left=std::move(receiver);}
         result.kind=hir::ExprKind::interface_call;result.local=method;result.operation_type=owner;return true;
