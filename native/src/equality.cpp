@@ -48,6 +48,7 @@ std::uint32_t combine_tuple_hashes(std::span<const std::uint32_t> hashes){
 std::int32_t equality_hash_impl(Values& values,Type type,const Value& value,const ExecutionOptions& options,ValueHashWork& work){
  work.step();if(nil(value))return 0;
  if(compound(type) && type_info(values.program,type).kind==CompoundKind::boxed_object){
+  if(const auto result=object_identity_override(values,value))return std::get<std::int32_t>(*result);
   const auto& box=std::get<Object>(value);
   if(!box->items.empty()){const auto& payload=*box->items.front();return equality_hash_impl(values,payload.type,payload.value,options,work);}
  }

@@ -2072,6 +2072,16 @@ private:
             const auto& syntax=*source.routines[id];
             if(syntax.dispatch==MethodDispatch::ordinary || !resolved.insert(id).second)return;
             auto& method=module_.routines[id].signature;
+            if(compound(method.owner) && info(method.owner,syntax.name.location).kind==CompoundKind::record
+                && info(method.owner,syntax.name.location).native_record==NativeRecord::none
+                && syntax.dispatch==MethodDispatch::override_method && !method.constructor && !syntax.explicit_interface
+                && !syntax.abstract_method){
+                const bool equals=syntax.name.text=="equals" && method.result==Type::boolean && method.parameters.size()==2
+                    && boxed_object(method.parameters[1].type,syntax.name.location)
+                    && !method.parameters[1].by_reference && !method.parameters[1].variadic;
+                const bool hash=syntax.name.text=="gethashcode" && method.result==Type::integer && method.parameters.size()==1;
+                if(equals || hash){method.object_equals_override=equals;method.object_hash_override=hash;return;}
+            }
             if(!compound(method.owner) || info(method.owner,syntax.name.location).kind!=CompoundKind::object_class
                 || method.constructor || syntax.explicit_interface)
                 throw Error("E_TYPE",syntax.name.location,"Virtual methods require an instance class method",
@@ -6638,6 +6648,14 @@ private:
     std::unique_ptr<hir::Expr> bound_method_value(std::unique_ptr<hir::Expr> receiver,std::size_t target,
         Type expected,SourceLocation location,bool dynamic_dispatch) {
         const auto signature=module_.routines[target].signature;
+        if(info(receiver->type,location).kind==CompoundKind::record
+            && (signature.object_equals_override || signature.object_hash_override)){
+            SyntaxExpr member;member.kind=SyntaxExprKind::field;
+            member.token={TokenKind::name,signature.object_equals_override ? "equals" : "gethashcode",location};
+            auto result=std::make_unique<hir::Expr>();result->location=location;
+            result->left=convert(std::move(receiver),object_type(location));
+            if(bind_reflection_member(*result,member,expected))return result;
+        }
         if(info(receiver->type,location).kind!=CompoundKind::object_class)
             throw Error("E_UNSUPPORTED",location,"Bound record methods are not implemented",
                 "Значения привязанных методов записей ещё не перенесены");
@@ -7323,7 +7341,17 @@ private:
         const bool constructor=inherited_constructor_call(source);
         const bool native_text=source.token.text=="tostring" && source.arguments.empty();
         const bool native_identity=source.token.text=="equals" || source.token.text=="gethashcode";
-        if(current_owner_==Type::invalid || info(current_owner_,result->location).kind!=CompoundKind::object_class
+        const bool record=current_owner_!=Type::invalid && info(current_owner_,result->location).kind==CompoundKind::record
+            && info(current_owner_,result->location).native_record==NativeRecord::none;
+        if(record && source.token.text=="gethashcode")
+            throw Error("E_UNSUPPORTED",result->location,"Inherited ValueType.GetHashCode is not ported yet",
+                "Унаследованный ValueType.GetHashCode ещё не перенесён");
+        if(record && source.token.text=="equals")(void)object_type(result->location);
+        if(record && source.token.text=="equals"
+            && !reflection_signature(module_.types,current_owner_,ReflectionMethod::class_default_equals))
+            throw Error("E_UNSUPPORTED",result->location,"Inherited ValueType.Equals currently requires ordinal record fields",
+                "Унаследованный ValueType.Equals пока требует порядковые поля записи");
+        if(current_owner_==Type::invalid || (info(current_owner_,result->location).kind!=CompoundKind::object_class && !(record && native_identity))
             || current_static_initializer_ || (parent==Type::invalid && !constructor && !native_text && !native_identity))
             throw Error("E_TYPE",result->location,"Inherited member requires a base class and an instance",
                 "Для inherited нужны базовый класс и экземпляр");

@@ -21,22 +21,26 @@ std::optional<Value> object_identity_override(Values& values,const Value& receiv
     const auto* stored=std::get_if<std::shared_ptr<Aggregate>>(&receiver);
     if(!stored || !*stored || (*stored)->nil)return {};
     auto object=*stored;
+    std::shared_ptr<Cell> boxed_record;
     if(type_info(values.program,object->type).kind==CompoundKind::boxed_object){
         if(object->items.empty())return {};
-        stored=std::get_if<std::shared_ptr<Aggregate>>(&object->items[0]->value);
+        const auto payload=object->items[0];
+        stored=std::get_if<std::shared_ptr<Aggregate>>(&payload->value);
         if(!stored || !*stored || (*stored)->nil)return {};
         object=*stored;
+        if(type_info(values.program,object->type).kind==CompoundKind::record)boxed_record=payload;
     }
-    if(type_info(values.program,object->type).kind!=CompoundKind::object_class)return {};
+    const auto kind=type_info(values.program,object->type).kind;
+    if(kind!=CompoundKind::object_class && kind!=CompoundKind::record)return {};
     for(auto owner=object->type;owner!=Type::invalid;owner=class_parent(values.program.types,owner)){
         for(std::size_t id=0;id<values.program.routines.size();++id){
             const auto& routine=values.program.routines[id];
             if(routine.owner!=owner || !(argument ? routine.object_equals_override : routine.object_hash_override))continue;
-            std::vector<Value> args{Value{object}};
+            std::vector<Value> args{boxed_record ? Value{boxed_record} : Value{object}};
             if(argument){
                 const auto& other=std::get<std::shared_ptr<Aggregate>>(*argument);
                 args.push_back(type_info(values.program,other->type).kind==CompoundKind::boxed_object ? *argument
-                    : values.box_value(routine.parameters[1].type,other->type,*argument));
+                    : values.box_value(routine.parameters[1].type,other->type,values.copy(*argument)));
             }
             if(!values.invoke)throw runtime_error(RuntimeError::invalid_bytecode,values.location);
             return values.invoke(id,args);
@@ -44,14 +48,14 @@ std::optional<Value> object_identity_override(Values& values,const Value& receiv
     }
     return {};
 }
-bool value_equal(ValueHashWork& work,const Value& a,const Value& b){
+bool value_equal(ValueHashWork& work,const Value& a,const Value& b,bool dispatch_override){
     work.step();
     if(const auto* x=std::get_if<float>(&a)){const auto y=std::get<float>(b);return *x==y || (std::isnan(*x) && std::isnan(y));}
     if(const auto* x=std::get_if<double>(&a)){const auto y=std::get<double>(b);return *x==y || (std::isnan(*x) && std::isnan(y));}
     if(const auto* x=std::get_if<std::u16string>(&a)){const auto* y=std::get_if<std::u16string>(&b);if(!y || x->size()!=y->size())return false;for(std::size_t i=0;i<x->size();++i){work.step();if((*x)[i]!=(*y)[i])return false;}return true;}
     if(const auto* x=std::get_if<std::shared_ptr<Aggregate>>(&a)){
         const auto& left=record_box_value(*x);const auto& y=record_box_value(std::get<std::shared_ptr<Aggregate>>(b));const auto& shape=type_info(work.values.program,left->type);const auto kind=shape.kind;
-        if(!left->nil && !y->nil)if(const auto result=object_identity_override(work.values,a,&b))return std::get<bool>(*result);
+        if(dispatch_override && !left->nil && !y->nil)if(const auto result=object_identity_override(work.values,a,&b))return std::get<bool>(*result);
         if(kind==CompoundKind::boxed_object && !left->nil && !y->nil && !left->items.empty() && !y->items.empty()){
             const auto& first=*left->items.front();const auto& second=*y->items.front();
             // EqualityComparer<Object> uses virtual value equality, separately

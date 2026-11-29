@@ -492,7 +492,15 @@ std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeIn
     if(!compound(owner) || static_cast<unsigned>(owner)-64U>=types.size())return {};
     using M=ReflectionMethod;
     if(method==M::class_default_equals || method==M::class_default_hash){
-        if(types[static_cast<unsigned>(owner)-64U].kind!=CompoundKind::object_class)return {};
+        const auto& shape=types[static_cast<unsigned>(owner)-64U];
+        if(shape.kind!=CompoundKind::object_class && !(shape.kind==CompoundKind::record && shape.native_record==NativeRecord::none))return {};
+        if(shape.kind==CompoundKind::record && method==M::class_default_hash)return {};
+        if(shape.kind==CompoundKind::record)for(const auto& field:shape.fields){
+            const bool ordinal=integer_type(field.type) || field.type==Type::boolean || field.type==Type::character
+                || (compound(field.type) && static_cast<unsigned>(field.type)-64U<types.size()
+                    && types[static_cast<unsigned>(field.type)-64U].kind==CompoundKind::enumeration);
+            if(!ordinal)return {};
+        }
         if(method==M::class_default_hash)return ReflectionSignature{{owner},Type::integer};
         const auto object=named_type(types,"object");
         if(object==Type::invalid || types[static_cast<unsigned>(object)-64U].kind!=CompoundKind::boxed_object)return {};
@@ -617,9 +625,12 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
     const auto signature=*reflection_signature(types,owner,method);
     if(method==M::class_default_equals || method==M::class_default_hash){
         const auto& self=require_property(values,arguments[0]);
+        const bool record=type_info(values.program,owner).kind==CompoundKind::record;
+        ValueHashWork work{values,options};
         if(method==M::class_default_hash)return std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(std::hash<const void*>{}(&self)));
         const auto& other=std::get<std::shared_ptr<Aggregate>>(arguments[1]);
         if(!other || other->nil || other->items.empty())return false;
+        if(record)return other->items[0]->type==owner && value_equal(work,arguments[0],other->items[0]->value,false);
         const auto* payload=std::get_if<std::shared_ptr<Aggregate>>(&other->items[0]->value);
         return payload && payload->get()==&self;
     }

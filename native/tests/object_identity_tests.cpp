@@ -66,6 +66,29 @@ int main(){
     check(shortcutOut.str()=="True|False|False\n","Static Object.Equals must skip virtual callbacks for identical/nil references");
     const auto staticLoop=abc::compile("type P=class public function Equals(other:Object):boolean;override;begin while True do begin end;end;end;begin var value:Object:=new P;Writeln(Object.Equals(value,1));end.");
     error([&]{abc::execute(staticLoop,shortcutIn,shortcutOut,shortcutOptions);},"E_LIMIT");
-    if(!failures)std::cout<<"Object identity methods, virtual slots, static shortcuts, limits and verification checked\n";
+    auto recordOverrides=abc::compile("type P=record n:integer;function Equals(other:Object):boolean;override;begin Result:=True;end;function GetHashCode:integer;override;begin Result:=n;end;end;begin var value:P;var boxed:Object:=value;Writeln(boxed.Equals(nil),'|',boxed.GetHashCode);end.");
+    std::size_t recordSlots=0;
+    for(std::size_t n=0;n<recordOverrides.routines.size();++n){
+        const auto& method=recordOverrides.routines[n];if(!method.object_equals_override && !method.object_hash_override)continue;
+        ++recordSlots;check(!method.virtual_root,"Record overrides must retain by-reference static record receivers");
+        auto invalid=recordOverrides;invalid.routines[n].virtual_root=n;error([&]{abc::verify(invalid);},"E_BYTECODE");
+        invalid=recordOverrides;invalid.routines[n].result=abc::Type::int64;error([&]{abc::verify(invalid);},"E_BYTECODE");
+    }
+    check(recordSlots==2,"Missing record Object overrides");
+    for(const auto source:{"type P=record function Equals(other:integer):boolean;override;begin Result:=True;end;end;begin end.",
+        "type P=record function GetHashCode:int64;override;begin Result:=1;end;end;begin end."})
+        error([&]{abc::compile(source);},"E_TYPE");
+    const auto recordLoop=abc::compile("type P=record function GetHashCode:integer;override;begin while True do begin end;end;end;begin var value:P;var boxed:Object:=value;Writeln(boxed.GetHashCode);end.");
+    error([&]{abc::execute(recordLoop,shortcutIn,shortcutOut,shortcutOptions);},"E_LIMIT");
+    error([&]{abc::compile("type P=record function GetHashCode:integer;override;begin Result:=inherited GetHashCode;end;end;begin end.");},"E_UNSUPPORTED");
+    error([&]{abc::compile("type P=record n:single;function Equals(other:Object):boolean;override;begin Result:=inherited Equals(other);end;end;begin end.");},"E_UNSUPPORTED");
+    auto baseEquals=abc::compile("type P=record function Equals(other:Object):boolean;override;begin Result:=inherited Equals(other);end;end;begin var value:P;Writeln(value.Equals(value));end.");
+    changed=false;
+    for(auto& method:baseEquals.routines)for(auto& instruction:method.code)
+        if(instruction.op==abc::Op::reflection_call && instruction.operand==static_cast<std::size_t>(abc::ReflectionMethod::class_default_equals)){
+            instruction.operand=static_cast<std::size_t>(abc::ReflectionMethod::class_default_hash);changed=true;
+        }
+    check(changed,"Missing typed record base equality");error([&]{abc::verify(baseEquals);},"E_BYTECODE");
+    if(!failures)std::cout<<"Class/record Object identity, virtual slots, static shortcuts, copy policies, limits and verification checked\n";
     return failures ? 1 : 0;
 }

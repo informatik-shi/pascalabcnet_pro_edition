@@ -116,20 +116,25 @@ void verify_virtual_methods(const Program& program){
  const auto suffix=[](const Routine& routine){return std::string_view(routine.name).substr(routine.name.find('.')+1);};
  for(std::size_t id=0;id<program.routines.size();++id){
   const auto& method=program.routines[id];
+  const bool record=valid(program.types,method.owner) && info(program.types,method.owner).kind==CompoundKind::record
+      && info(program.types,method.owner).native_record==NativeRecord::none;
   if(method.abstract_method && (!method.virtual_root || !method.code.empty()))
    throw Error("E_BYTECODE",{},"Invalid abstract method metadata");
   if(method.object_to_string_override && (!method.virtual_root || method.parameters.size()!=1
      || method.result!=Type::string || suffix(method)!="tostring"))
    throw Error("E_BYTECODE",{},"Invalid Object.ToString override metadata");
-  if(method.object_equals_override && (!method.virtual_root || method.parameters.size()!=2
+  if(method.object_equals_override && ((!method.virtual_root && !record) || (record && method.virtual_root) || method.parameters.size()!=2
      || method.result!=Type::boolean || suffix(method)!="equals"
      || !valid(program.types,method.parameters[1].type)
      || info(program.types,method.parameters[1].type).kind!=CompoundKind::boxed_object
      || method.parameters[1].by_reference || method.parameters[1].variadic))
    throw Error("E_BYTECODE",{},"Invalid Object.Equals override metadata");
-  if(method.object_hash_override && (!method.virtual_root || method.parameters.size()!=1
+  if(method.object_hash_override && ((!method.virtual_root && !record) || (record && method.virtual_root) || method.parameters.size()!=1
      || method.result!=Type::integer || suffix(method)!="gethashcode"))
    throw Error("E_BYTECODE",{},"Invalid Object.GetHashCode override metadata");
+  if(record && (method.object_equals_override || method.object_hash_override)
+     && (method.abstract_method || method.constructor || method.access==MemberAccess::explicit_interface_member || !method.captures.empty()))
+   throw Error("E_BYTECODE",{},"Invalid record Object override metadata");
   if(!method.virtual_root)continue;
   const auto root=*method.virtual_root;
   if(root>=program.routines.size() || !valid(program.types,method.owner)
