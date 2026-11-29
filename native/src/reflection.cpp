@@ -177,6 +177,17 @@ struct IndexLookupWork {
         if(options.cancelled && options.cancelled())throw runtime_error(RuntimeError::cancelled,values.location);
     }
 };
+Type reduced_array_element(const Program& program,Type type) {
+    type=metadata_type(type);
+    if(enumeration(program,type))return Type::integer;
+    switch(type){
+    case Type::shortint:case Type::byte:return Type::byte;
+    case Type::smallint:case Type::word:return Type::word;
+    case Type::integer:case Type::longword:return Type::integer;
+    case Type::int64:case Type::uint64:return Type::int64;
+    default:return type;
+    }
+}
 bool reference_array_element(const Program& program,Type type) {
     type=metadata_type(type);
     if(type==Type::string || type==Type::text_file || type==Type::type_descriptor)return true;
@@ -208,6 +219,7 @@ bool lookup_index_compatible(IndexLookupWork& work,ReflectedType input,Type targ
             if(source.rank!=destination.rank)return false;
             from=metadata_type(source.element);to=metadata_type(destination.element);
             if(from==to)return true;
+            if(reduced_array_element(values.program,from)==reduced_array_element(values.program,to))return true;
             if(!reference_array_element(values.program,from) || !reference_array_element(values.program,to))return false;
             if(compound(from) && compound(to) && type_info(values.program,from).kind==CompoundKind::array
                 && type_info(values.program,to).kind==CompoundKind::array)continue;
