@@ -735,7 +735,7 @@ private:
             if(node.left){
                 expression(*node.left);
                 if((!scalar(node.left->type) && !enumeration(program_,node.left->type)) || node.left->type==Type::string)
-                    emit(Op::require_method_target,node.left->type,node.operation=="virtual" ? 1U : 0U,node.location);
+                    emit(Op::require_method_target,node.left->type,node.operation=="$object_nonvirtual" ? 2U : node.operation=="virtual" ? 1U : 0U,node.location);
                 emit(Op::fresh_local,node.left->type,node.temporaries.at(0),node.location);
             }
             emit(Op::routine_value,node.type,node.local,node.location); break;
@@ -1735,6 +1735,8 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
                 if (!program.locals[capture].global && !allowed_local(capture)) invalid(instruction,"Unavailable closure capture");
             break;
         case Op::require_method_target:
+            // The nonvirtual Object.GetType binding has its own nil policy.
+            if(compound(type) && valid_value_type(program,type) && type_info(program,type).kind==CompoundKind::boxed_object && instruction.operand==2)break;
             if(type==Type::string && instruction.operand<=1)break;
             if(type==Type::type_descriptor && instruction.operand==1)break;
             if(instruction.operand>1 || !compound(type) || !valid_value_type(program,type)

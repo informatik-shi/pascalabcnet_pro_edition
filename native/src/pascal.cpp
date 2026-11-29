@@ -7885,6 +7885,8 @@ private:
                 result->local=static_cast<unsigned>(ObjectTextMode::virtual_to_string);
                 break;
             }
+            if(source.token.text=="gettype" && compound(receiver) && info(receiver,result->location).kind==CompoundKind::user_interface
+                && bind_user_interface_member(*result,source,expected))break;
             if(source.token.text=="gettype"){
                 const bool own=compound(receiver) && info(receiver,result->location).kind==CompoundKind::object_class
                     && ((class_methods_.contains(receiver) && class_methods_.at(receiver).contains("gettype"))
@@ -9678,16 +9680,80 @@ private:
         else result->type=method==EnumeratorMethod::move || method==EnumeratorMethod::collection_move || method==EnumeratorMethod::collection_move_copy ? Type::boolean : method==EnumeratorMethod::current || method==EnumeratorMethod::collection_current ? info(argument->type,argument->location).element : Type::unit;
         result->left=std::move(argument);return result;
     }
+    ABC_PASCAL_NOINLINE void bind_interface_object_member(hir::Expr& result,const SyntaxExpr& source,Type expected,bool arguments_bound){
+        if(source.token.text=="tostring"){
+            result=std::move(*object_to_string_member(source,std::move(result.left),expected));return;
+        }
+        const auto location=result.location;
+        const auto owner=object_type(location);
+        result.left=convert(std::move(result.left),owner);
+        if(source.token.text=="gettype"){
+            if(!source.arguments.empty())throw Error("E_TYPE",location,"GetType takes no arguments","Метод GetType не принимает аргументы");
+            if(source.kind==SyntaxExprKind::field && callable_type(expected)){
+                auto bound=native_method_value(std::move(result.left),{},Type::type_descriptor,expected,location,
+                    [owner,location](auto self,auto){
+                        auto call=std::make_unique<hir::Expr>();call->kind=hir::ExprKind::type_operation;
+                        call->type=Type::type_descriptor;call->operation_type=owner;call->location=location;
+                        call->local=static_cast<unsigned>(TypeOperation::runtime_type);call->left=std::move(self);return call;
+                    },true);
+                // Object.GetType is nonvirtual: a nil bound target is an
+                // ArgumentException, unlike the virtual Object methods.
+                bound->operation="$object_nonvirtual";
+                module_.routines[bound->local].signature.name="$stdlib.bound_object_type_"+std::to_string(bound->local);
+                result=std::move(*bound);return;
+            }
+            result.kind=hir::ExprKind::type_operation;result.operation_type=owner;
+            result.local=static_cast<unsigned>(TypeOperation::runtime_type);result.type=Type::type_descriptor;return;
+        }
+        if(source.kind==SyntaxExprKind::field && callable_type(expected)){
+            (void)bind_reflection_member(result,source,expected);return;
+        }
+        const bool equals=source.token.text=="equals";
+        if(source.arguments.size()!=(equals ? 1U : 0U))throw Error("E_TYPE",location,
+            "Wrong Object method argument count","Неверное число аргументов метода Object");
+        if(equals){
+            if(!arguments_bound)result.arguments.push_back(expression(*source.arguments[0],owner));
+            result.arguments[0]=convert(std::move(result.arguments[0]),owner);
+        }
+        result.arguments.insert(result.arguments.begin(),std::move(result.left));
+        result.kind=hir::ExprKind::reflection_call;result.operation_type=owner;
+        result.local=static_cast<unsigned>(equals ? ReflectionMethod::object_equals : ReflectionMethod::object_hash);
+        result.type=equals ? Type::boolean : Type::integer;
+    }
     ABC_PASCAL_NOINLINE bool bind_user_interface_member(hir::Expr& result,const SyntaxExpr& source,Type expected){
         auto owner=result.left->type;if(!compound(owner))return false;auto kind=info(owner,result.location).kind;if(kind==CompoundKind::equality_comparer){if(source.token.text!="equals" && source.token.text!="gethashcode")return false;owner=comparison_type(CompoundKind::equality_comparer_interface,info(owner,result.location).element);result.left=convert(std::move(result.left),owner);kind=CompoundKind::equality_comparer_interface;}if(kind==CompoundKind::comparer){if(source.token.text!="compare")return false;owner=comparison_type(CompoundKind::comparer_interface,info(owner,result.location).element);result.left=convert(std::move(result.left),owner);kind=CompoundKind::comparer_interface;}if(kind!=CompoundKind::user_interface && kind!=CompoundKind::comparable_interface && kind!=CompoundKind::comparer_interface && kind!=CompoundKind::equatable_interface && kind!=CompoundKind::equality_comparer_interface && kind!=CompoundKind::collection_interface && kind!=CompoundKind::list_interface && kind!=CompoundKind::set_interface && kind!=CompoundKind::dictionary_interface)return false;const auto contract=interface_contract(module_.types,owner);
         std::vector<std::size_t> methods;std::optional<std::size_t> get,set;for(std::size_t i=0;i<contract.size();++i)if(contract[i].name==source.token.text){if(contract[i].kind==InterfaceMemberKind::method)methods.push_back(i);else if(contract[i].kind==InterfaceMemberKind::get)get=i;else set=i;}
         if(get || set){if(source.kind==SyntaxExprKind::member_call || !source.arguments.empty())throw Error("E_TYPE",result.location,"Interface property is not callable");result.kind=hir::ExprKind::property_access;result.type=get ? contract[*get].result : contract[*set].parameters.back().type;result.getter=get;result.setter=set;result.operation="interface";result.operation_type=owner;return true;}
-        if(methods.empty()){
-            if(kind==CompoundKind::user_interface && source.token.text=="tostring"){
-                result=std::move(*object_to_string_member(source,std::move(result.left),expected));return true;
+        std::optional<std::size_t> object_overload;
+        if(kind==CompoundKind::user_interface && (source.token.text=="tostring" || source.token.text=="gettype"
+            || source.token.text=="equals" || source.token.text=="gethashcode")){
+            const auto object=object_type(result.location);
+            const std::vector<CallableParameter> parameters=source.token.text=="equals"
+                ? std::vector<CallableParameter>{{object,false,false}} : std::vector<CallableParameter>{};
+            const bool hidden=std::any_of(methods.begin(),methods.end(),[&](const auto slot){
+                return contract[slot].parameters==parameters;
+            });
+            if(!hidden){
+                if(source.kind==SyntaxExprKind::field && callable_type(expected)){
+                    const auto wanted=info(expected,result.location);
+                    const bool own=std::any_of(methods.begin(),methods.end(),[&](const auto slot){
+                        return contract[slot].result==wanted.element && contract[slot].parameters==wanted.parameters;
+                    });
+                    if(!own){bind_interface_object_member(result,source,expected,false);return true;}
+                }else{
+                    std::vector<MethodOverload> candidates;
+                    for(const auto slot:methods){const auto& params=contract[slot].parameters;
+                        candidates.push_back({slot,params,params.size()-(params.size()&&params.back().variadic?1U:0U)});
+                    }
+                    candidates.push_back({contract.size(),parameters,parameters.size()});
+                    object_overload=choose_method_overload(std::move(candidates),source,result.arguments);
+                    if(*object_overload==contract.size()){
+                        bind_interface_object_member(result,source,expected,true);return true;
+                    }
+                }
             }
-            throw Error("E_NAME",result.location,"Unknown interface member");
         }
+        if(methods.empty())throw Error("E_NAME",result.location,"Unknown interface member");
         const bool collection_method=(kind==CompoundKind::collection_interface || kind==CompoundKind::list_interface
             || kind==CompoundKind::set_interface || kind==CompoundKind::dictionary_interface)
             && source.token.text!="getenumerator";
@@ -9716,7 +9782,19 @@ private:
             module_.routines[bound->local].signature.name="$stdlib.bound_interface_"+std::to_string(bound->local);
             result=std::move(*bound);return true;
         }
-        auto method=methods.front();if(methods.size()>1){std::vector<MethodOverload> candidates;for(auto slot:methods){const auto& parameters=contract[slot].parameters;candidates.push_back({slot,parameters,parameters.size()-(parameters.size()&&parameters.back().variadic?1U:0U)});}method=choose_method_overload(std::move(candidates),source,result.arguments);const auto signature=function_type(contract[method].result,contract[method].parameters,result.location);bind_typed_value_arguments(result,info(signature,result.location));result.type=contract[method].result;}
+        auto method=methods.front();
+        if(object_overload || methods.size()>1){
+            if(object_overload)method=*object_overload;
+            else{
+                std::vector<MethodOverload> candidates;
+                for(const auto slot:methods){const auto& parameters=contract[slot].parameters;
+                    candidates.push_back({slot,parameters,parameters.size()-(parameters.size()&&parameters.back().variadic?1U:0U)});
+                }
+                method=choose_method_overload(std::move(candidates),source,result.arguments);
+            }
+            const auto signature=function_type(contract[method].result,contract[method].parameters,result.location);
+            bind_typed_value_arguments(result,info(signature,result.location));result.type=contract[method].result;
+        }
         else{auto receiver=std::move(result.left);result.left=std::make_unique<hir::Expr>();result.left->kind=hir::ExprKind::default_value;result.left->type=function_type(contract[method].result,contract[method].parameters,result.location);bind_value_call(result,source.arguments);result.left=std::move(receiver);}
         result.kind=hir::ExprKind::interface_call;result.local=method;result.operation_type=owner;return true;
     }

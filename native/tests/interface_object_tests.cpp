@@ -22,6 +22,15 @@ int main(){
         error([&]{run(prefix+body);},"E_NIL");
     error([&]{abc::compile(prefix+"begin var target:IValue;target.ToString(1);end.");},"E_TYPE");
     error([&]{abc::compile(prefix+"begin var target:IValue;var wrong:integer->string:=target.ToString;end.");},"E_TYPE");
+    for(const auto body:{"Writeln(target.GetType)","target.Equals(nil)","target.GetHashCode",
+        "var saved:Object->boolean:=target.Equals",
+        "var saved:()->integer:=target.GetHashCode"})
+        error([&]{run(prefix+"begin var target:IValue;"+body+";end.");},"E_NIL");
+    error([&]{run(prefix+"begin var target:IValue;var saved:()->System.Type:=target.GetType;end.");},"E_ARGUMENT");
+    for(const auto body:{"target.GetType(1)","target.GetHashCode(1)","target.Equals()",
+        "var wrong:integer->System.Type:=target.GetType","var wrong:()->string:=target.GetHashCode"})
+        error([&]{abc::compile(prefix+"begin var target:IValue;"+body+";end.");},"E_TYPE");
+    error([&]{abc::compile("type IValue=interface function GetType:string;end;begin var target:IValue;var wrong:()->System.Type:=target.GetType;end.");},"E_TYPE");
     error([&]{run("begin var target:IComparable:=IComparable(Object(1));target.CompareTo(Object(int64(1)));end.");},"E_COMPARE");
     error([&]{abc::compile(prefix+"begin var obj:Object;var target:IValue:=obj;end.");},"E_TYPE");
     error([&]{abc::compile("begin IComparable();end.");},"E_TYPE");
@@ -50,6 +59,14 @@ int main(){
         "type R=record data:^integer;end;begin var item:R;var boxed:Object:=item;Writeln(boxed);end.",
         "type IValue=interface function ReadValue:integer;end;R=record(IValue)public data:^integer;function ReadValue:integer:=0;end;begin var item:R;var target:IValue:=item;Writeln(target);end."})
         error([&]{run(source);},"E_UNSUPPORTED");
-    if(!failures)std::cout<<"Interface/Object casts, Pascal output, limits and boxing metadata verified\n";
+    for(const auto call:{"target.Equals(nil)","target.GetHashCode", "var saved:Object->boolean:=target.Equals;saved(nil)",
+        "var saved:()->integer:=target.GetHashCode;saved()"}){
+        const auto looping=abc::compile(prefix+"type R=record(IValue)public function Add(value:integer):integer:=value;function Equals(other:Object):boolean;override;begin while True do begin end;end;function GetHashCode:integer;override;begin while True do begin end;end;end;begin var item:R;var target:IValue:=item;"+call+";end.");
+        abc::ExecutionOptions options;options.instruction_limit=2000;std::istringstream in;std::ostringstream out;
+        error([&]{abc::execute(looping,in,out,options);},"E_LIMIT");
+        std::size_t polls=0;options.instruction_limit=1000000;options.cancelled=[&]{return ++polls>2;};
+        error([&]{abc::execute(looping,in,out,options);},"E_CANCELLED");
+    }
+    if(!failures)std::cout<<"Interface/Object casts, methods, Pascal output, limits and boxing metadata verified\n";
     return failures ? 1 : 0;
 }
