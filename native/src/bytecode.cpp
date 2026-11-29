@@ -1162,7 +1162,7 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
         }
         case Op::sequence_join:
             if (!compound(type) || type_info(program,type).kind!=CompoundKind::sequence || type_info(program,type).rank!=1
-                || !text_scalar(program,type_info(program,type).element) || instruction.operand) invalid(instruction,"Invalid sequence join signature");
+                || instruction.operand) invalid(instruction,"Invalid sequence join signature");
             break;
         case Op::list_copy: {
             const auto array=instruction.operand>>2;

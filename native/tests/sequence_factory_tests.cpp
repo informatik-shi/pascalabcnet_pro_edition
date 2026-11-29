@@ -19,6 +19,7 @@ template<class F> void error(F action,std::string_view expected,int line=0){
 int main(){
     for(const auto source:{"begin Writeln(Seq&<integer,real>(1));end.",
         "begin Writeln(Seq&<integer>(nil));end.",
+        "begin Writeln(Seq&<Text>(nil));end.",
         "begin Writeln(Seq&<integer>('bad'));end.",
         "begin Writeln(Seq&<char>('abc'));end.",
         "begin Writeln(Seq&<integer>(Range(1,3)));end.",

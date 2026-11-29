@@ -983,7 +983,6 @@ void sequence_text_and_flatten() {
     runtime_error("begin var l:=Arr(1,2).ToList;var s:=l.Select(x->begin l.Add(3);Result:=x;end);s.JoinToString;end.","E_MODIFIED");
     runtime_error("begin Range(2147483647,2147483647,1).JoinToString;end.","E_OVERFLOW");
     for(const auto source:{"begin Seq(1).JoinToString(1);end.","begin Seq(1).JoinToString(',',':');end.","begin Seq(1).Flatten;end.","begin new integer[1,1].Flatten;end."})compile_error(source,"E_TYPE");
-    compile_error("type R=record n:integer;end;begin var r:R;Arr(r).JoinToString;end.","E_UNSUPPORTED");
     {
         const auto p=abc::compile("function S:sequence of integer;begin Write('S');Result:=nil;end;function D:string;begin Write('D');Result:='|';end;begin JoinToString(S(),D());end.");std::istringstream in;std::ostringstream out;error([&]{abc::execute(p,in,out);},"E_NIL");require(out.str()=="SD","Join evaluates source and delimiter before opening a nil source");
     }

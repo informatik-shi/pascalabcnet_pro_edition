@@ -9936,7 +9936,11 @@ private:
         auto items=std::make_unique<hir::Expr>();items->kind=hir::ExprKind::array_literal;items->type=array;items->location=location;
         for(const auto& argument:source.arguments)items->arguments.push_back(expression(*argument,element));
         if(items->arguments.size()==1 && items->arguments.front()->type==array){auto source_array=std::move(items->arguments.front());items=std::move(source_array);}
-        else for(auto& value:items->arguments)value=convert(std::move(value),element);
+        else for(auto& value:items->arguments){
+            if(element==Type::text_file && value->type==Type::nil)throw Error("E_TYPE",location,
+                "Nil cannot be a Text file element","Nil не может быть элементом текстового файлового типа");
+            value=convert(std::move(value),element);
+        }
         auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::sequence_snapshot;
         result->type=sequence_type(CompoundKind::sequence,element);result->location=location;result->left=std::move(items);
         return result;
@@ -10535,7 +10539,8 @@ private:
             result.right=bind_lambda(lambda,Type::invalid,{element});result.operation="selectmany";
             result.type=sequence_type(CompoundKind::sequence,inner);result.kind=hir::ExprKind::sequence_transform;
         } else {
-            if (!text_scalar(element)) throw Error("E_UNSUPPORTED",result.location,"JoinToString currently requires scalar elements with native Convert text");
+            if(binary(element) || fixed(element) || short_string(element))throw Error("E_TYPE",result.location,
+                "This element type cannot be a generic JoinToString argument","Этот тип элемента не может быть обобщённым аргументом JoinToString");
             result.type=Type::string;result.kind=hir::ExprKind::sequence_join;
             if (count==2) result.right=convert(expression(*source.arguments.back()),Type::string);
             else {

@@ -2,6 +2,7 @@
 #include "sequence_scope.hpp"
 #include "runtime_values.hpp"
 #include "formatting.hpp"
+#include "enumeration.hpp"
 
 namespace abc {
 std::u16string sequence_join(Values& values,const std::shared_ptr<Aggregate>& source,const Value& delimiter,const ExecutionOptions& options) {
@@ -24,7 +25,10 @@ std::u16string sequence_join(Values& values,const std::shared_ptr<Aggregate>& so
         const auto value=sequence_at(values,cursor,static_cast<std::int64_t>(i),options);
         if (!first) append(string_text(delimiter));
         // Convert.ToString(null) is empty; ObjectToString(null) is the text nil.
-        if (!std::holds_alternative<NilString>(value)) append(object_text(values,value,element,values.location,options));
+        if (!std::holds_alternative<NilString>(value)) {
+            if(scalar(element) || enumeration(values.program,element))append(object_text(values,value,element,values.location,options));
+            else append(framework_object_text(values,value,element,options));
+        }
         first=false;
     }
     return result;
