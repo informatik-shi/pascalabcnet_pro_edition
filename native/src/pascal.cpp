@@ -6305,9 +6305,12 @@ private:
         Type parameter=object;std::unique_ptr<hir::Expr> argument;
         if(method_value) {
             const auto& wanted=info(expected,location);
+            const auto wanted_parameter=wanted.parameters.size()==1 ? wanted.parameters.front().type : Type::invalid;
+            const bool big_integer_overload=type==Type::big_integer
+                && (wanted_parameter==Type::int64 || wanted_parameter==Type::uint64);
             if(wanted.parameters.size()!=1 || wanted.element!=Type::boolean
                 || (wanted.parameters.front().type!=object
-                    && (tuple || enumeration(type) || wanted.parameters.front().type!=type)))
+                    && !big_integer_overload && (tuple || enumeration(type) || wanted.parameters.front().type!=type)))
                 throw Error("E_TYPE",location,"Equals does not match the callable type",
                     "Equals не соответствует типу подпрограммы");
             parameter=wanted.parameters.front().type;
@@ -6329,8 +6332,9 @@ private:
         const auto key=std::pair{type,parameter};
         auto found=instance_equals_routines_.find(key);
         if(found==instance_equals_routines_.end()) {
-            const auto comparer=comparison_type(CompoundKind::equality_comparer,parameter);
-            const auto contract=comparison_type(CompoundKind::equality_comparer_interface,parameter);
+            const auto payload=parameter==object ? object : type;
+            const auto comparer=comparison_type(CompoundKind::equality_comparer,payload);
+            const auto contract=comparison_type(CompoundKind::equality_comparer_interface,payload);
             if(module_.routines.size()>=256 || module_.locals.size()+3>4096)
                 throw Error("E_LIMIT",location,"Instance equality routine limit exceeded",
                     "Превышен лимит подпрограмм сравнения экземпляров");
@@ -6351,7 +6355,7 @@ private:
             auto equals=std::make_unique<hir::Expr>();equals->kind=hir::ExprKind::interface_call;
             equals->type=Type::boolean;equals->operation_type=contract;equals->local=0;equals->location=location;
             equals->left=convert(std::move(policy),contract);
-            equals->arguments.push_back(convert(read(self),parameter));equals->arguments.push_back(read(other));
+            equals->arguments.push_back(convert(read(self),payload));equals->arguments.push_back(convert(read(other),payload));
             std::unique_ptr<hir::Expr> body=std::move(equals);
             if(type==Type::string || tuple) {
                 auto guard=std::make_unique<hir::Expr>();guard->kind=hir::ExprKind::require_target;

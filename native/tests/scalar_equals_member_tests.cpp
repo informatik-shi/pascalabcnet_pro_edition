@@ -16,6 +16,7 @@ int main(){
     error([]{run("begin\nvar missing:string:=nil;\nvar method:Object->boolean:=missing.Equals;end.");},"E_ARGUMENT",3);
     for(const auto source:{"begin var value:=1;Writeln(value.Equals());end.",
         "begin var value:=1;var method:real->boolean:=value.Equals;end.",
+        "begin var value:=BigInteger(1);var method:integer->boolean:=value.Equals;end.",
         "type E=(A,B);begin var value:=E.A;var method:E->boolean:=value.Equals;end."})
         error([&]{abc::compile(source);},"E_TYPE");
     check(run("var calls:integer;function Next:integer;begin calls+=1;Result:=1;end;begin Writeln(Next().Equals(1),'|',calls);end.")=="True|1\n",
