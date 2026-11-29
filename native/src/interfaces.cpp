@@ -275,15 +275,21 @@ Value interface_cast(Values& values,Type from,Type to,bool checked,const Value& 
   throw Error("E_CAST",values.location,"Value cannot be converted to the requested class","Нельзя преобразовать значение к заданному классу");
  throw Error("E_CAST",values.location,"Value does not implement the requested interface","Значение не реализует требуемый интерфейс");
 }
+std::optional<std::size_t> user_interface_method_target(const Program& program,Type owner,std::size_t slot,Type receiver,SourceLocation location){
+ if(!valid(program.types,owner) || !interface_kind(type_info(program,owner)) || !valid(program.types,receiver))return {};
+ const auto& type=type_info(program,receiver);
+ if(type.kind!=CompoundKind::object_class && !(type.kind==CompoundKind::record&&type.native_record==NativeRecord::none))return {};
+ const auto* table=type.kind==CompoundKind::object_class ? class_interface_implementation(program.types,receiver,owner) : implementation(type,owner);
+ if(!table || slot>=table->routines.size())return {};
+ return virtual_method_target(program,table->routines[slot],receiver,location);
+}
 std::size_t interface_target(Values& values,Type owner,std::size_t slot,const Value& receiver,const ExecutionOptions& options){
  if(!valid(values.program.types,owner) || !interface_kind(type_info(values.program,owner)))throw runtime_error(RuntimeError::invalid_bytecode,values.location);const auto contract=interface_contract(values.program.types,owner);if(slot>=contract.size())throw runtime_error(RuntimeError::invalid_bytecode,values.location);
  if(!options.instruction_limit)throw runtime_error(RuntimeError::instruction_limit,values.location);if(options.cancelled && options.cancelled())throw runtime_error(RuntimeError::cancelled,values.location);
  const auto object=std::get<std::shared_ptr<Aggregate>>(receiver);if(!object || object->nil)throw runtime_error(RuntimeError::nil_reference,values.location);
- const auto& type=type_info(values.program,object->type);
- const auto* table=type.kind==CompoundKind::object_class ? class_interface_implementation(values.program.types,object->type,owner) : implementation(type,owner);
- if((type.kind!=CompoundKind::object_class && !(type.kind==CompoundKind::record&&type.native_record==NativeRecord::none)) || !table || slot>=table->routines.size())
-  throw runtime_error(RuntimeError::invalid_bytecode,values.location);
- return virtual_method_target(values.program,table->routines[slot],object->type,values.location);
+ const auto target=user_interface_method_target(values.program,owner,slot,object->type,values.location);
+ if(!target)throw runtime_error(RuntimeError::invalid_bytecode,values.location);
+ return *target;
 }
 Value interface_invoke(Values& values,Type owner,std::size_t slot,const Value& receiver,std::span<const Value> arguments,const ExecutionOptions& options){
  if(valid(values.program.types,owner) && nongeneric_comparable_type(type_info(values.program,owner))){

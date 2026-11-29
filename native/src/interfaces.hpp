@@ -15,6 +15,7 @@ bool virtual_signature_matches(const Routine&,const Routine&);
 bool has_abstract_methods(const std::vector<TypeInfo>&,const std::vector<Routine>&,Type);
 void verify_virtual_methods(const Program&);
 std::size_t virtual_method_target(const Program&,std::size_t,Type,SourceLocation);
+std::optional<std::size_t> user_interface_method_target(const Program&,Type owner,std::size_t slot,Type receiver,SourceLocation);
 bool interface_cast_valid(const Program&,Type from,Type to,bool checked);
 void verify_interfaces(const Program&);
 Value interface_cast(Values&,Type from,Type to,bool checked,const Value&);

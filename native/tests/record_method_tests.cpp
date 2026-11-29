@@ -82,4 +82,24 @@ void bound_methods(){
  error([&]{abc::execute(looping,in,out,options);},"E_CANCELLED");
 }
 }
-int main(){try{reference();semantics();retained_arrays();bound_methods();}catch(const std::exception& e){check(false,e.what());}std::cout<<checks<<" record method checks, "<<failures<<" failures\n";return failures?1:0;}
+namespace {
+void bound_identity(){
+ const auto source="uses System.Collections.Generic;type C=class public function F:integer:=1;end;begin var owner:=new C;var a:()->integer:=owner.F;var b:()->integer:=owner.F;var eq:=EqualityComparer&<()->integer>.Default;Writeln(eq.Equals(a,b),'|',a(),'|',b());end.";
+ auto program=abc::compile(source);
+ std::size_t helpers=0;bool changed=false;
+ for(auto& routine:program.routines)if(routine.name.starts_with("$bound_method_") && ++helpers==2){
+  for(std::size_t n=0;n<routine.code.size();++n)if(routine.code[n].op==abc::Op::call_user){
+   const auto index=program.constants.size();program.constants.push_back(std::int32_t{1});
+   const auto location=routine.code[n].location;
+   routine.code.insert(routine.code.begin()+n+1,{{abc::Op::push,abc::Type::integer,index,location},{abc::Op::add,abc::Type::integer,0,location}});
+   changed=true;break;
+  }
+ }
+ check(changed,"A saved method thunk was modified for structural identity validation");
+ abc::verify(program);std::istringstream in;std::ostringstream out;abc::execute(program,in,out);
+ check(out.str()=="False|1|2\n","A changed thunk body must not share the original method identity");
+ abc::ExecutionOptions options;options.instruction_limit=2000;
+ check(run("uses System.Collections.Generic;type C=class public function F:integer;begin while True do begin end;end;end;begin var owner:=new C;var a:()->integer:=owner.F;var b:()->integer:=owner.F;var eq:=EqualityComparer&<()->integer>.Default;Writeln(eq.Equals(a,b),'|',eq.GetHashCode(a)=eq.GetHashCode(b));end.",options)=="True|True\n","Bound method equality and hashing must not invoke the method");
+}
+}
+int main(){try{reference();semantics();retained_arrays();bound_methods();bound_identity();}catch(const std::exception& e){check(false,e.what());}std::cout<<checks<<" record method checks, "<<failures<<" failures\n";return failures?1:0;}
