@@ -26,6 +26,17 @@ void execute(std::string_view source) {
 }
 
 int main() {
+    for(const auto declaration:{"var callback:integer->():=value.AddFirst;","var callback:()->():=value.RemoveFirst;",
+        "var callback:()->():=value.Print;"})
+        expect_error([&]{execute(std::string("uses Collections;begin var value:LinkedList<integer>;")+declaration+"end.");},"E_ARGUMENT");
+    expect_error([]{execute("uses Collections;begin var value:LinkedList<integer>;var callback:()->string:=value.ToString;end.");},"E_NIL");
+    expect_error([]{execute("uses Collections;begin var value:AssocArray<integer,string>;var callback:()->():=value.Print;end.");},"E_ARGUMENT");
+    expect_error([]{execute("uses Collections;begin var value:AssocArray<integer,string>;var callback:()->string:=value.ToString;end.");},"E_NIL");
+    for(const auto source:{
+        "uses Collections;begin var value:LinkedList<integer>;var callback:string->():=value.AddFirst;end.",
+        "uses Collections;begin var value:LinkedList<integer>;var callback:()->LinkedListNode<integer>:=value.First;end.",
+        "uses Collections;begin var value:AssocArray<integer,string>;var callback:()->integer:=value.ToString;end."})
+        expect_error([&]{(void)abc::compile(source);},"E_TYPE");
     for(const auto collection:{"DynArray","SimpleSet"}){
         const auto prefix=std::string("uses Collections;begin var value:")+collection+"<integer>;";
         expect_error([&]{execute(prefix+"var callback:integer->():=value.Add;end.");},"E_ARGUMENT");

@@ -7034,6 +7034,14 @@ private:
                 if (property && source.kind == SyntaxExprKind::member_call) throw Error("E_TYPE",result->location,"Linked property is not callable");
                 if (linked_text_method(method) && !text_scalar(type.element)) throw Error("E_UNSUPPORTED",result->location,"Linked list text output currently requires scalar elements");
                 const auto parameters = linked_parameters(receiver,type,method);
+                const auto output=linked_result(receiver,type,method);
+                if(!property && source.kind==SyntaxExprKind::field && ((callable_type(expected) && expected!=output)
+                    || (expected==Type::invalid && !parameters.empty()))){
+                    std::vector<CallableParameter> arguments;
+                    for(const auto parameter:parameters)arguments.push_back({parameter,false,false});
+                    return collection_method_value(std::move(result->left),hir::ExprKind::linked_call,
+                        static_cast<std::size_t>(method),std::move(arguments),output,expected,result->location,method==LinkedMethod::to_string);
+                }
                 result->kind = hir::ExprKind::linked_call; result->local = static_cast<std::size_t>(method);
                 result->type = linked_result(receiver,type,method);
                 if (source.arguments.size() != parameters.size()) throw Error("E_TYPE",result->location,"Wrong linked method argument count");
@@ -7047,8 +7055,11 @@ private:
                 else if (name == "print") method = AssociationMethod::print;
                 else if (name == "println") method = AssociationMethod::println;
                 else throw Error("E_NAME",result->location,"Unknown AssocArray member '"+name+"'");
-                if (!source.arguments.empty()) throw Error("E_TYPE",result->location,"AssocArray text output takes no arguments");
                 if (!text_scalar(type.key) || !text_scalar(type.element)) throw Error("E_UNSUPPORTED",result->location,"AssocArray text output currently requires scalar keys and values");
+                if(source.kind==SyntaxExprKind::field && callable_type(expected))
+                    return collection_method_value(std::move(result->left),hir::ExprKind::association_call,
+                        static_cast<std::size_t>(method),{},association_result(type,method),expected,result->location,method==AssociationMethod::to_string);
+                if (!source.arguments.empty()) throw Error("E_TYPE",result->location,"AssocArray text output takes no arguments");
                 result->kind = hir::ExprKind::association_call; result->local = static_cast<std::size_t>(method);
                 result->type = association_result(type,method); break;
             }

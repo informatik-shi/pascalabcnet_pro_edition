@@ -1733,7 +1733,8 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
             if(instruction.operand>1 || !compound(type) || !valid_value_type(program,type)
                 || !((type_info(program,type).kind==CompoundKind::object_class && valid_class_ancestry(program.types,type))
                     || (type_info(program,type).kind==CompoundKind::list && instruction.operand==0)
-                    || endpoint_collection(type_info(program,type).kind) || buffer_collection(type_info(program,type).kind)))
+                    || endpoint_collection(type_info(program,type).kind) || buffer_collection(type_info(program,type).kind)
+                    || type_info(program,type).kind==CompoundKind::linked_list || type_info(program,type).kind==CompoundKind::association))
                 invalid(instruction,"Invalid bound method receiver metadata");
             break;
         case Op::call_value:
