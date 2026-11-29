@@ -8708,12 +8708,50 @@ private:
         }
         return result;
     }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> repeat_procedure(std::unique_ptr<hir::Expr> result,bool procedure_first) {
+        const auto location=result->location;
+        auto& procedure=procedure_first ? result->left : result->right;
+        auto& count=procedure_first ? result->right : result->left;
+        const auto signature=info(procedure->type,location);
+        if(signature.element!=Type::unit || !signature.parameters.empty() || !integer_type(count->type))
+            throw Error("E_TYPE",location,"Procedure repetition requires a parameterless procedure and an integer count",
+                "Для повторения нужна процедура без параметров и целое число повторений");
+        count=convert_callable_argument(std::move(count),Type::integer,true);
+        if(module_.routines.size()>=256 || module_.locals.size()+3>4096)
+            throw Error("E_LIMIT",location,"Procedure repetition resource limit exceeded",
+                "Превышен лимит ресурсов повторения процедуры");
+        const auto procedure_type=procedure->type;
+        auto closure=std::make_unique<hir::Expr>();closure->kind=hir::ExprKind::tuple_literal;
+        closure->location=location;closure->type=tuple_type({result->left->type,result->right->type},location);
+        closure->arguments.push_back(std::move(result->left));closure->arguments.push_back(std::move(result->right));
+        const auto closure_type=closure->type,captured_type=procedure_type;
+        const auto captured=module_.locals.size();module_.locals.push_back({"$repeated_procedure",closure_type,!in_routine_});
+        hir::RoutineBody helper;helper.signature.name="$stdlib.procedure_repeat_"+std::to_string(module_.routines.size());
+        helper.signature.result=Type::unit;helper.signature.captures.push_back(captured);
+        const auto temporary=[&](const char* name){const auto slot=module_.locals.size();module_.locals.push_back({name,Type::integer,false});helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;};
+        const auto bound=temporary("$repeat_count"),counter=temporary("$repeat_index");
+        const auto local=[&](std::size_t slot,Type type){auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::local;value->location=location;value->local=slot;value->type=type;return value;};
+        const auto field=[&](std::size_t index,Type type){auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::field;value->location=location;value->local=index;value->type=type;value->left=local(captured,closure_type);return value;};
+        helper.body.kind=hir::StmtKind::block;helper.body.location=location;
+        hir::Stmt save_count;save_count.kind=hir::StmtKind::assign;save_count.location=location;save_count.local=bound;
+        save_count.expression=field(procedure_first ? 1U : 0U,Type::integer);helper.body.statements.push_back(std::move(save_count));
+        hir::Stmt loop;loop.kind=hir::StmtKind::for_loop;loop.location=location;loop.local=bound;loop.target=local(counter,Type::integer);
+        hir::Stmt start;start.kind=hir::StmtKind::assign;start.location=location;start.local=counter;
+        start.expression=std::make_unique<hir::Expr>();start.expression->kind=hir::ExprKind::literal;start.expression->location=location;start.expression->type=Type::integer;start.expression->value=std::int32_t{1};loop.statements.push_back(std::move(start));
+        loop.body=std::make_unique<hir::Stmt>();loop.body->kind=hir::StmtKind::call;loop.body->location=location;
+        loop.body->expression=std::make_unique<hir::Expr>();loop.body->expression->kind=hir::ExprKind::value_call;loop.body->expression->location=location;loop.body->expression->type=Type::unit;loop.body->expression->left=field(procedure_first ? 0U : 1U,captured_type);
+        helper.body.statements.push_back(std::move(loop));
+        const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));
+        auto value=routine_value(id,location,procedure_type);value->left=std::move(closure);value->temporaries.push_back(captured);value->operation="virtual";
+        return value;
+    }
     std::unique_ptr<hir::Expr> bind_binary(std::unique_ptr<hir::Expr> result) {
             if (short_string(result->left->type)) result->left=convert(std::move(result->left),Type::string);
             if (short_string(result->right->type)) result->right=convert(std::move(result->right),Type::string);
             auto left = result->left->type;
             auto right = result->right->type;
             const auto& op = result->operation;
+            if(op=="*" && (callable_type(left) || callable_type(right))) return repeat_procedure(std::move(result),callable_type(left));
             if((op=="=" || op=="<>") && left!=right){
                 if(boxed_object(left,result->location) && right==Type::type_descriptor){
                     result->right=convert(std::move(result->right),left);right=left;
