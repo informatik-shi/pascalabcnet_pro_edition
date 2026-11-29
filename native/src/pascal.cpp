@@ -3195,6 +3195,46 @@ private:
         for(auto& item:items){if(item->type==Type::nil)item=convert(std::move(item),Type::string);if(!newline&&!binary_value_supported(module_.types,item->type,true,true))throw Error("E_UNSUPPORTED",location,"Binary serialization for this static type is not ported yet","Сериализация этого известного типа в двоичный файл ещё не перенесена");if(!newline&&element!=Type::invalid&&item->type!=element&&!(compound(item->type)&&(info(item->type,location).kind==CompoundKind::array||fixed(item->type))))item=convert(std::move(item),element);}
         const bool many=items.size()>1;auto data=binary_pack(std::move(items),location);const auto type=data->type;args.push_back(std::move(data));return binary_expression(owner,newline?BinaryMethod::writeln_data:many?BinaryMethod::write_many:BinaryMethod::write_one,std::move(args),location,type);
     }
+    std::size_t binary_cursor_routine(Type owner,bool predicate,SourceLocation location){
+        const auto key=std::pair{owner,predicate};
+        if(const auto found=binary_cursor_routines_.find(key);found!=binary_cursor_routines_.end())return found->second;
+        if(module_.routines.size()>=256 || module_.locals.size()+2>4096)
+            throw Error("E_LIMIT",location,"File cursor helper limit exceeded","Превышен лимит помощников файлового курсора");
+        hir::RoutineBody helper;helper.signature.name=std::string("$stdlib.file_")+(predicate ? "has_next_" : "same_")+std::to_string(static_cast<unsigned>(owner));
+        helper.signature.result=predicate ? Type::boolean : owner;
+        const auto local=[&](Type type){
+            const auto slot=module_.locals.size();module_.locals.push_back({"$argument",type,false});
+            helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;
+        };
+        const auto file=local(owner);helper.signature.parameters.push_back({file,owner});
+        helper.signature.result_local=local(helper.signature.result);
+        auto self=std::make_unique<hir::Expr>();self->kind=hir::ExprKind::local;
+        self->type=owner;self->local=file;self->location=location;
+        if(predicate){
+            std::vector<std::unique_ptr<hir::Expr>> arguments;arguments.push_back(std::move(self));
+            self=std::make_unique<hir::Expr>();self->kind=hir::ExprKind::unary;self->operation="not";
+            self->type=Type::boolean;self->location=location;
+            self->left=binary_expression(owner,BinaryMethod::eof,std::move(arguments),location);
+        }
+        helper.body.kind=hir::StmtKind::return_stmt;helper.body.location=location;helper.body.expression=std::move(self);
+        const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));binary_cursor_routines_[key]=id;return id;
+    }
+    std::unique_ptr<hir::Expr> binary_elements(std::unique_ptr<hir::Expr> self,SourceLocation location){
+        const auto owner=self->type,element=info(owner,location).element;
+        if(element==Type::invalid)throw Error("E_TYPE",location,"ReadElements/Elements require a typed file",
+            "Для ReadElements/Elements нужен типизированный файл");
+        const auto identity=binary_cursor_routine(owner,false,location),predicate=binary_cursor_routine(owner,true,location);
+        const auto read=binary_read_routine(owner,1,location);
+        auto next=routine_value(identity,location);const auto callback=next->type;
+        auto generator=std::make_unique<hir::Expr>();generator->kind=hir::ExprKind::generator;
+        generator->type=sequence_type(CompoundKind::sequence,owner);generator->operation_type=callback;
+        generator->local=static_cast<unsigned>(GeneratorMethod::while_one);generator->location=location;
+        generator->arguments.push_back(std::move(self));generator->arguments.push_back(std::move(next));
+        generator->arguments.push_back(routine_value(predicate,location));
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::sequence_transform;
+        result->type=sequence_type(CompoundKind::sequence,element);result->operation="select";result->location=location;
+        result->left=std::move(generator);result->right=routine_value(read,location);return result;
+    }
     std::size_t binary_factory_routine(bool create,bool provided,SourceLocation location,Type element=Type::invalid){
         const auto key=std::tuple{element,create,provided};
         if(const auto found=binary_factory_routines_.find(key);found!=binary_factory_routines_.end())return found->second;
@@ -7076,6 +7116,11 @@ private:
             if (auto builder=bind_string_builder_member(*result,source)) return builder;
             if(bind_encoding_member(*result,source))break;
             if(binary(receiver)){
+                if(source.token.text=="readelements" || source.token.text=="elements"){
+                    if(!source.arguments.empty())throw Error("E_TYPE",result->location,"File element methods take no arguments",
+                        "Методы элементов файла не принимают аргументы");
+                    return binary_elements(std::move(result->left),result->location);
+                }
                 if(source.token.text=="read" || source.token.text=="read2" || source.token.text=="read3"){
                     if(!source.arguments.empty())throw Error("E_TYPE",result->location,"Typed file read methods take no arguments",
                         "Методы чтения типизированного файла не принимают аргументы");
@@ -12373,6 +12418,7 @@ private:
     std::map<std::pair<Type,Type>,std::size_t> array_factory_converters_;
     std::map<std::pair<Type,unsigned>,std::size_t> binary_read_routines_;
     std::map<std::tuple<Type,bool,bool>,std::size_t> binary_factory_routines_;
+    std::map<std::pair<Type,bool>,std::size_t> binary_cursor_routines_;
     std::map<std::string,Type> aliases_;
     std::map<std::string,Subrange> subrange_aliases_;
     std::map<const SyntaxType*,Subrange> subranges_;
