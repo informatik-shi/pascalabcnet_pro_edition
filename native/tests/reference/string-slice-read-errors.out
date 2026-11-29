@@ -1,0 +1,14 @@
+ru|0|NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+ru|1|ArgumentException|Параметр step не может быть равен 0
+ru|2|ArgumentOutOfRangeException|Параметр from вне допустимого диапазона
+ru|3|ArgumentOutOfRangeException|Параметр to вне допустимого диапазона
+ru|4|ArgumentOutOfRangeException|Значение StartIndex не может быть меньше нуля.
+Имя параметра: startIndex
+ru|5|IndexOutOfRangeException|Индекс находился вне границ массива.
+en|0|NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+en|1|ArgumentException|Parameter step must not be equal to 0
+en|2|ArgumentOutOfRangeException|Parameter from is out of range
+en|3|ArgumentOutOfRangeException|Parameter to is out of range
+en|4|ArgumentOutOfRangeException|Значение StartIndex не может быть меньше нуля.
+Имя параметра: startIndex
+en|5|IndexOutOfRangeException|Индекс находился вне границ массива.

@@ -24,6 +24,7 @@
 #include "big_integer_runtime.hpp"
 #include "type_references.hpp"
 #include "slice_bounds.hpp"
+#include "string_slice.hpp"
 #include "regex.hpp"
 #include "timing.hpp"
 #include "cp1251.hpp"
@@ -52,6 +53,7 @@ std::span<const Signature> signatures() {
         add("$slice_validate",std::vector<Type>(5,Type::integer),Type::unit,Function::slice_validate);
         add("$slice_count",std::vector<Type>(3,Type::integer),Type::integer,Function::slice_count);
         add("$string_slice_assignment",{Type::string,Type::string,Type::integer,Type::integer,Type::integer,Type::integer,Type::integer},Type::unit,Function::string_slice_assignment);
+        add("$string_slice",{Type::string,Type::integer,Type::integer,Type::integer,Type::integer,Type::integer},Type::string,Function::string_slice);
         add("$nil_sequence_source",{},Type::unit,Function::nil_sequence_source);
         add("halt",{},Type::unit,Function::terminate_program);
         add("halt",{Type::integer},Type::unit,Function::terminate_program);
@@ -443,6 +445,7 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::string_slice)return abc::string_slice(arguments,location,context.options);
     if(function==Function::nil_sequence_source)throw Error("E_ARGUMENT",location,
         "Sequence source cannot be nil","Источник последовательности не может быть nil");
     if(function==Function::slice_from){

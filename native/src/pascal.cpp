@@ -2625,6 +2625,21 @@ private:
         }
         return result;
     }
+    std::unique_ptr<hir::Expr> bind_string_slice(const SyntaxExpr& source,std::unique_ptr<hir::Expr> self){
+        const auto location=source.token.location;
+        if(source.arguments.size()!=3 && source.arguments.size()!=4)throw Error("E_TYPE",location,
+            "String slice requires situation, from, to and optional step","Для среза строки нужны situation, from, to и необязательный step");
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::call;result->location=location;
+        result->arguments.push_back(std::move(self));
+        for(const auto& argument:source.arguments)result->arguments.push_back(convert(expression(*argument,Type::integer),Type::integer));
+        const auto literal=[&](std::int32_t value){
+            auto item=std::make_unique<hir::Expr>();item->kind=hir::ExprKind::literal;item->type=Type::integer;
+            item->value=value;item->location=location;return item;
+        };
+        if(source.arguments.size()==3)result->arguments.push_back(literal(1));
+        result->arguments.push_back(literal(source.token.text=="systemslice0" ? 0 : 1));
+        bind_builtin(*result,"$string_slice","pabcsystem");return result;
+    }
     std::size_t print_matrix_format() {
         if(!module_.print_matrix_format){module_.print_matrix_format=module_.locals.size();module_.locals.push_back({"$printmatrixwithformat",Type::boolean,true});}
         return *module_.print_matrix_format;
@@ -7099,6 +7114,8 @@ private:
             adapt_enumerable_member(*result,source.token.text);const auto receiver=result->left->type;
             if(receiver==Type::string && (source.token.text=="systemsliceassignment" || source.token.text=="systemsliceassignment0"))
                 return bind_string_slice_assignment(source,std::move(result->left));
+            if(receiver==Type::string && (source.token.text=="systemslice" || source.token.text=="systemslice0"))
+                return bind_string_slice(source,std::move(result->left));
             if(source.kind==SyntaxExprKind::field && callable_type(expected)
                 && (((scalar(receiver) || enumeration(receiver)) && source.token.text=="tostring")
                     || (scalar(receiver) && receiver!=Type::string && source.token.text=="compareto")
