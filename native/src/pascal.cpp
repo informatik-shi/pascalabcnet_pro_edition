@@ -10241,7 +10241,7 @@ private:
                 }
             }
         }
-        for(auto& value:result->arguments)value=convert(std::move(value),element);
+        for(auto& value:result->arguments)value=convert_callable_argument(std::move(value),element,true);
         return result;
     }
     std::unique_ptr<hir::Expr> explicit_sequence_factory(const SyntaxExpr& source){
@@ -10258,7 +10258,7 @@ private:
         else for(auto& value:items->arguments){
             if(element==Type::text_file && value->type==Type::nil)throw Error("E_TYPE",location,
                 "Nil cannot be a Text file element","Nil не может быть элементом текстового файлового типа");
-            value=convert(std::move(value),element);
+            value=convert_callable_argument(std::move(value),element,true);
         }
         auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::sequence_snapshot;
         result->type=sequence_type(CompoundKind::sequence,element);result->location=location;result->left=std::move(items);
