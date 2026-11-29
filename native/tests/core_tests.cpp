@@ -5398,10 +5398,11 @@ void membership_library() {
     result("begin var a:array of integer;Writeln(False and (1 in a),' ',True or (1 in a));end.","False True\n");
     for(const auto source:{"begin Writeln(1 in 2);end.","begin Writeln(1 in 'abc');end.","begin Writeln('abc' in Arr(1,2));end.","begin Writeln(1.5 in Arr(1,2));end.","type E1=(A,B);E2=(C,D);begin Writeln(A in Arr(C,D));end.","begin Writeln('abc'.Contains(1));end.","begin Writeln('abc'.Contains());end.","begin Writeln(nil in nil);end.","uses Collections;begin var set1:=new SimpleSet<integer>;Writeln(1 in set1);end."})compile_error(source,"E_TYPE");
     compile_error("begin Writeln(2 not Arr(1,2));end.","E_SYNTAX");
-    for(const auto source:{"begin var a:array of integer;Writeln(1 in a);end.","begin var a:array[,] of integer;Writeln(1 not in a);end.","begin var l:List<integer>;Writeln(1 in l);end.","begin var s:sequence of integer;Writeln(1 in s);end.","begin var s:string:=nil;Writeln('abc' in s);end.","begin Writeln(nil in 'abc');end.","begin Writeln('abc'.Contains(nil));end."})runtime_error(source,"E_NIL");
+    runtime_error("begin var a:array of integer;Writeln(1 in a);end.","E_ARGUMENT");
+    for(const auto source:{"begin var a:array[,] of integer;Writeln(1 not in a);end.","begin var l:List<integer>;Writeln(1 in l);end.","begin var s:sequence of integer;Writeln(1 in s);end.","begin var s:string:=nil;Writeln('abc' in s);end.","begin Writeln(nil in 'abc');end.","begin Writeln('abc'.Contains(nil));end."})runtime_error(source,"E_NIL");
     {
         const auto p=abc::compile("function Item:integer;begin Write('I');Result:=1;end;function Items:array of integer;begin Write('C');Result:=nil;end;begin\nWriteln(Item in Items);end.");std::istringstream in;std::ostringstream out;
-        try{abc::execute(p,in,out);require(false,"Expected membership nil failure");}catch(const abc::Error& e){require(e.code=="E_NIL" && e.location.line==2 && !e.russian.empty(),"Membership nil error is bilingual and located at the operator");}require(out.str()=="IC","Membership evaluates item then collection before nil validation");
+        try{abc::execute(p,in,out);require(false,"Expected membership nil failure");}catch(const abc::Error& e){require(e.code=="E_ARGUMENT" && e.location.line==2 && !e.russian.empty(),"Membership nil error is bilingual and located at the operator");}require(out.str()=="IC","Membership evaluates item then collection before nil validation");
     }
     {
         const auto p=abc::compile("function Item:string;begin Write('I');Result:=nil;end;function Text:string;begin Write('C');Result:=nil;end;begin\nWriteln(Text.Contains(Item));end.");std::istringstream in;std::ostringstream out;

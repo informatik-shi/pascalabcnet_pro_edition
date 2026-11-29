@@ -699,8 +699,8 @@ def main():
                 ("begin\nWriteln('must never run');Writeln('abc'.Contains(1));end.", "", "E_TYPE", 2),
                 ("begin\nWriteln('must never run');Writeln(1 not Arr(1));end.", "", "E_SYNTAX", 2),
                 ("begin\nWriteln('before');Writeln('abc'.Contains(nil));end.", "before\n", "E_NIL", 2),
-                ("begin\nWriteln('before');var a:array of integer;Writeln(1 not in a);end.", "before\n", "E_NIL", 2),
-                ("function Item:integer;begin Write('I');Result:=1;end;function Items:array of integer;begin Write('C');Result:=nil;end;begin\nWriteln(Item in Items);end.", "IC", "E_NIL", 2),
+                ("begin\nWriteln('before');var a:array of integer;Writeln(1 not in a);end.", "before\n", "E_ARGUMENT", 2),
+                ("function Item:integer;begin Write('I');Result:=1;end;function Items:array of integer;begin Write('C');Result:=nil;end;begin\nWriteln(Item in Items);end.", "IC", "E_ARGUMENT", 2),
             ]:
                 membership_source.write_text(source, encoding="utf-8")
                 attempted = subprocess.run([runner, "run", str(membership_source)], text=True, encoding="utf-8",

@@ -8810,6 +8810,9 @@ private:
                     return compound_expression(Type::string,CompoundMethod::string_in,std::move(result->left),std::move(result->right),result->location);
                 if(compound(right)){
                     const auto shape=info(right,result->location);
+                    if(shape.kind==CompoundKind::array && shape.rank==1 && integer_type(shape.element)
+                        && integer_type(left) && left!=Type::uint64)
+                        return compound_expression(right,CompoundMethod::sequence_in,std::move(result->left),std::move(result->right),result->location);
                     if(shape.kind==CompoundKind::array && shape.rank==2)
                         return compound_expression(right,CompoundMethod::matrix_in,std::move(result->left),std::move(result->right),result->location);
                     if(shape.kind==CompoundKind::sequence || (enumerable_collection(shape) && shape.rank==1))
