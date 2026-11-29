@@ -8271,7 +8271,8 @@ private:
                     else throw Error("E_NAME",result->location,"Unknown linked list member '"+name+"'");
                 }
                 if (property && source.kind == SyntaxExprKind::member_call) throw Error("E_TYPE",result->location,"Linked property is not callable");
-                if (linked_text_method(method) && !text_scalar(type.element)) throw Error("E_UNSUPPORTED",result->location,"Linked list text output currently requires scalar elements");
+                if (linked_text_method(method) && !collection_element_text_supported(module_.types,type.element)) throw Error("E_UNSUPPORTED",result->location,"Linked list text output for this element type is not implemented",
+                    "Строковое представление связного списка с этим типом элементов ещё не перенесено");
                 const auto parameters = linked_parameters(receiver,type,method);
                 const auto output=linked_result(receiver,type,method);
                 if(!property && source.kind==SyntaxExprKind::field && ((callable_type(expected) && expected!=output)
@@ -8294,7 +8295,8 @@ private:
                 else if (name == "print") method = AssociationMethod::print;
                 else if (name == "println") method = AssociationMethod::println;
                 else throw Error("E_NAME",result->location,"Unknown AssocArray member '"+name+"'");
-                if (!text_scalar(type.key) || !text_scalar(type.element)) throw Error("E_UNSUPPORTED",result->location,"AssocArray text output currently requires scalar keys and values");
+                if (!collection_element_text_supported(module_.types,type.key) || !collection_element_text_supported(module_.types,type.element)) throw Error("E_UNSUPPORTED",result->location,"AssocArray text output for these key/value types is not implemented",
+                    "Строковое представление AssocArray с этими типами ключей и значений ещё не перенесено");
                 if(source.kind==SyntaxExprKind::field && callable_type(expected))
                     return collection_method_value(std::move(result->left),hir::ExprKind::association_call,
                         static_cast<std::size_t>(method),{},association_result(type,method),expected,result->location,method==AssociationMethod::to_string);
@@ -8322,7 +8324,8 @@ private:
                 if (source.kind == SyntaxExprKind::member_call && (method == BufferMethod::count || method == BufferMethod::capacity))
                     throw Error("E_TYPE",result->location,"Collection property is not callable");
                 const auto parameters = buffer_parameters(kind,element,method);
-                if (method >= BufferMethod::to_string && !text_scalar(element)) throw Error("E_UNSUPPORTED",result->location,"Collection text output currently requires scalar elements");
+                if (method >= BufferMethod::to_string && !collection_element_text_supported(module_.types,element)) throw Error("E_UNSUPPORTED",result->location,"Collection text output for this element type is not implemented",
+                    "Строковое представление коллекции с этим типом элементов ещё не перенесено");
                 const auto output=buffer_result(receiver,element,method);
                 if(source.kind==SyntaxExprKind::field && method!=BufferMethod::count && method!=BufferMethod::capacity
                     && ((callable_type(expected) && expected!=output) || (expected==Type::invalid && !parameters.empty()))){
@@ -8350,10 +8353,7 @@ private:
                 else if (name == "println") method = EndpointMethod::println;
                 else throw Error("E_NAME",result->location,"Unknown stack or queue method '"+name+"'");
                 const auto count = method == EndpointMethod::add ? 1U : 0U;
-                if (method >= EndpointMethod::to_string && !text_scalar(element)
-                    && (!compound(element) || (info(element,result->location).kind!=CompoundKind::object_class
-                        && info(element,result->location).kind!=CompoundKind::boxed_object
-                        && !(info(element,result->location).kind==CompoundKind::record && info(element,result->location).native_record==NativeRecord::none))))
+                if (method >= EndpointMethod::to_string && !collection_element_text_supported(module_.types,element))
                     throw Error("E_UNSUPPORTED",result->location,"Collection text output for this element type is not implemented",
                         "Строковое представление коллекции с этим типом элементов ещё не перенесено");
                 const auto output=endpoint_result(element,method);

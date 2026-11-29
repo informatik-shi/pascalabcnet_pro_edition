@@ -210,6 +210,16 @@ public:
 };
 }
 bool object_text_supported(const std::vector<TypeInfo>& types, Type type) { return supports(types,type,0); }
+bool collection_element_text_supported(const std::vector<TypeInfo>& types,Type type){
+    if(scalar(type))return true;
+    if(!compound(type))return false;
+    const auto index=static_cast<std::size_t>(type)-static_cast<std::size_t>(Type::first_compound);
+    if(index>=types.size())return false;
+    const auto& shape=types[index];
+    return shape.kind==CompoundKind::enumeration || shape.kind==CompoundKind::object_class
+        || shape.kind==CompoundKind::boxed_object
+        || (shape.kind==CompoundKind::record && shape.native_record==NativeRecord::none);
+}
 std::u16string object_text(Values& values, const Value& value, Type type, SourceLocation location,
     const ExecutionOptions& options,const NumberFormatSettings* settings) {
     return ObjectWriter(values,location,options,settings).render(value,type);
@@ -234,6 +244,13 @@ Value object_method_to_string(Values& values,const Value& value,const ExecutionO
             if(auto rendered=class_to_string_override(values,Value{object->items.front()},item.type,options))return std::move(*rendered);
     }
     return framework_object_text(values,value,object->type,options);
+}
+Value record_cell_to_string(Values& values,const std::shared_ptr<Cell>& cell,const ExecutionOptions& options){
+    if(!cell || !compound(cell->type) || type_info(values.program,cell->type).kind!=CompoundKind::record
+        || type_info(values.program,cell->type).native_record!=NativeRecord::none)
+        throw runtime_error(RuntimeError::invalid_bytecode,values.location);
+    if(auto rendered=class_to_string_override(values,Value{cell},cell->type,options))return std::move(*rendered);
+    return reflected_type_property(values.program,{cell->type},TypeOperation::full_name,values.location,options);
 }
 namespace {
 class FrameworkWriter {

@@ -1570,29 +1570,26 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
         case Op::linked_call:
             if (!compound(type) || instruction.operand > static_cast<std::size_t>(LinkedMethod::set_next)
                 || !linked_method_allowed(type_info(program,type).kind,static_cast<LinkedMethod>(instruction.operand))) invalid(instruction,"Invalid linked instruction");
-            if (linked_text_method(static_cast<LinkedMethod>(instruction.operand)) && !text_scalar(program,type_info(program,type).element)) invalid(instruction,"Linked text output requires scalar elements");
+            if (linked_text_method(static_cast<LinkedMethod>(instruction.operand)) && !collection_element_text_supported(program.types,type_info(program,type).element)) invalid(instruction,"Unsupported linked text element type");
             break;
         case Op::association_call:
             if (!compound(type) || type_info(program,type).kind != CompoundKind::association
                 || instruction.operand > static_cast<std::size_t>(AssociationMethod::println)) invalid(instruction,"Invalid AssocArray instruction");
             if (instruction.operand >= static_cast<std::size_t>(AssociationMethod::to_string)
-                && (!text_scalar(program,type_info(program,type).key) || !text_scalar(program,type_info(program,type).element))) invalid(instruction,"AssocArray text output requires scalar types");
+                && (!collection_element_text_supported(program.types,type_info(program,type).key) || !collection_element_text_supported(program.types,type_info(program,type).element))) invalid(instruction,"Unsupported AssocArray text key/value types");
             break;
         case Op::buffer_call:
             if (!compound(type) || instruction.operand > static_cast<std::size_t>(BufferMethod::println)
                 || !buffer_method_allowed(type_info(program,type).kind,static_cast<BufferMethod>(instruction.operand)))
                 invalid(instruction,"Invalid buffer collection instruction");
-            if (instruction.operand >= static_cast<std::size_t>(BufferMethod::to_string) && !text_scalar(program,type_info(program,type).element))
-                invalid(instruction,"Collection text output requires scalar elements");
+            if (instruction.operand >= static_cast<std::size_t>(BufferMethod::to_string) && !collection_element_text_supported(program.types,type_info(program,type).element))
+                invalid(instruction,"Unsupported collection text element type");
             break;
         case Op::endpoint_call: {
             if (!compound(type) || !endpoint_collection(type_info(program,type).kind)
                 || instruction.operand > static_cast<std::size_t>(EndpointMethod::println)) invalid(instruction,"Invalid stack or queue instruction");
             const auto element=type_info(program,type).element;
-            if (instruction.operand >= static_cast<std::size_t>(EndpointMethod::to_string) && !text_scalar(program,element)
-                && (!compound(element) || (type_info(program,element).kind!=CompoundKind::object_class
-                    && type_info(program,element).kind!=CompoundKind::boxed_object
-                    && !(type_info(program,element).kind==CompoundKind::record && type_info(program,element).native_record==NativeRecord::none))))
+            if (instruction.operand >= static_cast<std::size_t>(EndpointMethod::to_string) && !collection_element_text_supported(program.types,element))
                 invalid(instruction,"Unsupported collection text element type");
             break;
         }

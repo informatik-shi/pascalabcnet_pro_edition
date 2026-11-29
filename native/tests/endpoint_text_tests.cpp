@@ -31,6 +31,25 @@ int main(){
     std::istringstream in;std::ostringstream out;
     error([&]{abc::execute(broken,in,out);},"E_DIV_ZERO");
     check(out.str()=="callback","Record callback failure must preserve its output without partial collection text");
-    if(!failures)std::cout<<"Stack/Queue record and Object formatting errors, limits and cancellation verified\n";
+    for(const auto family:{"DynArray","SimpleSet","LinkedList"}){
+        const auto add=std::string_view(family)=="LinkedList" ? "AddLast" : "Add";
+        auto missing=abc::compile(std::string("uses Collections;begin var items:=new Collections.")+family+"<Object>;items."+add+"(nil);Writeln(items.ToString);end.");
+        std::istringstream source;std::ostringstream sink;
+        error([&]{abc::execute(missing,source,sink);},"E_NIL");
+        check(sink.str().empty(),"Nil collection Object must fail before collection output");
+        auto looping=abc::compile(std::string("uses Collections;type R=record function ToString:string;override;begin while True do begin end;end;end;begin var item:R;var items:=new Collections.")
+            +family+"<R>;items."+add+"(item);var saved:()->string:=items.ToString;Writeln(saved());end.");
+        abc::ExecutionOptions options;options.instruction_limit=2000;
+        error([&]{abc::execute(looping,source,sink,options);},"E_LIMIT");
+        std::size_t polls=0;options.instruction_limit=1000000;options.cancelled=[&]{return ++polls>2;};
+        error([&]{abc::execute(looping,source,sink,options);},"E_CANCELLED");
+    }
+    for(const auto source:{"uses Collections;begin var items:=new Collections.AssocArray<Object,integer>;items[nil]:=1;Writeln(items.ToString);end.",
+        "uses Collections;begin var items:=new Collections.AssocArray<integer,Object>;items[1]:=nil;Writeln(items.ToString);end."}){
+        auto p=abc::compile(source);std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(p,input,output);},"E_NIL");
+        check(output.str().empty(),"Nil AssocArray key/value must fail before collection output");
+    }
+    if(!failures)std::cout<<"Collections compound text errors, saved callbacks, limits and cancellation verified\n";
     return failures ? 1 : 0;
 }

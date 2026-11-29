@@ -7590,7 +7590,7 @@ void buffer_collections() {
     compile_error("uses Collections; begin var s:=new SimpleSet<integer>; s[0]:=1; end.","E_TYPE");
     compile_error("uses Collections; procedure P(var x:integer); begin end; begin var d:=new DynArray<integer>(1); P(d[0]); end.","E_TYPE");
     compile_error("uses Collections; type P=record x:integer; end; begin var d:=new DynArray<P>(1); d[0].x:=1; end.","E_TYPE");
-    compile_error("uses Collections; type P=record x:integer; end; begin var s:=new SimpleSet<P>; s.Print; end.","E_UNSUPPORTED");
+    result("program BufferRecordPrint;uses Collections;type P=record x:integer;end;begin var s:=new SimpleSet<P>;var item:P;s.Add(item);s.Print;end.","BufferRecordPrint.P ");
     auto program=abc::compile("uses Collections; begin var d:=new DynArray<integer>(1); writeln(d[0]); end.");
     for (auto& instruction:program.code) if (instruction.op==abc::Op::buffer_call) instruction.operand=999;
     error([&]{abc::verify(program);},"E_BYTECODE");
@@ -7673,7 +7673,7 @@ void linked_collections() {
     compile_error("uses Collections; begin var n:=new LinkedListNode<integer>(1,nil,nil); n.Next:=nil; end.","E_TYPE");
     compile_error("uses Collections; begin var l:=new LinkedList<integer>; l.First(); end.","E_TYPE");
     compile_error("uses Collections; begin var l:=new LinkedList<integer>; writeln(l.Count); end.","E_NAME");
-    compile_error("uses Collections; type P=record x:integer; end; begin var l:=new LinkedList<P>; l.Print; end.","E_UNSUPPORTED");
+    result("program BufferRecordPrint;uses Collections;type P=record x:integer;end;begin var l:=new LinkedList<P>;var item:P;l.AddLast(item);l.Print;end.","BufferRecordPrint.P ");
     compile_error("uses Collections; procedure P(var x:integer); begin end; begin var l:=new LinkedList<integer>; l.AddLast(1); P(l.First.Value); end.","E_TYPE");
     const std::string cycle="uses Collections; begin var l:=new LinkedList<integer>; l.AddLast(1); l.AddLast(2); var n:=new LinkedListNode<integer>(4,l.Last,l.First); l.AddBefore(n,3); l.ToString; end.";
     abc::ExecutionOptions limits; limits.instruction_limit=200;

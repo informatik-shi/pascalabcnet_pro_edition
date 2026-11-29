@@ -203,7 +203,7 @@ constexpr std::u16string_view file_newline=
 #endif
 
 void append_collection_text(Values& values,std::u16string& text, const Value& value, const Instruction& instruction,
-    const ExecutionOptions& options,bool concatenate=false) {
+    const ExecutionOptions& options,bool concatenate=false,const std::shared_ptr<Cell>& record_cell={}) {
     const auto& program=values.program;
     if (!concatenate && std::holds_alternative<NilString>(value)) trap(instruction,RuntimeError::nil_reference);
     const auto type=value_type(value);
@@ -215,6 +215,7 @@ void append_collection_text(Values& values,std::u16string& text, const Value& va
             if(!concatenate)trap(instruction,RuntimeError::nil_reference);
         }else part=type_info(program,type).kind==CompoundKind::boxed_object
             ? std::u16string(string_text(object_method_to_string(values,value,options)))
+            : record_cell ? std::u16string(string_text(record_cell_to_string(values,record_cell,options)))
             : framework_object_text(values,value,type,options);
     }else if(compound(type) && type_info(program,type).kind==CompoundKind::object_class){
         const auto& object=std::get<std::shared_ptr<Aggregate>>(value);
@@ -1215,7 +1216,8 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
                 }
             } else {
                 std::u16string text;
-                for (std::size_t i=0;i<target->items.size();i+=2) {
+                const auto size=target->items.size();
+                for (std::size_t i=0;i<size;i+=2) {
                     append_collection_text(values,text,target->items[i]->value,instruction,options);
                     append_collection_text(values,text,target->items[i+1]->value,instruction,options);
                     // Original AssocArray uses CRLF, including on non-Windows hosts.
@@ -1280,7 +1282,11 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
             case BufferMethod::set: values.write(target->items[index()],arguments[1]); break;
             case BufferMethod::to_string: case BufferMethod::print: case BufferMethod::println: {
                 std::u16string text;
-                for (std::size_t i=0;i<target->count;++i) append_collection_text(values,text,target->items[i]->value,instruction,options);
+                const auto size=target->count;
+                for (std::size_t i=0;i<size;++i){
+                    const auto item=target->items[i];
+                    append_collection_text(values,text,item->value,instruction,options,false,item);
+                }
                 if (method == BufferMethod::to_string) stack.emplace_back(std::move(text));
                 else { write(text,instruction); if (method == BufferMethod::println) write(u"\n",instruction); }
                 break;
