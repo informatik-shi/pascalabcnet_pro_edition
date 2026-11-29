@@ -2,6 +2,10 @@
 #include "abc/core.hpp"
 
 namespace abc {
+inline bool object_user_interface_payload(const std::vector<TypeInfo>& types,Type type){
+    return compound(type) && static_cast<unsigned>(type)-64U<types.size()
+        && types[static_cast<unsigned>(type)-64U].kind==CompoundKind::user_interface;
+}
 // These native CLR reference families retain their identity in Object slots.
 // Keep value-record and array admission in the existing shared predicates.
 inline bool native_object_reference_payload(const std::vector<TypeInfo>& types,Type type){

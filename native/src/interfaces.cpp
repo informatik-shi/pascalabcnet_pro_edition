@@ -5,6 +5,9 @@
 #include "record_interface.hpp"
 #include "callable_identity.hpp"
 #include "nongeneric_comparable.hpp"
+#include "object_payload.hpp"
+#include "comparison.hpp"
+#include "enumeration.hpp"
 #include <array>
 #include <set>
 namespace abc {
@@ -191,6 +194,8 @@ bool interface_cast_valid(const Program& p,Type from,Type to,bool checked){
  if(callable_compatible(p.types,from,to))return true;
  if(interface_compatible(p.types,from,to))return true;
  if(checked && class_reference_compatible(p.types,to,from))return true;
+ if(checked && valid(p.types,from) && info(p.types,from).kind==CompoundKind::boxed_object
+    && object_user_interface_payload(p.types,to))return true;
  if(!checked || !valid(p.types,from) || !valid(p.types,to) || !interface_kind(info(p.types,from)))return false;
  return interface_kind(info(p.types,to)) || ((info(p.types,to).kind==CompoundKind::object_class || info(p.types,to).kind==CompoundKind::record || info(p.types,to).kind==CompoundKind::array || info(p.types,to).kind==CompoundKind::list || info(p.types,to).kind==CompoundKind::hash_set || info(p.types,to).kind==CompoundKind::sorted_set || dictionary_kind(info(p.types,to).kind) || info(p.types,to).kind==CompoundKind::dictionary_keys || info(p.types,to).kind==CompoundKind::dictionary_values) && interface_compatible(p.types,to,from));
 }
@@ -241,6 +246,28 @@ Value interface_cast(Values& values,Type from,Type to,bool checked,const Value& 
  if(!interface_cast_valid(values.program,from,to,checked))throw runtime_error(RuntimeError::invalid_bytecode,values.location);
  if(callable_compatible(values.program.types,from,to))return callable_conversion(values,to,value,checked);
  auto object=std::get<std::shared_ptr<Aggregate>>(value);if(!object || object->nil){if(type_info(values.program,to).kind==CompoundKind::record)throw runtime_error(RuntimeError::nil_reference,values.location);return values.zero(to);}
+ if(type_info(values.program,from).kind==CompoundKind::boxed_object){
+  if(!object->items.empty()){
+   if(nongeneric_comparable_type(type_info(values.program,to))){
+    const auto payload_type=object->items.front()->type;
+    const bool native=compound(payload_type) && type_info(values.program,payload_type).kind==CompoundKind::record
+        && type_info(values.program,payload_type).native_record!=NativeRecord::none
+        && default_comparable(values.program.types,payload_type);
+    if(scalar(payload_type) || enumeration(values.program,payload_type) || native
+       || (compound(payload_type) && type_info(values.program,payload_type).kind==CompoundKind::tuple))
+     throw Error("E_UNSUPPORTED",values.location,"Builtin Object/IComparable adapters are not ported yet",
+         "Адаптеры встроенных типов между Object и IComparable ещё не перенесены");
+   }
+   const auto* payload=std::get_if<std::shared_ptr<Aggregate>>(&object->items.front()->value);
+   if(payload && *payload && !(*payload)->nil && interface_compatible(values.program.types,(*payload)->type,to)){
+    // The interface refers to this existing Object box, not a second record copy.
+    if(type_info(values.program,(*payload)->type).kind==CompoundKind::record)(*payload)->boxed=true;
+    return *payload;
+   }
+  }
+  throw Error("E_CAST",values.location,"Object does not implement the requested interface",
+      "Объект не реализует требуемый интерфейс");
+ }
  if(object->type==to&&type_info(values.program,to).kind!=CompoundKind::record)return object;
  if(record_box_identity(object.get())!=object.get())object=object->sequence->source;
  if(object->sequence && object->sequence->source && (object->sequence->provider==SequenceProvider::user_source||object->sequence->provider==SequenceProvider::array||object->sequence->provider==SequenceProvider::list||object->sequence->provider==SequenceProvider::hash_set||object->sequence->provider==SequenceProvider::sorted_set||object->sequence->provider==SequenceProvider::sorted_dictionary||dictionary_provider(object->sequence->provider)))object=object->sequence->source;

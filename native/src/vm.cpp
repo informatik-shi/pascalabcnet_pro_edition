@@ -1491,7 +1491,7 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
             break;
         }
         case Op::object_cast: {
-            const auto payload=static_cast<Type>(instruction.operand>>1U);
+            auto payload=static_cast<Type>(instruction.operand>>1U);
             auto value=pop();
             if (instruction.operand&1U) {
                 const auto& object=std::get<std::shared_ptr<Aggregate>>(value);
@@ -1512,8 +1512,12 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
                     && (!class_reference || !class_reference_compatible(program.types,item->type,payload))))
                     throw Error("E_CAST",instruction.location,"Object cannot be converted to the requested type",
                         "Нельзя привести object к запрошенному типу");
-                stack.push_back(values.copy(item->value));
+                stack.push_back(typed_value_copy(values,payload,item->value));
             } else {
+                if(object_user_interface_payload(program.types,payload)){
+                    const auto& target=std::get<std::shared_ptr<Aggregate>>(value);
+                    if(target && !target->nil)payload=target->type;
+                }
                 stack.push_back(values.box_value(instruction.type,payload,std::move(value)));
             }
             break;

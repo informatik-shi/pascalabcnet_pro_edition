@@ -5991,7 +5991,8 @@ private:
     }
     bool object_payload_type(Type type) const {
         return scalar(type) || type==Type::type_descriptor || nrbf_array_type(module_.types,type)
-            || valid_class_ancestry(module_.types,type) || native_object_payload(module_.types,type);
+            || valid_class_ancestry(module_.types,type) || native_object_payload(module_.types,type)
+            || object_user_interface_payload(module_.types,type);
     }
     std::unique_ptr<hir::Expr> object_conversion(std::unique_ptr<hir::Expr> input,Type type,Type object) {
         auto result=std::make_unique<hir::Expr>();
@@ -8469,7 +8470,8 @@ private:
                     || shape.kind==CompoundKind::record || valid_class_ancestry(module_.types,type)
                     || native_object_reference_payload(module_.types,type))cast=type;
             }
-        }else if(source.token.text=="realrange")cast=real_interval_record();
+        }else if(source.token.text=="icomparable")cast=nongeneric_comparable();
+        else if(source.token.text=="realrange")cast=real_interval_record();
         else if(source.token.text=="intrange" || source.token.text=="charrange")
             cast=ordinal_range_record(source.token.text=="intrange" ? Type::integer : Type::character);
         else if(source.token.text=="action0")cast=function_type(Type::unit,{},result.location);
@@ -8487,7 +8489,9 @@ private:
         if(cast==Type::invalid)return false;
         if(source.arguments.size()!=1)throw Error("E_TYPE",result.location,callable_type(cast) ? "Callable constructor requires one matching routine value" : "Interface conversion requires one value");
         auto input=expression(*source.arguments[0],cast);
-        if(boxed_object(input->type,result.location)
+        if(boxed_object(input->type,result.location) && object_user_interface_payload(module_.types,cast)){
+            input=interface_conversion(std::move(input),cast,true);
+        }else if(boxed_object(input->type,result.location)
             && (valid_class_ancestry(module_.types,cast) || native_object_payload(module_.types,cast))){
             const auto object=input->type;
             input=object_conversion(std::move(input),cast,object);
