@@ -8,6 +8,7 @@
 #include "type_names.hpp"
 #include "optional_attribute.hpp"
 #include "value_hash.hpp"
+#include "equality.hpp"
 #include <set>
 #include <tuple>
 #include <limits>
@@ -490,6 +491,14 @@ void verify_property_metadata(const Program& program) {
 std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeInfo>& types,Type owner,ReflectionMethod method) {
     if(!compound(owner) || static_cast<unsigned>(owner)-64U>=types.size())return {};
     using M=ReflectionMethod;
+    if(method==M::metadata_equals || method==M::metadata_hash){
+        const auto& shape=types[static_cast<unsigned>(owner)-64U];
+        if(!parameter_info_shape(shape) && !member_info_shape(shape) && !property_info_shape(types,shape))return {};
+        if(method==M::metadata_hash)return ReflectionSignature{{owner},Type::integer};
+        const auto object=named_type(types,"object");
+        if(object==Type::invalid || types[static_cast<unsigned>(object)-64U].kind!=CompoundKind::boxed_object)return {};
+        return ReflectionSignature{{owner,object},Type::boolean};
+    }
     if(parameter_info_shape(types[static_cast<unsigned>(owner)-64U])){
         if(method==M::attributes || method==M::attributes_typed || method==M::is_defined){
             const auto object=named_type(types,"object"),objects=array_type(types,object),optional=named_type(types,optional_attribute_name);
@@ -594,6 +603,13 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
     using M=ReflectionMethod;
     const auto& types=values.program.types;
     const auto signature=*reflection_signature(types,owner,method);
+    if(method==M::metadata_equals || method==M::metadata_hash){
+        const auto& receiver=require_property(values,arguments[0]);
+        if(method==M::metadata_hash)return equality_hash(values,receiver.type,arguments[0],options);
+        const auto object=signature.parameters[1];
+        const auto boxed=values.box_value(object,receiver.type,arguments[0]);
+        return equality_value(values,object,boxed,arguments[1],options);
+    }
     if(parameter_info_shape(type_info(values.program,owner))){
         const auto& metadata=require_property(values,arguments[0]);
         const auto reflected=std::get<ReflectedType>(metadata.items[0]->value);

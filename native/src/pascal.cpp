@@ -3023,6 +3023,10 @@ private:
             if(source.token.text=="isdefined")method=M::is_defined;
             if(source.token.text=="tostring")method=M::to_string;
         }
+        if(!descriptor){
+            if(source.token.text=="equals")method=M::metadata_equals;
+            if(source.token.text=="gethashcode")method=M::metadata_hash;
+        }
         if(!method)return false;
         if(property && source.kind!=SyntaxExprKind::field)throw Error("E_TYPE",result.location,
             "Reflection property cannot be called","Свойство отражения нельзя вызвать как подпрограмму");
@@ -3037,16 +3041,21 @@ private:
         const auto bound=reflection_signature(module_.types,owner,*method);
         if(!bound)throw Error("E_TYPE",result.location,"This member is unavailable on the static reflection type",
             "Этот член недоступен у статического типа метаданных отражения");
-        if(descriptor && source.kind==SyntaxExprKind::field && callable_type(expected)
-            && (*method==M::type_element || *method==M::type_array_rank)){
+        if(source.kind==SyntaxExprKind::field && callable_type(expected)
+            && ((descriptor && (*method==M::type_element || *method==M::type_array_rank))
+                || (!descriptor && (*method==M::metadata_equals || *method==M::metadata_hash)))){
+
             const auto location=result.location;const auto output=bound->result;
-            auto value=native_method_value(std::move(result.left),{},output,expected,location,
-                [owner,operation=*method,output,location](auto self,auto){
+            std::vector<CallableParameter> parameters;
+            for(std::size_t n=1;n<bound->parameters.size();++n)parameters.push_back({bound->parameters[n],false,false});
+            auto value=native_method_value(std::move(result.left),std::move(parameters),output,expected,location,
+                [owner,operation=*method,output,location](auto self,auto arguments){
                     auto call=std::make_unique<hir::Expr>();call->kind=hir::ExprKind::reflection_call;
                     call->location=location;call->type=output;call->operation_type=owner;
-                    call->local=static_cast<std::size_t>(operation);call->arguments.push_back(std::move(self));return call;
+                    call->local=static_cast<std::size_t>(operation);call->arguments.push_back(std::move(self));
+                    for(auto& argument:arguments)call->arguments.push_back(std::move(argument));return call;
                 },true);
-            module_.routines[value->local].signature.name="$stdlib.bound_type_metadata_"+std::to_string(value->local);
+            module_.routines[value->local].signature.name=(descriptor ? "$stdlib.bound_type_metadata_" : "$stdlib.bound_member_metadata_")+std::to_string(value->local);
             result=std::move(*value);return true;
         }
         const auto& signature=*bound;
