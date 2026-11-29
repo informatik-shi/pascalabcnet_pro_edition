@@ -28,6 +28,23 @@ int main(){
     check(box,"Expected interface/Object boxing instruction");error([&]{abc::verify(invalid);},"E_BYTECODE");
     invalid=p;for(auto& instruction:invalid.code)if(instruction.op==abc::Op::interface_cast){instruction.operand&=~std::size_t{1};cast=true;}
     check(cast,"Object/interface cast must carry a checked flag");error([&]{abc::verify(invalid);},"E_BYTECODE");
-    if(!failures)std::cout<<"Interface/Object checked casts, incompatible payloads, implicit rejection and boxing metadata verified\n";
+    {
+        auto nilOutput=abc::compile(prefix+"begin var target:IValue;Writeln(target);end.");
+        std::istringstream in;std::ostringstream out;abc::execute(nilOutput,in,out);
+        check(out.str()=="nil\n","A nil user interface must render nil");
+    }
+    for(const auto call:{"Writeln(target)","Writeln(Arr&<IValue>(target))","Arr&<IValue>(target).Print"}){
+        const auto looping=abc::compile(prefix+"type R=record(IValue)public function Add(value:integer):integer:=value;function ToString:string;override;begin while True do begin end;end;end;begin var item:R;var target:IValue:=item;"+call+";end.");
+        abc::ExecutionOptions options;options.instruction_limit=2000;
+        std::istringstream in;std::ostringstream out;
+        error([&]{abc::execute(looping,in,out,options);},"E_LIMIT");
+        std::size_t polls=0;options.instruction_limit=1000000;options.cancelled=[&]{return ++polls>2;};
+        error([&]{abc::execute(looping,in,out,options);},"E_CANCELLED");
+    }
+    for(const auto source:{
+        "type R=record data:^integer;end;begin var item:R;var boxed:Object:=item;Writeln(boxed);end.",
+        "type IValue=interface function ReadValue:integer;end;R=record(IValue)public data:^integer;function ReadValue:integer:=0;end;begin var item:R;var target:IValue:=item;Writeln(target);end."})
+        error([&]{run(source);},"E_UNSUPPORTED");
+    if(!failures)std::cout<<"Interface/Object casts, Pascal output, limits and boxing metadata verified\n";
     return failures ? 1 : 0;
 }

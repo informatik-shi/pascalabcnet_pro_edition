@@ -60,7 +60,8 @@ bool supports(const std::vector<TypeInfo>& types,Type type,unsigned depth,const 
     const auto& info=types[index];
     if(dictionary_enumerator_type(info) || collection_enumerator_type(info))return false;
     if(info.kind==CompoundKind::empty_collection || info.kind==CompoundKind::boxed_object
-        || info.kind==CompoundKind::object_class || info.kind==CompoundKind::ini_file)return true;
+        || info.kind==CompoundKind::object_class || info.kind==CompoundKind::ini_file
+        || info.kind==CompoundKind::user_interface)return true;
     if(info.kind==CompoundKind::fixed_array)return supports(types,info.element,depth+1,record_text);
     if (school_ip_kind(info.kind) || info.kind==CompoundKind::enumeration) return true;
     if (info.kind==CompoundKind::record || info.kind==CompoundKind::tuple) {
@@ -120,8 +121,17 @@ class ObjectWriter {
             const auto& set=std::get<NewSetValue>(data);const auto& hash=std::get<std::shared_ptr<Aggregate>>(set.storage->value);
             if(!hash || hash->nil)append(u"{}");else value(set.storage->value,set.storage->type);return;
         }
+        if(info.kind==CompoundKind::record && !object_text_supported(program,type))
+            throw Error("E_UNSUPPORTED",location,"Formatting this record type is not supported",
+                "Форматирование записи с этими типами полей ещё не перенесено");
         const auto object=std::get<std::shared_ptr<Aggregate>>(data);
         if (!object || object->nil) { append(u"nil"); return; }
+        if(info.kind==CompoundKind::user_interface){
+            if(type_info(program,object->type).kind==CompoundKind::user_interface)
+                throw runtime_error(RuntimeError::invalid_bytecode,location);
+            value(data,object->type,boxed_record && boxed_record->type==object->type ? boxed_record : std::shared_ptr<Cell>{});
+            return;
+        }
         if(database_null_type(info))return;
         if (info.kind==CompoundKind::boxed_object) {
             if (object->items.empty()) append(u"()");
