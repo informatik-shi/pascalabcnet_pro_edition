@@ -352,7 +352,7 @@ void windows1251_standard_functions() {
     result("function Factory:byte->char;begin Result:=ChrWindows;end;begin var f:=Factory();Writeln(f(192));end.","А\n");
     result("begin var f:=PABCSystem.ChrWindows;Writeln(f(192));end.","А\n");
     result("begin var factory:()->byte->char:=()->ChrWindows;var f:=factory();Writeln(f(192));end.","А\n");
-    result("begin var a:byte->char:=ChrWindows;var b:byte->char:=ChrWindows;var c:byte->char:=ChrAnsi;Writeln(a=b,' ',a=c);end.","True False\n");
+    result("begin var a:byte->char:=ChrWindows;var b:byte->char:=ChrWindows;var c:byte->char:=ChrAnsi;Writeln(a=b,' ',a=c);end.","False False\n");
     result("begin var a:=Arr(byte(192),byte(255));Writeln(a.Select(ChrWindows).JoinToString,' ',a.Select(PABCSystem.ChrWindows).JoinToString);end.","Ая Ая\n");
 }
 
@@ -2211,7 +2211,7 @@ procedure Save(x:integer); begin total:=x; end;
 procedure AddOne; begin Inc(total); end;
 begin var f:F:=Twice; var p:P:=Save; var z:Z:=Seven; var t:Tick:=AddOne;
 p(f(z())); t; Writeln(total,' ',f=Twice,' ',default(integer->integer)=nil);
-end.)","15 True True\n");
+end.)","15 False True\n");
     result(R"(type Pair=(integer,real)->real; TextMap=string → string;
 function Add(x:integer;y:real):real; begin Result:=x+y; end;
 function Echo(s:string):string; begin Result:=s+s; end;
@@ -2265,14 +2265,14 @@ function Make:F; begin Result:=Twice; end;
 begin var f:F:=Twice; var g:=Twice; var p:P:=Add; var n:=4; p(n);
 Writeln(f(n),' ',g(5),' ',Apply(Twice,6),' ',Make()(8),' ',f.Invoke(9));
 var a:=Arr(Twice,Twice); Writeln(a[0](10),' ',a[0]=a[1],' ',f=g);
-end.)","14 10 12 16 18\n20 True False\n");
+end.)","14 10 12 16 18\n20 False False\n");
     result(R"(type F=function:integer; P=procedure;
 var count:integer;
 function Next:integer; begin Inc(count); Result:=count; end;
 procedure Tick; begin Inc(count); end;
 procedure Use(f:F;p:P); begin Writeln(f()); p; end;
 begin var f:F:=Next; var p:P:=Tick; Writeln(count); Use(Next,Tick);
-var n:integer:=f; Writeln(n,' ',count); var g:F:=f; Writeln(f=g,' ',f=nil,' ',nil<>p); Assert(f=Next);
+var n:integer:=f; Writeln(n,' ',count); var g:F:=f; Writeln(f=g,' ',f=nil,' ',nil<>p); Assert(EqualityComparer<F>.Default.Equals(f,Next));
 end.)","0\n1\n3 3\nTrue False True\n");
     result(R"(type F=function(x:integer):integer; Box=record f:F; end;
 function IncOne(x:integer):integer; begin Result:=x+1; end;

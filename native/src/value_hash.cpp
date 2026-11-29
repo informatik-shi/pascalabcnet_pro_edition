@@ -62,6 +62,7 @@ bool value_equal(ValueHashWork& work,const Value& a,const Value& b,bool dispatch
     if(const auto* x=std::get_if<std::u16string>(&a)){const auto* y=std::get_if<std::u16string>(&b);if(!y || x->size()!=y->size())return false;for(std::size_t i=0;i<x->size();++i){work.step();if((*x)[i]!=(*y)[i])return false;}return true;}
     if(const auto* x=std::get_if<std::shared_ptr<Aggregate>>(&a)){
         const auto& left=record_box_value(*x);const auto& y=record_box_value(std::get<std::shared_ptr<Aggregate>>(b));const auto& shape=type_info(work.values.program,left->type);const auto kind=shape.kind;
+        if(kind==CompoundKind::callable)return callable_equal(*left,*y);
         if(dispatch_override && !left->nil && !y->nil)if(const auto result=object_identity_override(work.values,a,&b))return std::get<bool>(*result);
         if(kind==CompoundKind::boxed_object && !left->nil && !y->nil && !left->items.empty() && !y->items.empty()){
             const auto& first=*left->items.front();const auto& second=*y->items.front();

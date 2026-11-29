@@ -21,6 +21,17 @@ int main(){
         "type T=Tuple<integer>;begin var value:T:=(1,'text');end."})
         error([&]{abc::compile(source);},"E_TYPE");
     error([&]{abc::compile("type T=Tuple<integer,integer,integer,integer,integer,integer,integer,integer>;begin end.");},"E_UNSUPPORTED");
+    for(const auto source:{"begin Tuple.Create();end.","begin Tuple.Create&<integer>();end.","begin Tuple.Create(nil);end.",
+        "begin Tuple.Create&<integer,string>(1);end.",
+        "type T=Tuple<integer>;begin var f:integer->T:=Tuple.Create;end.",
+        "type T=Tuple<integer>;begin var f:int64->T:=Tuple.Create&<integer>;end.",
+        "type T=Tuple<int64>;begin var f:integer->T:=Tuple.Create&<integer>;end.",
+        "type S=string[3];T=Tuple<S>;begin end.",
+        "type P=^integer;T=Tuple<P>;begin end.",
+        "type S=string[3];begin var value:S;Tuple.Create(value);end.",
+        "type P=^integer;begin var value:P;Tuple.Create(value);end."})
+        error([&]{abc::compile(source);},"E_TYPE");
+    error([&]{abc::compile("begin Tuple.Create(1,2,3,4,5,6,7,8);end.");},"E_UNSUPPORTED");
     for(const auto source:{
         "begin var value:Tuple<integer>;Writeln(value.Item1);end.",
         "begin var value:Tuple<integer>;var method:()->integer:=value.GetHashCode;end.",

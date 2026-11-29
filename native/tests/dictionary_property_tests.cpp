@@ -35,7 +35,7 @@ void lambdas(){
  while(std::getline(input,row)){if(!row.empty()&&row.back()=='\r')row.pop_back();if(row.empty())continue;const auto f=split(row);if(f.size()!=3){check(false,"Malformed property lambda row");continue;}
   const bool dictionary=f[0]=="0",list=f[0]=="1";const std::string type=dictionary?"Dictionary<integer,integer>":list?"List<integer>":"Holder";
   const std::string initializer=dictionary?"DictInt((1,2))":list?"Lst(2)":"new Holder";const std::string index=dictionary?"[1]":list?"[0]":".Value";
-  const std::string source="type Holder=class public n:integer:=2;property Value:integer read n write n;end;var callbacks:List<integer->integer>;d:"+type+";function Receiver(f:integer->integer):"+type+";begin callbacks.Add(f);Result:=d;end;procedure Exercise;begin var bias:=7;callbacks:=new List<integer->integer>;d:="+initializer+";Receiver(x->x+"+(f[1]=="0"?"1":"bias")+")"+index+"+=5;Writeln(d"+index+",' ',callbacks.Count,' ',callbacks[0]=callbacks[1],' ',callbacks[0](1));end;begin Exercise;end.";
+  const std::string source="type Holder=class public n:integer:=2;property Value:integer read n write n;end;var callbacks:List<integer->integer>;d:"+type+";function Receiver(f:integer->integer):"+type+";begin callbacks.Add(f);Result:=d;end;procedure Exercise;begin var bias:=7;callbacks:=new List<integer->integer>;d:="+initializer+";Receiver(x->x+"+(f[1]=="0"?"1":"bias")+")"+index+"+=5;Writeln(d"+index+",' ',callbacks.Count,' ',EqualityComparer<integer->integer>.Default.Equals(callbacks[0],callbacks[1]),' ',callbacks[0](1));end;begin Exercise;end.";
   result(source,decode(f[2]));++rows;
  }check(rows==6,"All captured and noncapturing property lambda cases checked");
 }

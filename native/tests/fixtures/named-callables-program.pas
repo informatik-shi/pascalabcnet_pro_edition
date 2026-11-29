@@ -53,5 +53,5 @@ begin
  if operation=14 then foreach var t in Arr(typeof(MiXeDP),typeof(OtherF),typeof(RefP),typeof(RefF),typeof(ProcP),typeof(ProcF)) do begin Writeln(t.Name);Writeln(t.FullName);Writeln(t.Namespace);Writeln(t.AssemblyQualifiedName);end;
  if operation=15 then begin Writeln(typeof(MiXeDP)=typeof(Modern));Writeln(typeof(Modern)=typeof(Func<integer,boolean>));Writeln(typeof(Modern).Name);Writeln(new HashSet<System.Type>(Arr(typeof(P),typeof(F),typeof(Modern))).Count);Writeln(typeof(array of MiXeDP).Name);Writeln(typeof(List<MiXeDP>).FullName);end;
  if operation=16 then begin var p:RefP:=Bump;var f:RefF:=p;var n:=argument;f(n);var back:RefP:=f;Writeln(n,' ',calls,' ',back=p);Writeln(f.GetType.Name,' ',f.GetType=typeof(RefF));var nilValue:RefP;var empty:RefF:=nilValue;Writeln(empty=nil);end;
- if operation=17 then begin var p:ProcP:=Pulse;var q:ProcP:=Pulse;var a:ProcF:=p;var b:ProcF:=p;var c:ProcF:=q;a();Writeln(calls,' ',a=b,' ',a=c);Writeln(new HashSet<ProcF>(Arr(a,b,c)).Count);Writeln(a.GetType.Name);end;
+ if operation=17 then begin var p:ProcP:=Pulse;var q:ProcP:=Pulse;var a:ProcF:=p;var b:ProcF:=p;var c:ProcF:=q;a();Writeln(calls,' ',EqualityComparer<ProcF>.Default.Equals(a,b),' ',EqualityComparer<ProcF>.Default.Equals(a,c));Writeln(new HashSet<ProcF>(Arr(a,b,c)).Count);Writeln(a.GetType.Name);end;
 end.

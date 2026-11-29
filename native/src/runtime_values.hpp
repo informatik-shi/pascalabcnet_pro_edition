@@ -180,7 +180,7 @@ struct Values {
             if (kind==CompoundKind::sequence && !(*a)->nil && !b->nil && (*a)->sequence && b->sequence
                 && (collection_sequence((*a)->sequence->provider) || (*a)->sequence->provider==SequenceProvider::hash_set || dictionary_provider((*a)->sequence->provider)) && (collection_sequence(b->sequence->provider) || b->sequence->provider==SequenceProvider::hash_set || dictionary_provider(b->sequence->provider)))
                 return (*a)->sequence->source==b->sequence->source;
-            if (kind==CompoundKind::callable) return callable_equal(**a,*b);
+            if (kind==CompoundKind::callable) return ((*a)->nil && b->nil) || *a==b;
             if (kind==CompoundKind::boxed_object && !(*a)->items.empty() && !b->items.empty()) {
                 const auto& first=*(*a)->items.front();
                 const auto& second=*b->items.front();

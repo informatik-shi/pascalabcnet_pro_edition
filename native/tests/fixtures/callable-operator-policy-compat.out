@@ -1,0 +1,6 @@
+legacy|False|True
+modern|False|True
+func|False|True
+predicate|False|True
+alias|True|True
+nil|True|False

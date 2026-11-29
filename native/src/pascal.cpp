@@ -2694,6 +2694,13 @@ private:
         result.type=module_.locals[result.local].type;
         return true;
     }
+    void tuple_generic_argument(Type type,SourceLocation location) const {
+        if(short_string(type))throw Error("E_TYPE",location,"Short strings cannot be used as generic arguments",
+            "Короткие строки нельзя использовать как параметры обобщённого типа");
+        if(compound(type) && info(type,location).kind==CompoundKind::typed_pointer)
+            throw Error("E_TYPE",location,"Pointer types cannot be used as generic arguments",
+                "Указатели нельзя использовать как параметры обобщённого типа");
+    }
     Type tuple_type(const std::vector<Type>& elements,SourceLocation location) {
         if (elements.empty() || elements.size()>7) throw Error("E_TYPE",location,"Tuple requires one to seven statically typed elements",
             "Tuple требует от одного до семи статически типизированных элементов");
@@ -2976,6 +2983,77 @@ private:
         const auto property=static_cast<Type>(63+module_.types.size());
         (void)sequence_type(CompoundKind::array,property);
         return property;
+    }
+    bool tuple_factory_owner(const SyntaxExpr& target) const {
+        if(target.kind==SyntaxExprKind::name && target.token.text=="tuple")
+            return !lookup(target.token) && !aliases_.contains("tuple") && !routine_names_.contains("tuple");
+        return target.kind==SyntaxExprKind::field && target.token.text=="tuple" && target.left
+            && target.left->kind==SyntaxExprKind::name && target.left->token.text=="system"
+            && !lookup(target.left->token) && !routine_names_.contains("system");
+    }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_tuple_factory(const SyntaxExpr& source,Type expected){
+        if(!source.left || source.token.text!="create" || !tuple_factory_owner(*source.left))return {};
+        const auto location=source.token.location;
+        const bool method=source.kind==SyntaxExprKind::field || (!source.type_arguments.empty() && !source.invocation_parentheses);
+        std::vector<Type> elements;std::vector<std::unique_ptr<hir::Expr>> arguments;
+        for(const auto& type:source.type_arguments){
+            const auto element=resolve_type(*type);tuple_generic_argument(element,type->token.location);elements.push_back(element);
+        }
+        if(method && elements.empty())throw Error("E_TYPE",location,"Saved Tuple.Create requires explicit type arguments",
+            "Для сохранения Tuple.Create нужны явные параметры типов");
+        if(!method){
+            if(source.arguments.empty())throw Error("E_TYPE",location,"Tuple.Create requires value arguments",
+                "Tuple.Create требует аргументы-значения");
+            if(!elements.empty() && elements.size()!=source.arguments.size())throw Error("E_TYPE",location,
+                "Tuple.Create type and value argument counts differ","Число параметров типов и аргументов Tuple.Create различается");
+            const bool inferred=elements.empty();
+            for(std::size_t i=0;i<source.arguments.size();++i){
+                auto argument=expression(*source.arguments[i],inferred ? Type::invalid : elements[i]);
+                if(inferred){tuple_generic_argument(argument->type,argument->location);elements.push_back(argument->type);}
+                arguments.push_back(std::move(argument));
+            }
+        }
+        if(elements.size()>7)throw Error("E_UNSUPPORTED",location,"Tuple.Create arities above seven require Rest tuples",
+            "Tuple.Create более семи элементов требует кортежи с Rest");
+        const auto owner=tuple_type(elements,location);
+        const auto make=[&](auto values){
+            auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::tuple_literal;
+            result->type=owner;result->location=location;
+            for(std::size_t i=0;i<values.size();++i)
+                result->arguments.push_back(convert_callable_argument(std::move(values[i]),elements[i],true));
+            return result;
+        };
+        if(!method)return make(std::move(arguments));
+        auto output=owner;
+        if(callable_type(expected)){
+            const auto wanted=info(expected,location);
+            bool matches=wanted.parameters.size()==elements.size();
+            for(std::size_t i=0;matches && i<elements.size();++i)
+                matches=wanted.parameters[i].type==elements[i] && !wanted.parameters[i].by_reference && !wanted.parameters[i].variadic;
+            if(!matches || (wanted.element!=owner && !boxed_object(wanted.element,location)))
+                throw Error("E_TYPE",location,"Tuple.Create does not match the closed function signature",
+                    "Tuple.Create не соответствует замкнутой сигнатуре функции");
+            output=wanted.element;
+        }
+        const auto name="$stdlib.tuple_create_"+std::to_string(static_cast<unsigned>(owner))+"_"+std::to_string(static_cast<unsigned>(output));
+        for(std::size_t id=0;id<module_.routines.size();++id)
+            if(module_.routines[id].signature.name==name)return routine_value(id,location,expected);
+        if(module_.routines.size()>=256 || module_.locals.size()+elements.size()+1>4096)
+            throw Error("E_LIMIT",location,"Tuple.Create function resource limit exceeded","Превышен лимит ресурсов функции Tuple.Create");
+        hir::RoutineBody helper;helper.signature.name=name;helper.signature.result=output;
+        const auto local=[&](Type type){
+            const auto slot=module_.locals.size();module_.locals.push_back({"$tuple_create_value",type,false});
+            helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;
+        };
+        for(const auto type:elements){
+            const auto slot=local(type);helper.signature.parameters.push_back({slot,type});
+            auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::local;
+            value->type=type;value->local=slot;value->location=location;arguments.push_back(std::move(value));
+        }
+        helper.signature.result_local=local(output);helper.body.kind=hir::StmtKind::return_stmt;
+        helper.body.location=location;helper.body.expression=convert(make(std::move(arguments)),output);
+        const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));
+        return routine_value(id,location,expected);
     }
     bool object_static_owner(const SyntaxExpr& target) const {
         if(target.kind==SyntaxExprKind::name && !lookup(target.token)){
@@ -5580,7 +5658,9 @@ private:
         if(syntax.kind=="$system_tuple"){
             if(syntax.enum_flags)throw Error("E_TYPE",syntax.token.location,"FlagsAttribute requires an enumeration",
                 "FlagsAttribute требует тип перечисления");
-            std::vector<Type> elements;for(const auto& field:syntax.fields)elements.push_back(resolve_type(*field.second));
+            std::vector<Type> elements;for(const auto& field:syntax.fields){
+                const auto element=resolve_type(*field.second);tuple_generic_argument(element,field.second->token.location);elements.push_back(element);
+            }
             const auto type=tuple_type(elements,syntax.token.location);resolved_types_[&syntax]=type;return type;
         }
         if (syntax.named && !syntax.system_qualified && syntax.unit.empty() && !syntax.element && syntax.fields.empty())
@@ -7225,6 +7305,7 @@ private:
             if(reflection_enum_name(*base->left) || (base->kind==SyntaxExprKind::member_call && reflection_enum_name(*base)))break;
             if(reflection_cast_name(*base))break;
             if(optional_attribute_cast_name(*base))break;
+            if(base->token.text=="create" && tuple_factory_owner(*base->left))break;
             if(base->token.text=="equals" && object_static_owner(*base->left))break;
             if(base->token.text=="value" && dbnull_name(*base->left))break;
             if(guid_owner(*base->left)!=Type::invalid)break;
@@ -8658,10 +8739,11 @@ private:
         // Member chains recursively bind their arguments. Keep the large general
         // expression frame off that path so valid nested queries fit a Windows
         // thread stack even when MSVC changes its inlining decisions.
-        if((source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call)
-            && source.type_arguments.empty() && !initializer_array(expected)
-            && source.token.text!="low" && source.token.text!="high")
-            if(auto chain=bind_member_chain(source,expected))return chain;
+        if((source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call) && !initializer_array(expected)){
+            if(auto tuple=bind_tuple_factory(source,expected))return tuple;
+            if(source.type_arguments.empty() && source.token.text!="low" && source.token.text!="high")
+                if(auto chain=bind_member_chain(source,expected))return chain;
+        }
         return expression_impl(source,expected,parentheses_used);
     }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> expression_impl(const SyntaxExpr& source,Type expected,unsigned parentheses_used) {
@@ -8670,6 +8752,8 @@ private:
             const auto element=info(expected,source.token.location).element;
             std::vector<std::unique_ptr<hir::Expr>> arguments;arguments.push_back(convert(initializer_array(element)?expression(source,element,parentheses_used+1):std::move(value),element,true));return array_initializer(expected,source.token.location,std::move(arguments));
         }
+        if((source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call))
+            if(auto tuple=bind_tuple_factory(source,expected))return tuple;
         if (!source.type_arguments.empty()) {
             if(auto result=explicit_array_library(source,expected))return result;
             return explicit_factory(source);
