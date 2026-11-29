@@ -1,5 +1,6 @@
 #include "formatting.hpp"
 #include "object_payload.hpp"
+#include "collections_text.hpp"
 #include "diagnostics.hpp"
 #include "stdlib.hpp"
 #include "big_integer_runtime.hpp"
@@ -232,15 +233,24 @@ bool object_text_supported(const Program& program,Type type){
     });
 }
 bool collection_element_text_supported(const std::vector<TypeInfo>& types,Type type){
-    if(scalar(type) || type==Type::type_descriptor)return true;
-    if(!compound(type))return false;
-    const auto index=static_cast<std::size_t>(type)-static_cast<std::size_t>(Type::first_compound);
-    if(index>=types.size())return false;
-    const auto& shape=types[index];
-    return shape.kind==CompoundKind::enumeration || shape.kind==CompoundKind::object_class
-        || shape.kind==CompoundKind::boxed_object || shape.kind==CompoundKind::user_interface
-        || shape.kind==CompoundKind::array || native_object_reference_payload(types,type)
-        || shape.kind==CompoundKind::record;
+    std::vector<Type> pending{type};std::vector<bool> visited(types.size());
+    while(!pending.empty()){
+        const auto current=pending.back();pending.pop_back();
+        if(scalar(current) || current==Type::type_descriptor)continue;
+        if(!compound(current))return false;
+        const auto index=static_cast<std::size_t>(current)-static_cast<std::size_t>(Type::first_compound);
+        if(index>=types.size())return false;
+        if(visited[index])continue;
+        visited[index]=true;const auto& shape=types[index];
+        if(shape.kind==CompoundKind::enumeration || shape.kind==CompoundKind::object_class
+            || shape.kind==CompoundKind::boxed_object || shape.kind==CompoundKind::user_interface
+            || shape.kind==CompoundKind::array || native_object_reference_payload(types,current)
+            || shape.kind==CompoundKind::record)continue;
+        if(!collection_text_kind(shape.kind))return false;
+        pending.push_back(shape.element);
+        if(shape.kind==CompoundKind::association)pending.push_back(shape.key);
+    }
+    return true;
 }
 std::u16string object_text(Values& values, const Value& value, Type type, SourceLocation location,
     const ExecutionOptions& options,const NumberFormatSettings* settings) {
@@ -307,6 +317,9 @@ class FrameworkWriter {
             const auto& object=*aggregate;
             if(!object || object->nil)return;
             const auto& shape=type_info(values.program,object->type);
+            if(collection_text_kind(shape.kind)){
+                append(collections_text(values,value,object->type,options));return;
+            }
             if(shape.kind==CompoundKind::object_class || shape.kind==CompoundKind::ini_file){
                 append(string_text(class_object_to_string(values,value,options)));
                 return;

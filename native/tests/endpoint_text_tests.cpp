@@ -1,4 +1,6 @@
 #include "abc/core.hpp"
+#include "../src/collections_text.hpp"
+#include "../src/runtime_values.hpp"
 #include <iostream>
 #include <sstream>
 namespace {
@@ -92,6 +94,36 @@ int main(){
         std::size_t polls=0;options.instruction_limit=1000000;options.cancelled=[&]{return ++polls>2;};
         error([&]{abc::execute(looping,input,output,options);},"E_CANCELLED");
     }
-    if(!failures)std::cout<<"Collections compound/interface/framework text, nil policies, saved callbacks, limits and cancellation verified\n";
+    {
+        const auto program=abc::compile("uses Collections;begin var integers:=new Collections.Stack<integer>;var strings:=new Collections.Stack<string>;end.");
+        abc::Type integerStack=abc::Type::invalid,stringStack=abc::Type::invalid;
+        for(std::size_t n=0;n<program.types.size();++n)if(program.types[n].kind==abc::CompoundKind::stack){
+            if(program.types[n].element==abc::Type::integer)integerStack=static_cast<abc::Type>(64+n);
+            if(program.types[n].element==abc::Type::string)stringStack=static_cast<abc::Type>(64+n);
+        }
+        abc::Values values{program,100};values.location={0,17,4};abc::ExecutionOptions options;
+        auto target=std::get<std::shared_ptr<abc::Aggregate>>(values.zero(integerStack,true));
+        for(std::int32_t n=1;n<=3;++n)values.append_endpoint(target,n);
+        std::size_t charged=0;values.charge_native=[&]{if(++charged>=3)throw abc::runtime_error(abc::RuntimeError::instruction_limit,values.location);};
+        error([&]{abc::collections_text(values,target,integerStack,options);},"E_LIMIT");
+        check(values.collection_text_depth==0 && values.location.line==17,"Failed native rendering restores depth and location");
+        values.charge_native={};
+        check(abc::collections_text(values,target,integerStack,options)==u"3 2 1 ","Native text can be retried after a budget failure");
+        error([&]{abc::collections_text(values,std::int32_t{1},integerStack,options);},"E_BYTECODE");
+        error([&]{abc::collections_text(values,target,abc::Type::integer,options);},"E_BYTECODE");
+        auto invalid=std::make_shared<abc::Aggregate>();invalid->type=integerStack;
+        error([&]{abc::collections_text(values,invalid,integerStack,options);},"E_BYTECODE");
+        auto strings=std::get<std::shared_ptr<abc::Aggregate>>(values.zero(stringStack,true));
+        values.append_endpoint(strings,std::u16string(1'048'576,u'x'));
+        error([&]{abc::collections_text(values,strings,stringStack,options);},"E_LIMIT");
+        check(values.collection_text_depth==0,"All native rendering failures release the depth guard");
+    }
+    {
+        const auto cyclic=abc::compile("uses Collections;type LoopingValue=class public owner:Collections.Queue<LoopingValue>;function ToString:string;override;begin Result:=owner.ToString;end;end;begin var queue:=new Collections.Queue<LoopingValue>;var entry:=new LoopingValue;entry.owner:=queue;queue.Enqueue(entry);Writeln(queue.ToString);end.");
+        abc::ExecutionOptions options;options.instruction_limit=1000000;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(cyclic,input,output,options);},"E_LIMIT");
+        check(output.str().empty(),"A recursive collection ToString fails before console output");
+    }
+    if(!failures)std::cout<<"Collections nested/framework text, nil policies, saved callbacks, shared limits and cancellation verified\n";
     return failures ? 1 : 0;
 }

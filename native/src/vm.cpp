@@ -1,4 +1,5 @@
 #include "object_payload.hpp"
+#include "collections_text.hpp"
 #include "nongeneric_comparable.hpp"
 #include "abc/core.hpp"
 #include "constant.hpp"
@@ -202,39 +203,6 @@ constexpr std::u16string_view file_newline=
     u"\n";
 #endif
 
-void append_collection_text(Values& values,std::u16string& text, const Value& value, const Instruction& instruction,
-    const ExecutionOptions& options,bool concatenate=false,const std::shared_ptr<Cell>& record_cell={}) {
-    const auto& program=values.program;
-    if (!concatenate && std::holds_alternative<NilString>(value)) trap(instruction,RuntimeError::nil_reference);
-    const auto type=value_type(value);
-    std::u16string part;
-    if(compound(type) && (type_info(program,type).kind==CompoundKind::boxed_object
-        || type_info(program,type).kind==CompoundKind::user_interface
-        || type_info(program,type).kind==CompoundKind::array || native_object_reference_payload(program.types,type)
-        || type_info(program,type).kind==CompoundKind::record)){
-        const auto& object=std::get<std::shared_ptr<Aggregate>>(value);
-        if(!object || object->nil){
-            if(!concatenate)trap(instruction,RuntimeError::nil_reference);
-        }else part=type_info(program,type).kind==CompoundKind::boxed_object
-            ? std::u16string(string_text(object_method_to_string(values,value,options)))
-            : record_cell && record_cell->type==type && type_info(program,type).kind==CompoundKind::record
-                && type_info(program,type).native_record==NativeRecord::none ? std::u16string(string_text(record_cell_to_string(values,record_cell,options)))
-            : framework_object_text(values,value,type,options);
-    }else if(compound(type) && type_info(program,type).kind==CompoundKind::object_class){
-        const auto& object=std::get<std::shared_ptr<Aggregate>>(value);
-        if(!object || object->nil){
-            if(!concatenate)trap(instruction,RuntimeError::nil_reference);
-        }else part=string_text(class_object_to_string(values,value,options));
-    }else if(type==Type::type_descriptor){
-        if(std::get<ReflectedType>(value).target==Type::invalid){if(!concatenate)trap(instruction,RuntimeError::nil_reference);}
-        else part=framework_object_text(values,value,type,options);
-    }else part=enumeration(program,type) ? enum_text(program,std::get<EnumValue>(value),instruction.location)
-        : type==Type::string ? string_text(value)
-        : type==Type::character ? std::u16string(1,std::get<char16_t>(value)) : from_utf8(format(value,instruction));
-    if (part.size() >= 1'048'576 || text.size() > 1'048'576 - part.size() - 1) trap(instruction,RuntimeError::string_limit);
-    text += part; text += u' ';
-}
-
 } // namespace
 
 namespace {
@@ -303,6 +271,11 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
     std::deque<Frame> frames{{&program.code,nullptr,globals,0,0}};
     std::vector<Value> stack;
     std::uint64_t steps = 0,cleanup_steps=0;
+    values.charge_native=[&]{
+        if((values.cleanup_depth ? cleanup_steps++ : steps++)>=options.instruction_limit)
+            throw runtime_error(RuntimeError::instruction_limit,values.location);
+        if(options.cancelled && options.cancelled())throw runtime_error(RuntimeError::cancelled,values.location);
+    };
     // Keep a bounded reserve for user finally code after the normal budget expires.
     std::size_t cleanup_cells=requested_options.cleanup_allocation_limit,cleanup_storage=requested_options.cleanup_allocation_limit;
     values.cleanup_mode=[&](bool enter){if(enter && !cleanup_started){cleanup_started=true;cleanup_deadline=std::chrono::steady_clock::now()+std::chrono::seconds{1};}std::swap(options,cleanup_options);std::swap(values.remaining,cleanup_cells);std::swap(values.list_storage_remaining,cleanup_storage);};
@@ -1180,13 +1153,7 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
                 linked.insert(target,std::get<std::shared_ptr<Aggregate>>(arguments[0]),arguments[1],method==LinkedMethod::add_before); break;
             case LinkedMethod::remove: linked.remove(target,std::get<std::shared_ptr<Aggregate>>(arguments[0])); break;
             case LinkedMethod::to_string: case LinkedMethod::print: case LinkedMethod::println: {
-                std::u16string text;
-                for (auto node=target->links->prev.lock();node;node=node->links->next.lock()) {
-                    if (steps++ >= options.instruction_limit) trap(instruction,RuntimeError::instruction_limit);
-                    if (options.cancelled && options.cancelled()) trap(instruction,RuntimeError::cancelled);
-                    // Original Collections.LinkedList.ToString replaces the result on each node.
-                    text.clear(); append_collection_text(values,text,node->items[0]->value,instruction,options);
-                }
+                auto text=collections_text(values,target,instruction.type,options);
                 if (method==LinkedMethod::to_string) stack.emplace_back(std::move(text));
                 else { write(text,instruction); if (method==LinkedMethod::println) write(u"\n",instruction); }
                 break;
@@ -1221,16 +1188,7 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
                     target->items.push_back(std::move(key)); target->items.push_back(std::move(value));
                 }
             } else {
-                std::u16string text;
-                const auto size=target->items.size();
-                for (std::size_t i=0;i<size;i+=2) {
-                    append_collection_text(values,text,target->items[i]->value,instruction,options);
-                    append_collection_text(values,text,target->items[i+1]->value,instruction,options);
-                    // Original AssocArray uses CRLF, including on non-Windows hosts.
-                    text.back() = u'\r';
-                    if (text.size() == 1'048'576) trap(instruction,RuntimeError::string_limit);
-                    text += u'\n';
-                }
+                auto text=collections_text(values,target,instruction.type,options);
                 if (method == AssociationMethod::to_string) stack.emplace_back(std::move(text));
                 else write(text,instruction); // Println also adds no extra newline.
             }
@@ -1287,12 +1245,7 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
             case BufferMethod::get: stack.push_back(values.copy(target->items[index()]->value)); break;
             case BufferMethod::set: values.write(target->items[index()],arguments[1]); break;
             case BufferMethod::to_string: case BufferMethod::print: case BufferMethod::println: {
-                std::u16string text;
-                const auto size=target->count;
-                for (std::size_t i=0;i<size;++i){
-                    const auto item=target->items[i];
-                    append_collection_text(values,text,item->value,instruction,options,false,item);
-                }
+                auto text=collections_text(values,target,instruction.type,options);
                 if (method == BufferMethod::to_string) stack.emplace_back(std::move(text));
                 else { write(text,instruction); if (method == BufferMethod::println) write(u"\n",instruction); }
                 break;
@@ -1321,14 +1274,7 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
                 }
                 stack.push_back(std::move(result));
             } else {
-                std::u16string text;
-                // ToString may edit this collection. Read the current node's link after it returns.
-                std::size_t rendered=0;
-                for (auto node=ends.head;node;node=node->next) {
-                    if ((rendered++&255U)==0 && options.cancelled && options.cancelled())
-                        trap(instruction,RuntimeError::cancelled);
-                    append_collection_text(values,text,node->value,instruction,options,!lifo);
-                }
+                auto text=collections_text(values,collection,instruction.type,options);
                 if (method == EndpointMethod::to_string) stack.emplace_back(std::move(text));
                 else {
                     write(text,instruction);
