@@ -491,6 +491,13 @@ void verify_property_metadata(const Program& program) {
 std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeInfo>& types,Type owner,ReflectionMethod method) {
     if(!compound(owner) || static_cast<unsigned>(owner)-64U>=types.size())return {};
     using M=ReflectionMethod;
+    if(method==M::class_default_equals || method==M::class_default_hash){
+        if(types[static_cast<unsigned>(owner)-64U].kind!=CompoundKind::object_class)return {};
+        if(method==M::class_default_hash)return ReflectionSignature{{owner},Type::integer};
+        const auto object=named_type(types,"object");
+        if(object==Type::invalid || types[static_cast<unsigned>(object)-64U].kind!=CompoundKind::boxed_object)return {};
+        return ReflectionSignature{{owner,object},Type::boolean};
+    }
     if(method==M::object_equals || method==M::object_hash){
         if(types[static_cast<unsigned>(owner)-64U].kind!=CompoundKind::boxed_object)return {};
         return method==M::object_equals ? ReflectionSignature{{owner,owner},Type::boolean}
@@ -608,8 +615,17 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
     using M=ReflectionMethod;
     const auto& types=values.program.types;
     const auto signature=*reflection_signature(types,owner,method);
+    if(method==M::class_default_equals || method==M::class_default_hash){
+        const auto& self=require_property(values,arguments[0]);
+        if(method==M::class_default_hash)return std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(std::hash<const void*>{}(&self)));
+        const auto& other=std::get<std::shared_ptr<Aggregate>>(arguments[1]);
+        if(!other || other->nil || other->items.empty())return false;
+        const auto* payload=std::get_if<std::shared_ptr<Aggregate>>(&other->items[0]->value);
+        return payload && payload->get()==&self;
+    }
     if(method==M::object_equals || method==M::object_hash){
         (void)require_property(values,arguments[0]);
+        if(const auto result=object_identity_override(values,arguments[0],method==M::object_equals ? &arguments[1] : nullptr))return *result;
         return method==M::object_equals ? Value{equality_value(values,owner,arguments[0],arguments[1],options)}
             : Value{equality_hash(values,owner,arguments[0],options)};
     }

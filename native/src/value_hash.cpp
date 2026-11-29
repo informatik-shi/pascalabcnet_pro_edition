@@ -11,11 +11,39 @@
 #include "optional_attribute.hpp"
 #include "complex_number.hpp"
 #include "decimal.hpp"
+#include "interfaces.hpp"
 #include <cmath>
 #include <type_traits>
 namespace abc {
 void ValueHashWork::step(){if(done>=options.instruction_limit)throw runtime_error(RuntimeError::instruction_limit,values.location);if((done++&255U)==0 && options.cancelled && options.cancelled())throw runtime_error(RuntimeError::cancelled,values.location);}
 namespace {std::size_t mix(std::size_t seed,std::size_t value){return (seed^value)*static_cast<std::size_t>(1099511628211ULL);}}
+std::optional<Value> object_identity_override(Values& values,const Value& receiver,const Value* argument){
+    const auto* stored=std::get_if<std::shared_ptr<Aggregate>>(&receiver);
+    if(!stored || !*stored || (*stored)->nil)return {};
+    auto object=*stored;
+    if(type_info(values.program,object->type).kind==CompoundKind::boxed_object){
+        if(object->items.empty())return {};
+        stored=std::get_if<std::shared_ptr<Aggregate>>(&object->items[0]->value);
+        if(!stored || !*stored || (*stored)->nil)return {};
+        object=*stored;
+    }
+    if(type_info(values.program,object->type).kind!=CompoundKind::object_class)return {};
+    for(auto owner=object->type;owner!=Type::invalid;owner=class_parent(values.program.types,owner)){
+        for(std::size_t id=0;id<values.program.routines.size();++id){
+            const auto& routine=values.program.routines[id];
+            if(routine.owner!=owner || !(argument ? routine.object_equals_override : routine.object_hash_override))continue;
+            std::vector<Value> args{Value{object}};
+            if(argument){
+                const auto& other=std::get<std::shared_ptr<Aggregate>>(*argument);
+                args.push_back(type_info(values.program,other->type).kind==CompoundKind::boxed_object ? *argument
+                    : values.box_value(routine.parameters[1].type,other->type,*argument));
+            }
+            if(!values.invoke)throw runtime_error(RuntimeError::invalid_bytecode,values.location);
+            return values.invoke(id,args);
+        }
+    }
+    return {};
+}
 bool value_equal(ValueHashWork& work,const Value& a,const Value& b){
     work.step();
     if(const auto* x=std::get_if<float>(&a)){const auto y=std::get<float>(b);return *x==y || (std::isnan(*x) && std::isnan(y));}
@@ -23,6 +51,7 @@ bool value_equal(ValueHashWork& work,const Value& a,const Value& b){
     if(const auto* x=std::get_if<std::u16string>(&a)){const auto* y=std::get_if<std::u16string>(&b);if(!y || x->size()!=y->size())return false;for(std::size_t i=0;i<x->size();++i){work.step();if((*x)[i]!=(*y)[i])return false;}return true;}
     if(const auto* x=std::get_if<std::shared_ptr<Aggregate>>(&a)){
         const auto& left=record_box_value(*x);const auto& y=record_box_value(std::get<std::shared_ptr<Aggregate>>(b));const auto& shape=type_info(work.values.program,left->type);const auto kind=shape.kind;
+        if(!left->nil && !y->nil)if(const auto result=object_identity_override(work.values,a,&b))return std::get<bool>(*result);
         if(kind==CompoundKind::boxed_object && !left->nil && !y->nil && !left->items.empty() && !y->items.empty()){
             const auto& first=*left->items.front();const auto& second=*y->items.front();
             // EqualityComparer<Object> uses virtual value equality, separately
@@ -68,6 +97,7 @@ std::size_t value_hash(ValueHashWork& work,const Value& value){
         else if constexpr(std::is_same_v<T,std::shared_ptr<Aggregate>>){
             if(record_box_identity(v.get())!=v.get())return value_hash(work,Value{v->sequence->source});
             if(!v || v->nil)return 0;const auto& shape=type_info(work.values.program,v->type);const auto kind=shape.kind;
+            if(const auto result=object_identity_override(work.values,value))return static_cast<std::uint32_t>(std::get<std::int32_t>(*result));
             if(kind==CompoundKind::boxed_object && !v->items.empty()){
                 const auto& item=*v->items.front();
                 if(!compound(item.type))return value_hash(work,item.value);

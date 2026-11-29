@@ -2094,6 +2094,8 @@ private:
                         throw Error("E_TYPE",syntax.name.location,"Base method is not virtual","Базовый метод не является виртуальным");
                     method.virtual_root=ancestor.virtual_root;
                     method.object_to_string_override=ancestor.object_to_string_override;
+                    method.object_equals_override=ancestor.object_equals_override;
+                    method.object_hash_override=ancestor.object_hash_override;
                     return;
                 }
             }
@@ -2101,6 +2103,13 @@ private:
                 method.virtual_root=id;
                 method.object_to_string_override=true;
                 return;
+            }
+            const bool equals=syntax.name.text=="equals" && method.result==Type::boolean && method.parameters.size()==2
+                && boxed_object(method.parameters[1].type,syntax.name.location)
+                && !method.parameters[1].by_reference && !method.parameters[1].variadic;
+            const bool hash=syntax.name.text=="gethashcode" && method.result==Type::integer && method.parameters.size()==1;
+            if(equals || hash){
+                method.virtual_root=id;method.object_equals_override=equals;method.object_hash_override=hash;return;
             }
             throw Error("E_TYPE",syntax.name.location,"No virtual base method has this signature",
                 "У базового класса нет виртуального метода с такой сигнатурой");
@@ -2950,11 +2959,11 @@ private:
         (void)sequence_type(CompoundKind::array,property);
         return property;
     }
-    bool bind_reflection_member(hir::Expr& result,const SyntaxExpr& source,Type expected=Type::invalid) {
+    bool bind_reflection_member(hir::Expr& result,const SyntaxExpr& source,Type expected=Type::invalid,bool class_default=false) {
         using M=ReflectionMethod;
         const auto receiver=result.left->type;
         const bool descriptor=receiver==Type::type_descriptor;
-        const bool object=boxed_object(receiver,result.location);
+        const bool object=class_default || boxed_object(receiver,result.location);
         if(object && source.token.text!="equals" && source.token.text!="gethashcode")return false;
         const bool parameter=compound(receiver) && info(receiver,result.location).name==parameter_info_class_name;
         const bool member=compound(receiver) && info(receiver,result.location).name==member_info_class_name;
@@ -2963,7 +2972,9 @@ private:
         std::unique_ptr<hir::Expr> lookup_filter;
         bool property=false;
         if(object){
-            method=source.token.text=="equals" ? M::object_equals : M::object_hash;
+            method=class_default ? (source.token.text=="equals" ? M::class_default_equals : M::class_default_hash)
+                : (source.token.text=="equals" ? M::object_equals : M::object_hash);
+            if(class_default)(void)object_type(result.location);
         }else if(descriptor){
             if(source.token.text=="getproperty"){
                 method=M::get_property;
@@ -3048,7 +3059,7 @@ private:
         if(source.kind==SyntaxExprKind::field && callable_type(expected)
             && ((descriptor && (*method==M::type_element || *method==M::type_array_rank))
                 || (!descriptor && (*method==M::metadata_equals || *method==M::metadata_hash))
-                || (object && (*method==M::object_equals || *method==M::object_hash)))){
+                || object)){
 
             const auto location=result.location;const auto output=bound->result;
             std::vector<CallableParameter> parameters;
@@ -6688,6 +6699,11 @@ private:
                 result->type=Type::string;
                 return result;
             }
+            if((source.token.text=="equals" || source.token.text=="gethashcode")
+                && info(receiver,result->location).kind==CompoundKind::object_class){
+                if(dynamic_dispatch)result->left=convert(std::move(result->left),object_type(result->location));
+                if(bind_reflection_member(*result,source,expected,!dynamic_dispatch))return result;
+            }
             throw Error("E_NAME",result->location,"Unknown class member '"+source.token.text+"'");
         }
         auto id=methods->second.at(source.token.text);std::vector<std::unique_ptr<hir::Expr>> bound_arguments;
@@ -7242,8 +7258,9 @@ private:
         const auto parent=class_parent(module_.types,current_owner_);
         const bool constructor=inherited_constructor_call(source);
         const bool native_text=source.token.text=="tostring" && source.arguments.empty();
+        const bool native_identity=source.token.text=="equals" || source.token.text=="gethashcode";
         if(current_owner_==Type::invalid || info(current_owner_,result->location).kind!=CompoundKind::object_class
-            || current_static_initializer_ || (parent==Type::invalid && !constructor && !native_text))
+            || current_static_initializer_ || (parent==Type::invalid && !constructor && !native_text && !native_identity))
             throw Error("E_TYPE",result->location,"Inherited member requires a base class and an instance",
                 "Для inherited нужны базовый класс и экземпляр");
         auto self=std::make_unique<hir::Expr>();
@@ -7253,6 +7270,10 @@ private:
         self->local=current_self_;
         capture_local(current_self_,result->location);
         if(!constructor){
+            if(native_identity && parent==Type::invalid){
+                result->left=std::move(self);
+                if(bind_reflection_member(*result,source,expected,true))return result;
+            }
             if(native_text && (parent==Type::invalid || info(parent,result->location).kind==CompoundKind::ini_file)){
                 result->left=std::move(self);
                 return class_default_text(std::move(result));

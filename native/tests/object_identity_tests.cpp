@@ -33,6 +33,29 @@ int main(){
         instruction.operand=static_cast<std::size_t>(abc::ReflectionMethod::object_equals);changed=true;break;
     }
     check(changed,"Missing typed Object hash call");error([&]{abc::verify(damaged);},"E_BYTECODE");
+    for(const auto source:{
+        "type P=class public function Equals(other:integer):boolean;override;begin Result:=True;end;end;begin end.",
+        "type P=class public function Equals(var other:Object):boolean;override;begin Result:=True;end;end;begin end.",
+        "type P=class public function GetHashCode:int64;override;begin Result:=1;end;end;begin end."})
+        error([&]{abc::compile(source);},"E_TYPE");
+    auto virtuals=abc::compile("type P=class public function Equals(other:Object):boolean;override;begin Result:=True;end;function GetHashCode:integer;override;begin Result:=17;end;end;begin var value:Object:=new P;Writeln(value.Equals(1),'|',value.GetHashCode);end.");
+    bool equalsFlag=false,hashFlag=false;
+    for(std::size_t n=0;n<virtuals.routines.size();++n){
+        const auto& routine=virtuals.routines[n];
+        if(!routine.object_equals_override && !routine.object_hash_override)continue;
+        equalsFlag|=routine.object_equals_override;hashFlag|=routine.object_hash_override;
+        auto invalid=virtuals;invalid.routines[n].virtual_root.reset();error([&]{abc::verify(invalid);},"E_BYTECODE");
+        invalid=virtuals;invalid.routines[n].result=abc::Type::int64;error([&]{abc::verify(invalid);},"E_BYTECODE");
+    }
+    check(equalsFlag && hashFlag,"Missing typed Object virtual slots");
+    for(const auto member:{"Equals(other:Object):boolean","GetHashCode:integer"}){
+        const auto looping=abc::compile(std::string("type P=class public function ")+member+";override;begin while True do begin end;end;end;begin var value:Object:=new P;Writeln(value."+(std::string(member).starts_with("Equals") ? "Equals(1)" : "GetHashCode")+");end.");
+        abc::ExecutionOptions options;options.instruction_limit=2000;
+        std::istringstream source;std::ostringstream sink;
+        error([&]{abc::execute(looping,source,sink,options);},"E_LIMIT");
+        std::size_t checks=0;options.instruction_limit=1000000;options.cancelled=[&]{return ++checks>2;};
+        error([&]{abc::execute(looping,source,sink,options);},"E_CANCELLED");
+    }
     if(!failures)std::cout<<"Object Equals/GetHashCode signatures, delayed nil calls, saved targets and verification checked\n";
     return failures ? 1 : 0;
 }

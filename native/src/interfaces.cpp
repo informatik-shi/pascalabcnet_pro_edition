@@ -121,6 +121,15 @@ void verify_virtual_methods(const Program& program){
   if(method.object_to_string_override && (!method.virtual_root || method.parameters.size()!=1
      || method.result!=Type::string || suffix(method)!="tostring"))
    throw Error("E_BYTECODE",{},"Invalid Object.ToString override metadata");
+  if(method.object_equals_override && (!method.virtual_root || method.parameters.size()!=2
+     || method.result!=Type::boolean || suffix(method)!="equals"
+     || !valid(program.types,method.parameters[1].type)
+     || info(program.types,method.parameters[1].type).kind!=CompoundKind::boxed_object
+     || method.parameters[1].by_reference || method.parameters[1].variadic))
+   throw Error("E_BYTECODE",{},"Invalid Object.Equals override metadata");
+  if(method.object_hash_override && (!method.virtual_root || method.parameters.size()!=1
+     || method.result!=Type::integer || suffix(method)!="gethashcode"))
+   throw Error("E_BYTECODE",{},"Invalid Object.GetHashCode override metadata");
   if(!method.virtual_root)continue;
   const auto root=*method.virtual_root;
   if(root>=program.routines.size() || !valid(program.types,method.owner)
@@ -131,6 +140,8 @@ void verify_virtual_methods(const Program& program){
   const auto& declaration=program.routines[root];
   if(declaration.virtual_root!=root || !virtual_signature_matches(method,declaration) || suffix(method)!=suffix(declaration)
      || method.object_to_string_override!=declaration.object_to_string_override
+     || method.object_equals_override!=declaration.object_equals_override
+     || method.object_hash_override!=declaration.object_hash_override
      || (root!=id && !class_reference_compatible(program.types,method.owner,declaration.owner)))
    throw Error("E_BYTECODE",{},"Invalid virtual method declaration or override");
  }

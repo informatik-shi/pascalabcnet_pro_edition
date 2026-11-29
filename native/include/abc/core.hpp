@@ -579,6 +579,7 @@ struct Routine {
     std::optional<std::size_t> virtual_root;
     bool abstract_method=false;
     bool object_to_string_override=false;
+    bool object_equals_override=false, object_hash_override=false;
 };
 
 inline bool callable_matches(const TypeInfo& type, const Routine& routine) {
