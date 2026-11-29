@@ -2,6 +2,8 @@
 #include "../src/string_builder.hpp"
 #include "../src/composite_format.hpp"
 #include "../src/number_format.hpp"
+#include "../src/runtime_values.hpp"
+#include <array>
 #include <iostream>
 #include <sstream>
 #include <string_view>
@@ -38,10 +40,25 @@ int main(){
         options.instruction_limit=1000;options.cancelled=[]{return true;};
         error([&]{(void)abc::format_big_number(big,u"D",{}, {},options);},"E_CANCELLED");
         auto program=abc::compile("begin Writeln(FormatSafe('{0:X}',Arr&<Object>(1bi)));end.");
-        // A cancellation callback reached inside the formatter must not be
-        // swallowed by FormatSafe. Direct checks above isolate that boundary.
-        std::istringstream input;std::ostringstream output;
-        error([&]{abc::execute(program,input,output,options);},"E_CANCELLED");
+        abc::Values values{program,1000};bool checked=false;
+        auto code=program.code;
+        for(const auto& routine:program.routines)code.insert(code.end(),routine.code.begin(),routine.code.end());
+        for(const auto& instruction:code)if(instruction.op==abc::Op::encoding_call
+            && (instruction.operand&255U)==static_cast<std::size_t>(abc::StringBuilderMethod::format_safe)){
+            const auto array_type=static_cast<abc::Type>(instruction.operand>>8U);
+            auto arguments=values.array(array_type,1);
+            arguments->items[0]->value=values.box_value(abc::type_info(program,array_type).element,abc::Type::big_integer,big);
+            const std::array<abc::Value,2> args{std::u16string(u"{0:X}"),arguments};
+            // Enter FormatSafe directly, so cancellation occurs inside its
+            // formatting catch boundary rather than at the VM's first poll.
+            error([&]{(void)abc::string_builder_invoke(values,instruction.type,abc::StringBuilderMethod::format_safe,args,options);},"E_CANCELLED");
+            options.cancelled={};options.instruction_limit=0;
+            error([&]{(void)abc::string_builder_invoke(values,instruction.type,abc::StringBuilderMethod::format_safe,args,options);},"E_LIMIT");
+            checked=true;
+        }
+        if(!checked){++failures;std::cerr<<"Missing FormatSafe boundary\n";}
+        abc::NumberFormatSettings symbols;symbols.negative.assign(1'048'576,u'-');
+        error([&]{(void)abc::format_big_number(big,u"D",symbols,{});},"E_LIMIT");
     }
     {
         auto program=abc::compile("var text:string:=nil;function Provider:NumberFormatInfo;begin Writeln('provider');Result:=nil;end;begin Writeln(text.ToString(Provider));end.");

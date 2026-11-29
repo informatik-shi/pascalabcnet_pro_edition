@@ -266,7 +266,7 @@ std::u16string format_big_number(const BigInteger& value,std::u16string_view spe
     const auto [symbol,letter,precision]=parsed;
     if(letter>=u'A' && letter<=u'Z' && std::u16string_view(u"CDEFGNPRX").find(letter)==std::u16string_view::npos)
         throw invalid_format(location);
-    if(letter!=u'D' && letter!=u'G' && letter!=u'R' && letter!=u'X')throw unsupported_number(location);
+    if(std::u16string_view(u"DEFGNRX").find(letter)==std::u16string_view::npos)throw unsupported_number(location);
     const auto limbs=(value.bits()+27)/28+1;
     big_work(letter==u'X' ? limbs : limbs*limbs,location,options);
     return checked_big(location,[&] {
@@ -289,10 +289,15 @@ std::u16string format_big_number(const BigInteger& value,std::u16string_view spe
         }
         auto digits=value.text();
         if(negative)digits.erase(0,1);
+        if(letter==u'F' || letter==u'N' || letter==u'E'){
+            DecimalDigits number{digits,static_cast<int>(digits.size()),negative};
+            if(letter==u'E')return localize_number(scientific_number(number,precision<0 ? 6 : precision,symbol),format,location);
+            return fixed_number(number,precision<0 ? format.digits : precision,letter==u'N',format,location);
+        }
         if(precision>0 && static_cast<std::size_t>(precision)>digits.size())
             digits.insert(0,static_cast<std::size_t>(precision)-digits.size(),'0');
         std::u16string result=negative ? format.negative : std::u16string{};
-        result.append(digits.begin(),digits.end());
+        append_checked(result,std::u16string(digits.begin(),digits.end()),location);
         return result;
     });
 }
