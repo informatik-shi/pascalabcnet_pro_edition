@@ -2371,7 +2371,7 @@ private:
             if (result.arguments.size()==signature.parameters.size() && (result.arguments.back()->type==array || result.arguments.back()->type==Type::nil)) return;
             auto packed=std::make_unique<hir::Expr>(); packed->kind=hir::ExprKind::array_literal; packed->type=array; packed->location=result.location;
             const auto element=info(array,result.location).element;
-            for (auto n=fixed;n<result.arguments.size();++n) packed->arguments.push_back(convert(std::move(result.arguments[n]),element));
+            for (auto n=fixed;n<result.arguments.size();++n) packed->arguments.push_back(convert_callable_argument(std::move(result.arguments[n]),element,true));
             result.arguments.resize(fixed); result.arguments.push_back(std::move(packed)); return;
         }
         if (result.arguments.size()>signature.parameters.size()) throw Error("E_TYPE",result.location,"Wrong routine argument count");
@@ -5971,7 +5971,7 @@ private:
     void bind_typed_value_arguments(hir::Expr& result,TypeInfo signature){
         const auto count=signature.parameters.size();const bool variadic=count&&signature.parameters.back().variadic;const auto fixed=count-(variadic?1U:0U);
         if(result.arguments.size()<fixed||(!variadic&&result.arguments.size()!=count))throw Error("E_TYPE",result.location,"Wrong callable argument count");
-        if(variadic&&!(result.arguments.size()==count&&(result.arguments.back()->type==signature.parameters.back().type||result.arguments.back()->type==Type::nil))){auto packed=std::make_unique<hir::Expr>();packed->kind=hir::ExprKind::array_literal;packed->type=signature.parameters.back().type;packed->location=result.location;const auto element=info(packed->type,result.location).element;for(auto n=fixed;n<result.arguments.size();++n)packed->arguments.push_back(convert(std::move(result.arguments[n]),element));result.arguments.resize(fixed);result.arguments.push_back(std::move(packed));}
+        if(variadic&&!(result.arguments.size()==count&&(result.arguments.back()->type==signature.parameters.back().type||result.arguments.back()->type==Type::nil))){auto packed=std::make_unique<hir::Expr>();packed->kind=hir::ExprKind::array_literal;packed->type=signature.parameters.back().type;packed->location=result.location;const auto element=info(packed->type,result.location).element;for(auto n=fixed;n<result.arguments.size();++n)packed->arguments.push_back(convert_callable_argument(std::move(result.arguments[n]),element,true));result.arguments.resize(fixed);result.arguments.push_back(std::move(packed));}
         const SyntaxRoutine* named=nullptr;
         if (result.left&&result.left->kind==hir::ExprKind::local)
             named=local_routine_declaration(result.left->local);
