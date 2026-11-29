@@ -462,7 +462,18 @@ struct CallableParameter {
     auto operator<=>(const CallableParameter&) const = default;
 };
 struct EnumMember {std::string name,text;std::int32_t value=0;};
-enum class CompoundMethod {text_add,text_integer,text_real,text_repeat,big_add,big_subtract,big_multiply,list_add,list_range,endpoint_add,list_concat,list_repeat,list_repeat_reverse,array_concat,array_repeat,array_repeat_reverse,string_in,string_contains,sequence_in,matrix_in};
+enum class CompoundMethod {
+    text_add,text_integer,text_real,text_repeat,big_add,big_subtract,big_multiply,
+    list_add,list_range,endpoint_add,list_concat,list_repeat,list_repeat_reverse,
+    array_concat,array_repeat,array_repeat_reverse,string_in,string_contains,sequence_in,matrix_in,
+    array_concat_byte_integer,array_concat_integer_byte,
+    array_concat_shortint_integer,array_concat_integer_shortint,
+    array_concat_smallint_integer,array_concat_integer_smallint,
+    array_concat_word_integer,array_concat_integer_word,
+    array_concat_longword_integer,array_concat_integer_longword,
+    array_concat_int64_integer,array_concat_integer_int64,
+    array_concat_uint64_integer,array_concat_integer_uint64
+};
 enum class IniMethod {construct,save,file_name,write_string,read_string,write_integer,read_integer,write_boolean,read_boolean,to_string,equals,get_hash_code,initialize};
 enum class ComparableMethod {in_range,between,clamp,ordinal_in_range,ordinal_between,clamp_top,clamp_bottom,compare_to};
 enum class EnumMethod {construct,ordinal,successor,predecessor,has_flag,to_string,bit_and,bit_or,bit_xor,low,high,low_value,high_value,format,has_flag_nil};

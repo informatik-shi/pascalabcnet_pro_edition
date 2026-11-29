@@ -1645,7 +1645,7 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
         case Op::real_interval_call:
             if(instruction.operand>static_cast<std::size_t>(RealIntervalMethod::membership) || !real_interval_signature(program,type,static_cast<RealIntervalMethod>(instruction.operand)))invalid(instruction,"Invalid RealRange call metadata");break;
         case Op::compound_call:
-            if(instruction.operand>static_cast<std::size_t>(CompoundMethod::matrix_in) || !compound_signature(program,type,static_cast<CompoundMethod>(instruction.operand)))invalid(instruction,"Invalid compound call metadata");break;
+            if(instruction.operand>static_cast<std::size_t>(CompoundMethod::array_concat_integer_uint64) || !compound_signature(program,type,static_cast<CompoundMethod>(instruction.operand)))invalid(instruction,"Invalid compound call metadata");break;
         case Op::pointer_call:
             if (!compound(type) || type_info(program,type).kind!=CompoundKind::typed_pointer
                 || instruction.operand>static_cast<std::size_t>(PointerMethod::reference)) invalid(instruction,"Invalid typed pointer operation");

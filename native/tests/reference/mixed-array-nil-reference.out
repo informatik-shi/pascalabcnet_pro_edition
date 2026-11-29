@@ -1,0 +1,6 @@
+byte|ArgumentNullException
+int|ArgumentNullException
+long|ArgumentNullException
+unsigned-negative|ArgumentException
+unsigned|ArgumentNullException
+unsigned-int|ArgumentNullException

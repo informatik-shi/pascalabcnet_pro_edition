@@ -1,3 +1,4 @@
+#include "mixed_array_concat.hpp"
 #include "object_payload.hpp"
 #include "hir.hpp"
 #include "generators.hpp"
@@ -8903,6 +8904,10 @@ private:
             if(op=="+" && ((is_dictionary(left) && (right==left || right==Type::nil || empty_kind(right))) || (is_dictionary(right) && (left==Type::nil || empty_kind(left))))){const auto owner=is_dictionary(left) ? left : right;std::vector<std::unique_ptr<hir::Expr>> args;args.push_back(std::move(result->left));args.push_back(std::move(result->right));return dictionary_expression(owner,DictionaryMethod::merge,std::move(args),result->location);}
             if(op=="-" && is_dictionary(left))return dictionary_removal(left,std::move(result->left),std::move(result->right),result->location,true);
             const auto is_array=[&](Type type){return compound(type) && info(type,result->location).kind==CompoundKind::array && info(type,result->location).rank==1;};
+            if(op=="+" && is_array(left) && is_array(right) && left!=right){
+                if(const auto method=mixed_array_concat_method(info(left,result->location).element,info(right,result->location).element))
+                    return compound_expression(sequence_type(CompoundKind::array,mixed_array_concat_element(*method)),*method,std::move(result->left),std::move(result->right),result->location);
+            }
             if(op=="+" && ((is_array(left) && (right==left || right==Type::nil)) || (is_array(right) && left==Type::nil)))
                 return compound_expression(is_array(left) ? left : right,CompoundMethod::array_concat,std::move(result->left),std::move(result->right),result->location);
             if(op=="*" && (is_array(left) || is_array(right)))

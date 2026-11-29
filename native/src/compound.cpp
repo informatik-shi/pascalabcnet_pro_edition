@@ -5,11 +5,13 @@
 #include "stdlib.hpp"
 #include "sequences.hpp"
 #include "integer_values.hpp"
+#include "mixed_array_concat.hpp"
 #include <array>
 
 namespace abc {
 bool compound_reference(CompoundMethod method){return method<=CompoundMethod::big_multiply;}
 bool compound_signature(const Program& program,Type owner,CompoundMethod method) {
+    if(is_mixed_array_concat(method))return mixed_array_concat_signature(program,owner,method);
     if(method>CompoundMethod::matrix_in)return false;
     if(method==CompoundMethod::string_in || method==CompoundMethod::string_contains)return owner==Type::string;
     if(method<=CompoundMethod::text_repeat)return string_type(owner);
@@ -24,6 +26,7 @@ bool compound_signature(const Program& program,Type owner,CompoundMethod method)
 }
 std::vector<Type> compound_parameters(const Program& program,Type owner,CompoundMethod method) {return compound_parameters(program.types,owner,method);}
 std::vector<Type> compound_parameters(const std::vector<TypeInfo>& types,Type owner,CompoundMethod method) {
+    if(is_mixed_array_concat(method))return mixed_array_concat_parameters(types,method);
     if(method==CompoundMethod::string_in || method==CompoundMethod::string_contains)return {Type::string,Type::string};
     if(method==CompoundMethod::sequence_in && types.at(static_cast<unsigned>(owner)-64U).kind==CompoundKind::array)return {Type::int64,owner};
     if(method==CompoundMethod::sequence_in || method==CompoundMethod::matrix_in)return {types.at(static_cast<unsigned>(owner)-64U).element,owner};
@@ -36,6 +39,7 @@ std::vector<Type> compound_parameters(const std::vector<TypeInfo>& types,Type ow
     return {owner,method==CompoundMethod::list_add || method==CompoundMethod::endpoint_add ? types.at(static_cast<unsigned>(owner)-64U).element : owner};
 }
 Type compound_result(Type owner,CompoundMethod method) {
+    if(is_mixed_array_concat(method))return owner;
     if(method>=CompoundMethod::string_in)return Type::boolean;
     return method==CompoundMethod::list_concat || method==CompoundMethod::list_repeat || method==CompoundMethod::list_repeat_reverse || method>=CompoundMethod::array_concat ? owner : Type::unit;
 }
@@ -70,6 +74,7 @@ std::shared_ptr<Aggregate> copy_list(Values& values,const std::shared_ptr<Aggreg
 Value compound_invoke(Values& values,Type owner,CompoundMethod method,std::span<const Value> arguments,const ExecutionOptions& options) {
     if(!compound_signature(values.program,owner,method) || arguments.size()!=2)throw runtime_error(RuntimeError::invalid_bytecode,values.location);
     try {
+        if(is_mixed_array_concat(method))return mixed_array_concat_invoke(values,owner,method,arguments,options);
         if(method==CompoundMethod::string_in || method==CompoundMethod::string_contains){
             const auto receiver=method==CompoundMethod::string_in ? 1U : 0U;
             if(std::holds_alternative<NilString>(arguments[receiver]))throw runtime_error(RuntimeError::nil_reference,values.location);
