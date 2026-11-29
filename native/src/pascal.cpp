@@ -2098,7 +2098,8 @@ private:
                     && boxed_object(method.parameters[1].type,syntax.name.location)
                     && !method.parameters[1].by_reference && !method.parameters[1].variadic;
                 const bool hash=syntax.name.text=="gethashcode" && method.result==Type::integer && method.parameters.size()==1;
-                if(equals || hash){method.object_equals_override=equals;method.object_hash_override=hash;return;}
+                const bool text=syntax.name.text=="tostring" && method.result==Type::string && method.parameters.size()==1;
+                if(equals || hash || text){method.object_equals_override=equals;method.object_hash_override=hash;method.object_to_string_override=text;return;}
             }
             if(!compound(method.owner) || info(method.owner,syntax.name.location).kind!=CompoundKind::object_class
                 || method.constructor || syntax.explicit_interface)
@@ -6544,11 +6545,11 @@ private:
                 call->location=location;call->left=std::move(self);call->arguments=std::move(arguments);return call;
             },virtual_target);
     }
-    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> tuple_to_string_member(const SyntaxExpr& source,
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> object_to_string_member(const SyntaxExpr& source,
         std::unique_ptr<hir::Expr> receiver,Type expected){
         const auto location=source.token.location;
-        if(!source.arguments.empty())throw Error("E_TYPE",location,"Tuple.ToString takes no arguments",
-            "Tuple.ToString не принимает аргументов");
+        if(!source.arguments.empty())throw Error("E_TYPE",location,"ToString takes no arguments",
+            "ToString не принимает аргументов");
         receiver=convert(std::move(receiver),object_type(location));
         const auto render=[location](auto self){
             auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::object_text;
@@ -6558,7 +6559,7 @@ private:
         if(source.kind==SyntaxExprKind::field && callable_type(expected)){
             auto result=native_method_value(std::move(receiver),{},Type::string,expected,location,
                 [render](auto self,auto){return render(std::move(self));},true);
-            module_.routines[result->local].signature.name="$stdlib.bound_tuple_text_"+std::to_string(result->local);
+            module_.routines[result->local].signature.name="$stdlib.bound_object_text_"+std::to_string(result->local);
             return result;
         }
         return render(std::move(receiver));
@@ -6798,9 +6799,11 @@ private:
         Type expected,SourceLocation location,bool dynamic_dispatch) {
         const auto signature=module_.routines[target].signature;
         if(info(receiver->type,location).kind==CompoundKind::record
-            && (signature.object_equals_override || signature.object_hash_override)){
+            && (signature.object_equals_override || signature.object_hash_override || signature.object_to_string_override)){
             SyntaxExpr member;member.kind=SyntaxExprKind::field;
-            member.token={TokenKind::name,signature.object_equals_override ? "equals" : "gethashcode",location};
+            member.token={TokenKind::name,signature.object_equals_override ? "equals" : signature.object_hash_override ? "gethashcode" : "tostring",location};
+            if(signature.object_to_string_override)
+                return object_to_string_member(member,std::move(receiver),expected);
             auto result=std::make_unique<hir::Expr>();result->location=location;
             result->left=convert(std::move(receiver),object_type(location));
             if(bind_reflection_member(*result,member,expected))return result;
@@ -7513,7 +7516,7 @@ private:
             && !reflection_signature(module_.types,current_owner_,ReflectionMethod::class_default_equals))
             throw Error("E_UNSUPPORTED",result->location,"Inherited ValueType.Equals is not ported for these record fields",
                 "Унаследованный ValueType.Equals для этих полей записи ещё не перенесён");
-        if(current_owner_==Type::invalid || (info(current_owner_,result->location).kind!=CompoundKind::object_class && !(record && native_identity))
+        if(current_owner_==Type::invalid || (info(current_owner_,result->location).kind!=CompoundKind::object_class && !(record && (native_identity || native_text)))
             || current_static_initializer_ || (parent==Type::invalid && !constructor && !native_text && !native_identity))
             throw Error("E_TYPE",result->location,"Inherited member requires a base class and an instance",
                 "Для inherited нужны базовый класс и экземпляр");
@@ -7800,7 +7803,7 @@ private:
             if (short_string(result->left->type)) result->left=convert(std::move(result->left),Type::string);
             adapt_enumerable_member(*result,source.token.text);const auto receiver=result->left->type;
             if(source.token.text=="tostring" && compound(receiver) && info(receiver,result->location).kind==CompoundKind::tuple)
-                return tuple_to_string_member(source,std::move(result->left),expected);
+                return object_to_string_member(source,std::move(result->left),expected);
             if((source.token.text=="equals" && (scalar(receiver) || enumeration(receiver)
                     || (compound(receiver) && info(receiver,result->location).kind==CompoundKind::tuple)))
                 || (source.token.text=="compareto" && (scalar(receiver) || enumeration(receiver))))
@@ -7836,6 +7839,8 @@ private:
             }
             if(source.token.text=="tostring" && (boxed_object(receiver,result->location)
                 || (compound(receiver) && database_null_type(info(receiver,result->location))))){
+                if(source.kind==SyntaxExprKind::field && callable_type(expected))
+                    return object_to_string_member(source,std::move(result->left),expected);
                 if(!source.arguments.empty())throw Error("E_TYPE",result->location,
                     "Object.ToString takes no arguments","Метод Object.ToString не принимает аргументы");
                 result->kind=hir::ExprKind::object_text;

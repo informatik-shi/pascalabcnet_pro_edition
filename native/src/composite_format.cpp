@@ -247,7 +247,8 @@ std::u16string render_argument(const Program& program,const Value& argument,std:
         if (complex_number_type(shape)) return complex_dotnet_text(value,specifier,format,location);
         if (calendar_record(shape)) return calendar_text(value,specifier,location);
         if (decimal_type(shape)) return format_decimal(value,specifier,format,location);
-        if(class_text && (shape.kind==CompoundKind::object_class || shape.kind==CompoundKind::ini_file))
+        if(class_text && (shape.kind==CompoundKind::object_class || shape.kind==CompoundKind::ini_file
+            || (shape.kind==CompoundKind::record && shape.native_record==NativeRecord::none)))
             return class_text(argument);
     }
     if (!scalar(item.type))

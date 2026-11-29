@@ -1,0 +1,7 @@
+A:<1>C1|<2>C2:end
+L:<1>C1|<2>C2
+:end
+E:<1>C1|<2>C2:end
+M:<1>  C1 <2>  C2 
+:end
+N:<1>C1|nil|<2>C2:end

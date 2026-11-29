@@ -15,6 +15,7 @@ void run(std::string_view source){auto p=abc::compile(source);std::istringstream
 int main(){
     for(const auto source:{"begin\nvar value:Object:=nil;\nWriteln(value.GetHashCode);end.",
         "begin\nvar value:Object:=nil;\nvar method:Object->boolean:=value.Equals;end.",
+        "begin\nvar value:Object:=nil;\nvar method:()->string:=value.ToString;end.",
         "begin\nvar value:Object:=nil;\nvar method:()->integer:=value.GetHashCode;end."})
         error([&]{run(source);},"E_NIL",3);
     const auto delayed=abc::compile("function Missing:Object;begin Write('R');Result:=nil;end;function Argument:Object;begin Write('A');Result:=1;end;begin\nWriteln(Missing().Equals(Argument()));end.");
@@ -102,6 +103,32 @@ int main(){
     error([&]{abc::execute(fieldLoop,shortcutIn,shortcutOut,shortcutOptions);},"E_LIMIT");
     std::size_t fieldPolls=0;shortcutOptions.cancelled=[&]{return ++fieldPolls>2;};
     error([&]{abc::execute(fieldLoop,shortcutIn,shortcutOut,shortcutOptions);},"E_CANCELLED");
-    if(!failures)std::cout<<"Class/record Object identity, virtual slots, static shortcuts, copy policies, limits and verification checked\n";
+    const auto recordText=abc::compile("type P=record function ToString:string;override;begin Result:='text';end;end;begin var value:P;var boxed:Object:=value;Writeln(boxed.ToString);end.");
+    std::size_t textSlots=0;
+    for(std::size_t n=0;n<recordText.routines.size();++n){
+        if(!recordText.routines[n].object_to_string_override)continue;
+        ++textSlots;check(!recordText.routines[n].virtual_root,"Record ToString must use its by-reference record receiver");
+        auto invalid=recordText;invalid.routines[n].virtual_root=n;error([&]{abc::verify(invalid);},"E_BYTECODE");
+        invalid=recordText;invalid.routines[n].result=abc::Type::integer;error([&]{abc::verify(invalid);},"E_BYTECODE");
+        invalid=recordText;invalid.routines[n].constructor=true;error([&]{abc::verify(invalid);},"E_BYTECODE");
+        invalid=recordText;invalid.routines[n].parameters[0].by_reference=false;error([&]{abc::verify(invalid);},"E_BYTECODE");
+        invalid=recordText;invalid.routines[n].captures.push_back(0);error([&]{abc::verify(invalid);},"E_BYTECODE");
+    }
+    check(textSlots==1,"Missing record ToString override metadata");
+    for(const auto source:{"type P=record function ToString:integer;override;begin Result:=1;end;end;begin end.",
+        "type P=record function ToString(value:integer):string;override;begin Result:='';end;end;begin end.",
+        "type P=record function ToString:string;virtual;begin Result:='';end;end;begin end.",
+        "type P=record function ToString:string;override;begin Result:='';end;end;begin var value:P;var wrong:()->integer:=value.ToString;end."})
+        error([&]{abc::compile(source);},"E_TYPE");
+    for(const auto call:{"boxed.ToString","Format('{0}',boxed)","FormatSafe('{0}',new Object[1](boxed))","value.ToString","saved()"}){
+        const auto looping=abc::compile(std::string("type P=record function ToString:string;override;begin while True do begin end;end;end;begin var value:P;var boxed:Object:=value;var saved:()->string:=value.ToString;Writeln(")+call+");end.");
+        abc::ExecutionOptions options;options.instruction_limit=2000;
+        std::istringstream source;std::ostringstream sink;
+        error([&]{abc::execute(looping,source,sink,options);},"E_LIMIT");
+        std::size_t polls=0;options.instruction_limit=1000000;options.cancelled=[&]{return ++polls>2;};
+        error([&]{abc::execute(looping,source,sink,options);},"E_CANCELLED");
+    }
+    error([&]{run("type P=record function ToString:string;override;begin var zero:=0;Result:=(1 div zero).ToString;end;end;begin var value:P;var boxed:Object:=value;Writeln(boxed.ToString);end.");},"E_DIV_ZERO");
+    if(!failures)std::cout<<"Class/record Object identity and text, virtual slots, copy policies, limits and verification checked\n";
     return failures ? 1 : 0;
 }

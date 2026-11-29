@@ -124,7 +124,7 @@ void verify_virtual_methods(const Program& program){
       && info(program.types,method.owner).native_record==NativeRecord::none;
   if(method.abstract_method && (!method.virtual_root || !method.code.empty()))
    throw Error("E_BYTECODE",{},"Invalid abstract method metadata");
-  if(method.object_to_string_override && (!method.virtual_root || method.parameters.size()!=1
+  if(method.object_to_string_override && ((!method.virtual_root && !record) || (record && method.virtual_root) || method.parameters.size()!=1
      || method.result!=Type::string || suffix(method)!="tostring"))
    throw Error("E_BYTECODE",{},"Invalid Object.ToString override metadata");
   if(method.object_equals_override && ((!method.virtual_root && !record) || (record && method.virtual_root) || method.parameters.size()!=2
@@ -136,7 +136,7 @@ void verify_virtual_methods(const Program& program){
   if(method.object_hash_override && ((!method.virtual_root && !record) || (record && method.virtual_root) || method.parameters.size()!=1
      || method.result!=Type::integer || suffix(method)!="gethashcode"))
    throw Error("E_BYTECODE",{},"Invalid Object.GetHashCode override metadata");
-  if(record && (method.object_equals_override || method.object_hash_override)
+  if(record && (method.object_equals_override || method.object_hash_override || method.object_to_string_override)
      && (method.abstract_method || method.constructor || method.access==MemberAccess::explicit_interface_member || !method.captures.empty()))
    throw Error("E_BYTECODE",{},"Invalid record Object override metadata");
   if(!method.virtual_root)continue;

@@ -105,7 +105,7 @@ class ObjectWriter {
         if(seen<size && version!=source.version)
             throw runtime_error(RuntimeError::collection_changed,location);
     }
-    void value(const Value& data, Type type) {
+    void value(const Value& data, Type type,const std::shared_ptr<Cell>& boxed_record={}) {
         if (options.cancelled && options.cancelled()) throw runtime_error(RuntimeError::cancelled,location);
         if(type==Type::type_descriptor){
             const auto descriptor=std::get<ReflectedType>(data);
@@ -124,7 +124,7 @@ class ObjectWriter {
         if(database_null_type(info))return;
         if (info.kind==CompoundKind::boxed_object) {
             if (object->items.empty()) append(u"()");
-            else value(object->items.front()->value,object->items.front()->type);
+            else value(object->items.front()->value,object->items.front()->type,object->items.front());
             return;
         }
         if(info.kind==CompoundKind::fixed_array){value(object->items[0]->value,info.key);return;}
@@ -157,6 +157,9 @@ class ObjectWriter {
         }
         else if (school_ip_kind(info.kind)) append(school_ip_text(program,object,location));
         else if (info.kind==CompoundKind::record || info.kind==CompoundKind::tuple) {
+            if(const auto rendered=class_to_string_override(values,boxed_record ? Value{boxed_record} : data,object->type,options)){
+                append(string_text(*rendered));path.pop_back();return;
+            }
             append(u"(");
             for (std::size_t i=0;i<info.fields.size();++i) {
                 if (i) append(u",");
@@ -227,6 +230,8 @@ Value object_method_to_string(Values& values,const Value& value,const ExecutionO
         const auto& item=*object->items.front();
         if(valid_class_ancestry(values.program.types,item.type))
             return class_object_to_string(values,item.value,options);
+        if(compound(item.type) && type_info(values.program,item.type).kind==CompoundKind::record)
+            if(auto rendered=class_to_string_override(values,Value{object->items.front()},item.type,options))return std::move(*rendered);
     }
     return framework_object_text(values,value,object->type,options);
 }
@@ -242,7 +247,7 @@ class FrameworkWriter {
         text+=part;
     }
 
-    void write(const Value& value,Type type,unsigned depth){
+    void write(const Value& value,Type type,unsigned depth,const std::shared_ptr<Cell>& boxed_record={}){
         if(work++>=options.instruction_limit || depth>32)throw runtime_error(RuntimeError::instruction_limit,values.location);
         if(options.cancelled && options.cancelled())throw runtime_error(RuntimeError::cancelled,values.location);
         const auto location=values.location;
@@ -269,9 +274,13 @@ class FrameworkWriter {
             }
             if(shape.kind==CompoundKind::boxed_object && !object->items.empty()){
                 const auto& item=object->items.front();
-                write(item->value,item->type,depth+1);
+                write(item->value,item->type,depth+1,item);
                 return;
             }
+            if(shape.kind==CompoundKind::record)
+                if(auto rendered=class_to_string_override(values,boxed_record ? Value{boxed_record} : value,object->type,options)){
+                    append(string_text(*rendered));return;
+                }
             if(calendar_record(shape)){append(calendar_text(value,{},location));return;}
             if(guid_record_type(shape)){append(guid_text(value,{},location));return;}
             if(date_offset_record(shape)){append(date_offset_text(value,{},location));return;}
