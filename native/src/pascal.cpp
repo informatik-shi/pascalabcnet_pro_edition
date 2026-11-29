@@ -10074,7 +10074,7 @@ private:
             if (parameter.by_reference) {
                 if (!lvalue(*result.arguments[i]) || result.arguments[i]->type!=parameter.type)
                     throw Error("E_TYPE",result.location,"var argument requires an assignable value of exactly the parameter type");
-            } else result.arguments[i]=convert(std::move(result.arguments[i]),parameter.type);
+            } else result.arguments[i]=convert_callable_argument(std::move(result.arguments[i]),parameter.type,true);
         }
     }
     void bind_class_constructor(hir::Expr& result,const SyntaxExpr& source,Type owner,std::size_t id){
