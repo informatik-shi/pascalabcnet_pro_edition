@@ -6559,7 +6559,7 @@ end.)", "BI 300 1 2");
     compile_error("begin var a:1..'c';end.","E_TYPE");
     compile_error("begin var n:=2;var a:n..4;end.","E_TYPE");
     compile_error("type R=int64(1)..int64(4);begin var a:array[R] of integer;end.","E_RANGE");
-    compile_error("procedure Take(value: byte);begin end;begin var n:=45; Take(n);end.","E_TYPE");
+    result("procedure Take(value: byte);begin Writeln(value);end;begin var n:=45; Take(n);end.","45\n");
 }
 
 void case_statements() {

@@ -5978,7 +5978,16 @@ private:
         for(std::size_t n=0;n<count;++n){const auto& parameter=signature.parameters[n];if(parameter.by_reference){if(!lvalue(*result.arguments[n])||result.arguments[n]->type!=parameter.type)throw Error("E_TYPE",result.location,"var argument requires an assignable value of exactly the parameter type");}else result.arguments[n]=convert_callable_argument(std::move(result.arguments[n]),parameter.type,!(named&&n<named->parameters.size()&&named->parameters[n].read_only));}
     }
     struct MethodOverload {std::size_t id;std::vector<CallableParameter> parameters;std::size_t required;};
-    bool overload_conversion(Type from,Type to,bool global=false)const{
+    static unsigned integer_overload_priority(Type type) {
+        switch(type) {
+        case Type::shortint:return 0;case Type::byte:return 1;
+        case Type::smallint:return 2;case Type::word:return 3;
+        case Type::integer:return 4;case Type::longword:return 5;
+        case Type::int64:return 6;case Type::uint64:return 7;
+        default:return 8;
+        }
+    }
+    bool overload_conversion(Type from,Type to,bool global=false,bool numeric_arguments=true)const{
         if(from==to)return true;if(from==Type::nil&&compound(to)){const auto& shape=info(to,{});return shape.kind!=CompoundKind::record&&shape.kind!=CompoundKind::tuple&&shape.kind!=CompoundKind::enumeration;}
         if(global && compound(from) && compound(to)){
             const auto& target=info(to,{});
@@ -5987,6 +5996,8 @@ private:
                 || (input.kind==CompoundKind::array && input.rank==1 && input.element==target.element)
                 || (integer_set_conversion_target(target.element) && integer_set_source(from,{}))))return true;
         }
+        if(numeric_arguments && ((integer_type(from) && integer_type(to))
+            || (from==Type::real && to==Type::single)))return true;
         return can_widen(from,to)||interface_compatible(module_.types,from,to)||sequence_view(from,to,{});
     }
     ABC_PASCAL_NOINLINE std::size_t choose_method_overload(std::vector<MethodOverload> candidates,const SyntaxExpr& source,std::vector<std::unique_ptr<hir::Expr>>& arguments,bool global=false){
@@ -6000,7 +6011,7 @@ private:
         for(std::size_t i=0;i<count;++i){auto context=parameter(candidates.front(),i).type;for(const auto& option:candidates)if(parameter(option,i).type!=context)context=Type::invalid;arguments.push_back(expression(*source.arguments[i],context));}
         const auto actual_parameter=[&](const MethodOverload& option,std::size_t i){if(i+1==option.parameters.size()&&count==option.parameters.size()&&option.parameters.back().variadic&&(arguments[i]->type==option.parameters.back().type||arguments[i]->type==Type::nil))return option.parameters.back();return parameter(option,i);};
         candidates.erase(std::remove_if(candidates.begin(),candidates.end(),[&](const auto& option){for(std::size_t i=0;i<count;++i){const auto p=actual_parameter(option,i);if(p.by_reference?(!lvalue(*arguments[i])||arguments[i]->type!=p.type):!overload_conversion(arguments[i]->type,p.type,global))return true;}return false;}),candidates.end());
-        const auto better=[&](const MethodOverload& a,const MethodOverload& b){bool strict=false;for(std::size_t i=0;i<count;++i){const auto pa=actual_parameter(a,i),pb=actual_parameter(b,i);if(pa.type==pb.type)continue;if(arguments[i]->type==pa.type){strict=true;continue;}if(arguments[i]->type==pb.type)return false;const bool ab=overload_conversion(pa.type,pb.type,global),ba=overload_conversion(pb.type,pa.type,global);if(!ab||ba)return false;strict=true;}if(strict)return true;const auto omitted_a=a.parameters.size()>count?a.parameters.size()-count:0,omitted_b=b.parameters.size()>count?b.parameters.size()-count:0;if(omitted_a!=omitted_b)return omitted_a<omitted_b;const bool va=!a.parameters.empty()&&a.parameters.back().variadic,vb=!b.parameters.empty()&&b.parameters.back().variadic;return !va&&vb;};
+        const auto better=[&](const MethodOverload& a,const MethodOverload& b){bool strict=false;for(std::size_t i=0;i<count;++i){const auto pa=actual_parameter(a,i),pb=actual_parameter(b,i);if(pa.type==pb.type)continue;if(arguments[i]->type==pa.type){strict=true;continue;}if(arguments[i]->type==pb.type)return false;if(integer_type(pa.type)&&integer_type(pb.type)){if(integer_overload_priority(pa.type)>=integer_overload_priority(pb.type))return false;strict=true;continue;}const bool ab=overload_conversion(pa.type,pb.type,global,false),ba=overload_conversion(pb.type,pa.type,global,false);if(!ab||ba)return false;strict=true;}if(strict)return true;const auto omitted_a=a.parameters.size()>count?a.parameters.size()-count:0,omitted_b=b.parameters.size()>count?b.parameters.size()-count:0;if(omitted_a!=omitted_b)return omitted_a<omitted_b;const bool va=!a.parameters.empty()&&a.parameters.back().variadic,vb=!b.parameters.empty()&&b.parameters.back().variadic;return !va&&vb;};
         std::optional<std::size_t> selected;for(std::size_t i=0;i<candidates.size();++i){bool dominated=false;for(std::size_t j=0;j<candidates.size();++j)if(i!=j&&better(candidates[j],candidates[i]))dominated=true;if(!dominated){if(selected){if(global)throw Error("E_TYPE",source.token.location,"Ambiguous routine overload","Неоднозначная перегрузка подпрограммы");throw Error("E_TYPE",source.token.location,"Ambiguous method overload","Неоднозначная перегрузка метода");}selected=i;}}
         if(!selected)throw no_match();return candidates[*selected].id;
     }
@@ -6668,7 +6679,7 @@ private:
             if (parameter.by_reference) {
                 if ((!lvalue(*result->arguments[i]) && !(i==0 && info(receiver,result->location).kind==CompoundKind::record && result->arguments[i]->kind==hir::ExprKind::cache_value)) || result->arguments[i]->type!=parameter.type)
                     throw Error("E_TYPE",result->location,"var argument requires an assignable value of exactly the parameter type");
-            } else result->arguments[i]=convert(std::move(result->arguments[i]),parameter.type,false,!parameter.read_only);
+            } else result->arguments[i]=convert_callable_argument(std::move(result->arguments[i]),parameter.type,!parameter.read_only);
         }
         return result;
     }
@@ -6684,7 +6695,7 @@ private:
         auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->location=source.token.location;result->local=id;result->type=signature.result;
         for(std::size_t n=0;n<source.arguments.size();++n){auto context=n<signature.parameters.size()?signature.parameters[n].type:Type::invalid;if(!signature.parameters.empty()&&signature.parameters.back().variadic&&n+1>=signature.parameters.size())context=info(signature.parameters.back().type,source.token.location).element;result->arguments.push_back(overloads.size()>1?std::move(arguments[n]):expression(*source.arguments[n],context));}
         add_default_arguments(*result,id);
-        for(std::size_t n=0;n<result->arguments.size();++n){const auto& parameter=signature.parameters[n];if(parameter.by_reference){if(!lvalue(*result->arguments[n])||result->arguments[n]->type!=parameter.type)throw Error("E_TYPE",result->location,"var argument requires an assignable value of exactly the parameter type");}else result->arguments[n]=convert(std::move(result->arguments[n]),parameter.type,false,!parameter.read_only);}
+        for(std::size_t n=0;n<result->arguments.size();++n){const auto& parameter=signature.parameters[n];if(parameter.by_reference){if(!lvalue(*result->arguments[n])||result->arguments[n]->type!=parameter.type)throw Error("E_TYPE",result->location,"var argument requires an assignable value of exactly the parameter type");}else result->arguments[n]=convert_callable_argument(std::move(result->arguments[n]),parameter.type,!parameter.read_only);}
         return result;
     }
     std::unique_ptr<hir::Expr> static_property_expression(Type owner,const Token& token){
@@ -8321,7 +8332,7 @@ private:
                         const auto& declaration=*syntax_root_->routines.at(id);
                         const auto range=subrange_shape(*declaration.parameters[n].type)!=nullptr;
                         if (range)result->arguments[n]=convert_to_subrange(std::move(result->arguments[n]),parameter.type,true,!parameter.read_only);
-                        else result->arguments[n]=convert(std::move(result->arguments[n]),parameter.type,false,!parameter.read_only);
+                        else result->arguments[n]=convert_callable_argument(std::move(result->arguments[n]),parameter.type,!parameter.read_only);
                     }
                 }
                 break;
