@@ -1917,7 +1917,16 @@ private:
             if(!value.left||value.left->token.text=="self")for(const auto& method:owner.methods)header(method);
             if(returns.empty()&&syntax_root_)for(const auto& method:syntax_root_->routines)if(method->owner.empty())header(method);
             if(returns.size()==1)return *returns.begin();
-            if(name=="arr"&&!value.arguments.empty()){const auto element=infer_field_expression(owner,*value.arguments[0]);return sequence_type(CompoundKind::array,element);}
+            if(name=="arr"&&!value.arguments.empty()){
+                const auto element=infer_field_expression(owner,*value.arguments[0]);
+                if(value.arguments.size()==1 && compound(element)){
+                    const auto shape=info(element,value.token.location);
+                    if(shape.kind==CompoundKind::array && shape.rank==1)return element;
+                    if(shape.kind==CompoundKind::sequence || shape.kind==CompoundKind::fixed_array)
+                        return sequence_type(CompoundKind::array,shape.element);
+                }
+                return sequence_type(CompoundKind::array,element);
+            }
             if(name=="ord"||name=="integer")return Type::integer;if(name=="real")return Type::real;if(name=="single")return Type::single;if(name=="chr")return Type::character;if(name=="string")return Type::string;if(name=="boolean")return Type::boolean;
             returns.clear();for(const auto& candidate:stdlib::signatures())if(candidate.name==name&&candidate.parameters.size()==value.arguments.size()&&candidate.result!=Type::unit)returns.insert(candidate.result);if(returns.size()==1)return *returns.begin();
         }
@@ -7784,6 +7793,7 @@ private:
                 if (bind_pair_factory(*result,source.token.text,source.left->token.text)) break;
                 if (bind_dictionary_factory(*result,source.token.text,source.left->token.text)) break;
                 if (bind_ordinal_range_factory(*result,source.token.text,source.left->token.text)) break;
+                if (bind_inferred_array_factory(*result,source.token.text,source.left->token.text)) break;
                 if (bind_list_factory(*result,source.token.text,source.left->token.text)) break;
                 if (bind_sequence_factory(*result,source.token.text,source.left->token.text)) break;
                 if (bind_sequence_query(*result,source.token.text,source.left->token.text)) break;
@@ -8755,6 +8765,7 @@ private:
             if (bind_pair_factory(*result,source.token.text)) break;
             if (bind_dictionary_factory(*result,source.token.text)) break;
             if (bind_ordinal_range_factory(*result,source.token.text)) break;
+            if (bind_inferred_array_factory(*result,source.token.text)) break;
             if (bind_list_factory(*result,source.token.text)) break;
             if (bind_sequence_factory(*result,source.token.text)) break;
             if (bind_sequence_query(*result,source.token.text)) break;
@@ -8785,9 +8796,6 @@ private:
             if (bind_array_output(*result,source.token.text)) break;
             if (bind_array_length(*result,source.token.text)) break;
             if (bind_object_text(*result,source.token.text)) break;
-            if (source.token.text == "arr") {
-                bind_array_literal(*result); break;
-            }
             if (source.token.text == "length" && result->arguments.size() == 1 && compound(result->arguments[0]->type)) {
                 if(fixed(result->arguments[0]->type))result->arguments[0]=fixed_view(std::move(result->arguments[0]));
                 if (!indexed_sequence(info(result->arguments[0]->type,result->location).kind)) throw Error("E_TYPE",result->location,"Length requires an array or list");
@@ -10681,7 +10689,7 @@ private:
         result->type=sequence_type(CompoundKind::array,to);result->local=1;result->left=std::move(sequence);result->location=location;
         // Exact arrays use the params copy path. A covariant array selects the
         // IEnumerable overload in the source compiler, including its nil error.
-        if(!array_factory_reference(source)){
+        if(!array_factory_reference(source) && !fixed(source)){
             auto eager=std::make_unique<hir::Expr>();eager->kind=hir::ExprKind::evaluate_then;
             eager->type=result->type;eager->location=location;eager->left=std::move(cached);eager->right=std::move(result);return eager;
         }
@@ -10693,6 +10701,24 @@ private:
         auto branch=std::make_unique<hir::Expr>();branch->kind=hir::ExprKind::conditional;
         branch->type=result->type;branch->location=location;branch->left=std::move(test);branch->right=std::move(result);
         branch->arguments.push_back(std::move(failure));return branch;
+    }
+    ABC_PASCAL_NOINLINE bool bind_inferred_array_factory(hir::Expr& result,std::string_view name,std::string_view unit={}){
+        if(name!="arr" || (!unit.empty() && unit!="pabcsystem"))return false;
+        if(result.arguments.size()==1 && compound(result.arguments[0]->type)){
+            const auto source=result.arguments[0]->type;const auto& shape=info(source,result.location);
+            if(shape.kind==CompoundKind::array && shape.rank==1){
+                result.kind=hir::ExprKind::array_copy;result.type=source;
+                result.left=std::move(result.arguments[0]);result.arguments.clear();return true;
+            }
+            if(shape.kind==CompoundKind::array)
+                throw Error("E_TYPE",result.location,"Arr requires an explicit element type for one multidimensional array",
+                    "Для Arr от одного многомерного массива нужен явный тип элемента");
+            if(shape.kind==CompoundKind::sequence || shape.kind==CompoundKind::fixed_array){
+                auto input=std::move(result.arguments[0]);
+                result=std::move(*array_factory_materialize(std::move(input),shape.element,shape.element,result.location));return true;
+            }
+        }
+        bind_array_literal(result);return true;
     }
     std::unique_ptr<hir::Expr> explicit_array_factory(const SyntaxExpr& source) {
         const auto location=source.token.location;

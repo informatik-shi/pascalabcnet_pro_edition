@@ -976,10 +976,10 @@ void sequence_text_and_flatten() {
     result("function S:sequence of integer;begin Write('S');Result:=SeqGen(3,i->begin Write(i);Result:=i;end);end;function D:string;begin Write('D');Result:='|';end;begin Writeln(JoinToString(S(),D()));end.","SD0120|1|2\n");
     result("begin Writeln(Seq(Seq(1,2),Seq(3)).Flatten.ToArray);Writeln(Flatten(Arr(Arr(1),Arr(2,3))).ToArray);Writeln(PABCSystem.Flatten(Seq('abc','','de')).JoinToString);var a:=new List<integer>;a.Add(7);a.Add(8);var b:=new List<integer>;b.Add(9);Writeln(Arr(a,b).Flatten.ToArray);end.","[1,2,3]\n[1,2,3]\nabcde\n[7,8,9]\n");
     result("begin var calls:=0;var s:=SeqGen(2,i->begin Inc(calls);Result:=Seq(i,i+1);end).Flatten;Writeln(s.Take(1).ToArray,' ',calls);Writeln(s.Count,' ',calls);Writeln(s.ToArray,' ',calls);end.","[0] 1\n4 3\n[0,1,1,2] 5\n");
-    result("type R=record n:integer;a:array of integer;end;begin var r:R;r.n:=1;r.a:=Arr(2);var rows:=Arr(Arr(r));var s:=rows.Flatten;var a:=s.ToArray;a[0].n:=9;a[0].a[0]:=7;Writeln(rows[0][0].n,' ',r.a[0]);end.","1 7\n");
-    result("type A=array of integer;begin var a:=new A[0];Writeln(a.Flatten.Count);var n:A:=nil;Writeln(Arr(n).Flatten.Take(0).Count);end.","0\n0\n");
+    result("type R=record n:integer;a:array of integer;end;begin var r:R;r.n:=1;r.a:=Arr(2);var rows:=Arr&<array of R>(Arr(r));var s:=rows.Flatten;var a:=s.ToArray;a[0].n:=9;a[0].a[0]:=7;Writeln(rows[0][0].n,' ',r.a[0]);end.","1 7\n");
+    result("type A=array of integer;begin var a:=new A[0];Writeln(a.Flatten.Count);var n:A:=nil;Writeln(Arr&<A>(n).Flatten.Take(0).Count);end.","0\n0\n");
     result("begin var l:=new List<sequence of integer>;l.Add(SeqGen(2,i->begin if i=0 then l.Add(Seq(9));Result:=i;end));Writeln(l.Flatten.Take(1).ToArray,' ',l.Count);end.","[0] 2\n");
-    for(const auto source:{"begin var s:sequence of integer:=nil;s.JoinToString;end.","begin var a:array of integer:=nil;a.JoinIntoString(',');end.","begin var l:List<integer>:=nil;l.JoinToString;end.","type A=array of integer;begin var s:sequence of A:=nil;s.Flatten.Take(0).Count;end.","type A=array of integer;begin var a:A:=nil;Arr(a).Flatten.Count;end.","begin var s:string:=nil;Arr(s).Flatten.Count;end."})runtime_error(source,"E_NIL");
+    for(const auto source:{"begin var s:sequence of integer:=nil;s.JoinToString;end.","begin var a:array of integer:=nil;a.JoinIntoString(',');end.","begin var l:List<integer>:=nil;l.JoinToString;end.","type A=array of integer;begin var s:sequence of A:=nil;s.Flatten.Take(0).Count;end.","type A=array of integer;begin var a:A:=nil;Arr&<A>(a).Flatten.Count;end.","begin var s:string:=nil;Arr(s).Flatten.Count;end."})runtime_error(source,"E_NIL");
     runtime_error("begin var l:=Arr(1,2).ToList;var s:=l.Select(x->begin l.Add(3);Result:=x;end);s.JoinToString;end.","E_MODIFIED");
     runtime_error("begin Range(2147483647,2147483647,1).JoinToString;end.","E_OVERFLOW");
     for(const auto source:{"begin Seq(1).JoinToString(1);end.","begin Seq(1).JoinToString(',',':');end.","begin Seq(1).Flatten;end.","begin new integer[1,1].Flatten;end."})compile_error(source,"E_TYPE");
@@ -1201,8 +1201,8 @@ void matrix_construction_library() {
     abc::ExecutionOptions options;options.allocation_limit=30;
     error([&]{(void)run("begin MatrByRow(20,20,Seq(1)); end.","",options);},"E_LIMIT");
     options={};options.cancelled=[] {return true;};
-    error([&]{(void)run("begin MatrByRow(Arr(Arr(1))); end.","",options);},"E_CANCELLED");
-    for (const auto source:{"begin Matr(1,1,1); end.","begin Matr(Arr(1)); end.","begin MatrByRow(Arr(Arr(1))); end.","begin MatrByCol(Seq(Arr(1),Arr(2))); end.","begin MatrByRow(Seq(Seq(1))); end.","begin MatrByCol(1,1,Seq(1)); end."}) {
+    error([&]{(void)run("begin MatrByRow(Arr&<array of integer>(Arr(1))); end.","",options);},"E_CANCELLED");
+    for (const auto source:{"begin Matr(1,1,1); end.","begin Matr(Arr(1)); end.","begin MatrByRow(Arr&<array of integer>(Arr(1))); end.","begin MatrByCol(Seq(Arr(1),Arr(2))); end.","begin MatrByRow(Seq(Seq(1))); end.","begin MatrByCol(1,1,Seq(1)); end."}) {
         const auto good=abc::compile(source);
         for (int kind=0;kind<4;++kind) {
             auto bad=good;for (auto& op:bad.code) if (op.op==abc::Op::matrix_build) {
@@ -2550,7 +2550,7 @@ void sequence_queries_library() {
     result("var a:array of integer; function Source:sequence of integer; begin Write('S'); Result:=a; end; function Index:integer; begin Write('I'); a[1]:=7; a:=Arr(9); Result:=1; end; begin a:=Arr(1,2); Writeln(ElementAt(Source,Index),' ',a); end.","SI7 [9]\n");
     result("var a:List<integer>; function Target:integer; begin Write('T'); a.Add(2); Result:=2; end; begin a:=new List<integer>; a.Add(1); Writeln(Contains(a,Target),' ',a.Count); end.","TTrue 2\n");
     result("function First(a:array of integer):integer; begin Result:=99; end; begin var a:=Arr(7,9); Writeln(First(a),' ',PABCSystem.First(a),' ',a.First); end.","99 7 7\n");
-    result("begin var a:=Arr(Arr(1)); var first:=a.First; first[0]:=7; Writeln(a[0][0]); end.","7\n");
+    result("begin var a:=Arr&<array of integer>(Arr(1)); var first:=a.First; first[0]:=7; Writeln(a[0][0]); end.","7\n");
     for (const auto source:{"begin First(new integer[0]); end.","begin Last(new integer[0]); end.",
         "begin var a:sequence of integer:=new integer[0]; a.First(); end."}) runtime_error(source,"E_EMPTY");
     for (const auto source:{"begin ElementAt(Arr(1),-1); end.","begin ElementAt(Arr(1),1); end.",
@@ -5967,7 +5967,7 @@ void foreach_loops() {
     result("function Find:integer; begin foreach var x in Arr(1,2,3) do if x=2 then Exit(x); end; begin Writeln(Find); end.","2\n");
     result("type Point=record x:integer; end; begin var p:Point; p.x:=3; var a:=Arr(p,p); foreach var item in a do begin var editable:=item; editable.x:=99; Writeln(item.x); a[1].x:=7; end; Writeln(a[0].x,' ',a[1].x); end.","3\n7\n3 7\n");
     result("type P=record x:integer; end; begin var p:P; p.x:=3; var l:=new List<P>; l.Add(p); foreach var item in l do begin var editable:=item; editable.x:=99; Writeln(item.x); end; Writeln(l[0].x); end.","3\n3\n");
-    result("begin var row:=Arr(1); var a:=Arr(row); foreach var item in a do item[0]:=9; Writeln(row[0]); end.","9\n");
+    result("begin var row:=Arr(1); var a:=Arr&<array of integer>(row); foreach var item in a do item[0]:=9; Writeln(row[0]); end.","9\n");
     result("begin var inner:=new List<integer>; var outer:=new List<List<integer>>; outer.Add(inner); foreach var item in outer do begin item.Add(7); item[0]:=8; end; Writeln(inner[0]); end.","8\n");
     result("uses Collections; begin var node:=new SingleNode<integer>(1,nil); foreach var item in Arr(node) do item.Data:=7; Writeln(node.Data); end.","7\n");
     result("procedure Sum(var total:integer; a:array of integer); begin var x:integer; foreach x in a do total:=total+x; end; begin var n:=0; Sum(n,Arr(1,2,3)); Writeln(n); end.","6\n");
@@ -5991,7 +5991,7 @@ void foreach_loops() {
         "begin foreach var x in Arr(1) do foreach x in Arr(2) do Write(x); end.",
         "begin foreach var x in Arr(1) do for x:=1 to 2 do Write(x); end.",
         "begin for var x:=1 to 2 do foreach x in Arr(1) do Write(x); end.",
-        "begin foreach var row in Arr(Arr(1)) do row:=Arr(2); end.",
+        "begin foreach var row in Arr&<array of integer>(Arr(1)) do row:=Arr(2); end.",
         "type P=record x:integer; end; begin foreach var p in new P[1] do p.x:=7; end.",
         "var x:integer; procedure P; begin foreach x in Arr(1) do Write(x); end; begin P; end."}) compile_error(source,"E_TYPE");
     compile_error("begin foreach x in Arr(1) do Write(x); end.","E_NAME");

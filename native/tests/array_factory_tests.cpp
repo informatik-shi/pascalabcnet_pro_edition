@@ -19,6 +19,10 @@ template<class F> void error(F action,std::string_view expected){
 }
 }
 int main(){
+    error([&]{(void)abc::compile("begin Write('bad');var matrix:=new integer[1,2];var values:=Arr(matrix);end.");},"E_TYPE");
+    error([&]{(void)run("begin var a:array of integer:=nil;Writeln(Arr(a));end.");},"E_NIL");
+    error([&]{(void)run("begin var a:sequence of integer:=nil;Writeln(Arr(a));end.");},"E_ARGUMENT");
+    error([&]{(void)run("type A=array[1..2] of integer;begin Writeln(Arr(default(A)));end.");},"E_ARGUMENT");
     for(const auto source:{
         "begin var a:array of integer:=nil;Writeln(Arr&<integer>(a));end."})
         error([&]{(void)run(source);},"E_NIL");

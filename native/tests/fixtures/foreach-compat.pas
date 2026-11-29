@@ -30,7 +30,7 @@ begin
   foreach var item in points do begin Write(item.x,' '); points[1].x:=7; end;
   Writeln('|');
   var row:=Arr(1);
-  foreach var item in Arr(row) do item[0]:=8;
+  foreach var item in Arr&<array of integer>(row) do item[0]:=8;
   Writeln(row[0]);
   var total:=0;
   foreach var i in Arr(1,2,3) do
