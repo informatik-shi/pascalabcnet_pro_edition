@@ -7,7 +7,9 @@ namespace abc {
 inline bool native_object_reference_payload(const std::vector<TypeInfo>& types,Type type){
     if(!compound(type) || static_cast<unsigned>(type)-64U>=types.size())return false;
     switch(types[static_cast<unsigned>(type)-64U].kind){
-    case CompoundKind::list:case CompoundKind::tuple:case CompoundKind::string_builder:return true;
+    case CompoundKind::list:case CompoundKind::tuple:case CompoundKind::string_builder:
+    case CompoundKind::hash_set:case CompoundKind::sorted_set:
+    case CompoundKind::dictionary:case CompoundKind::sorted_dictionary:case CompoundKind::sorted_list:return true;
     default:return false;
     }
 }
