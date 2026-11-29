@@ -5988,7 +5988,17 @@ private:
         default:return 8;
         }
     }
+    bool structured_numeric_conversion(Type from,Type to) const {
+        if(is_decimal(to))return integer_type(from) || from==Type::character;
+        if(!is_complex(to))return false;
+        if(!compound(from))return can_widen(from,Type::real);
+        const auto& shape=info(from,{});
+        const auto supported=[](const auto& field){return field.type==Type::real || field.type==Type::integer;};
+        return shape.kind==CompoundKind::tuple && shape.fields.size()==2
+            && supported(shape.fields[0]) && supported(shape.fields[1]);
+    }
     bool overload_conversion(Type from,Type to,bool global=false,bool numeric_arguments=true)const{
+        if(structured_numeric_conversion(from,to))return true;
         if(boxed_object(to,{}) && object_payload_type(from))return true;
         if(from==to)return true;if(from==Type::nil&&compound(to)){const auto& shape=info(to,{});return shape.kind!=CompoundKind::record&&shape.kind!=CompoundKind::tuple&&shape.kind!=CompoundKind::enumeration;}
         if(global && compound(from) && compound(to)){
@@ -6013,7 +6023,7 @@ private:
         for(std::size_t i=0;i<count;++i){auto context=parameter(candidates.front(),i).type;for(const auto& option:candidates)if(parameter(option,i).type!=context)context=Type::invalid;arguments.push_back(expression(*source.arguments[i],context));}
         const auto actual_parameter=[&](const MethodOverload& option,std::size_t i){if(i+1==option.parameters.size()&&count==option.parameters.size()&&option.parameters.back().variadic&&(arguments[i]->type==option.parameters.back().type||arguments[i]->type==Type::nil))return option.parameters.back();return parameter(option,i);};
         candidates.erase(std::remove_if(candidates.begin(),candidates.end(),[&](const auto& option){for(std::size_t i=0;i<count;++i){const auto p=actual_parameter(option,i);if(p.by_reference?(!lvalue(*arguments[i])||arguments[i]->type!=p.type):!overload_conversion(arguments[i]->type,p.type,global))return true;}return false;}),candidates.end());
-        const auto better=[&](const MethodOverload& a,const MethodOverload& b){bool strict=false;for(std::size_t i=0;i<count;++i){const auto pa=actual_parameter(a,i),pb=actual_parameter(b,i);if(pa.type==pb.type)continue;if(arguments[i]->type==pa.type){strict=true;continue;}if(arguments[i]->type==pb.type)return false;if(integer_type(pa.type)&&integer_type(pb.type)){if(integer_overload_priority(pa.type)>=integer_overload_priority(pb.type))return false;strict=true;continue;}const bool ab=overload_conversion(pa.type,pb.type,global,false),ba=overload_conversion(pb.type,pa.type,global,false);if(!ab||ba)return false;strict=true;}if(strict)return true;const auto omitted_a=a.parameters.size()>count?a.parameters.size()-count:0,omitted_b=b.parameters.size()>count?b.parameters.size()-count:0;if(omitted_a!=omitted_b)return omitted_a<omitted_b;const bool va=!a.parameters.empty()&&a.parameters.back().variadic,vb=!b.parameters.empty()&&b.parameters.back().variadic;return !va&&vb;};
+        const auto better=[&](const MethodOverload& a,const MethodOverload& b){bool strict=false;for(std::size_t i=0;i<count;++i){const auto pa=actual_parameter(a,i),pb=actual_parameter(b,i);if(pa.type==pb.type)continue;if(arguments[i]->type==pa.type){strict=true;continue;}if(arguments[i]->type==pb.type)return false;if(integer_type(pa.type)&&integer_type(pb.type)){if(integer_overload_priority(pa.type)>=integer_overload_priority(pb.type))return false;strict=true;continue;}const bool ab=overload_conversion(pa.type,pb.type,global,false),ba=overload_conversion(pb.type,pa.type,global,false);if(!ab||ba){if(!ab&&!ba && structured_numeric_conversion(arguments[i]->type,pb.type) && !structured_numeric_conversion(arguments[i]->type,pa.type) && pa.type!=Type::big_integer && can_widen(arguments[i]->type,pa.type)){strict=true;continue;}return false;}strict=true;}if(strict)return true;const auto omitted_a=a.parameters.size()>count?a.parameters.size()-count:0,omitted_b=b.parameters.size()>count?b.parameters.size()-count:0;if(omitted_a!=omitted_b)return omitted_a<omitted_b;const bool va=!a.parameters.empty()&&a.parameters.back().variadic,vb=!b.parameters.empty()&&b.parameters.back().variadic;return !va&&vb;};
         std::optional<std::size_t> selected;for(std::size_t i=0;i<candidates.size();++i){bool dominated=false;for(std::size_t j=0;j<candidates.size();++j)if(i!=j&&better(candidates[j],candidates[i]))dominated=true;if(!dominated){if(selected){if(global)throw Error("E_TYPE",source.token.location,"Ambiguous routine overload","Неоднозначная перегрузка подпрограммы");throw Error("E_TYPE",source.token.location,"Ambiguous method overload","Неоднозначная перегрузка метода");}selected=i;}}
         if(!selected)throw no_match();return candidates[*selected].id;
     }
