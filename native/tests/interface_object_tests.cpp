@@ -17,6 +17,11 @@ int main(){
         "type Plain=class end;begin var obj:Object:=new Plain;IValue(obj);end.",
         "type Plain=record number:integer;end;begin var value:Plain;var obj:Object:=value;IValue(obj);end."})
         error([&]{run(prefix+body);},"E_CAST");
+    for(const auto body:{"begin var target:IValue;Writeln(target.ToString);end.",
+        "begin var target:IValue;var saved:()->string:=target.ToString;end."})
+        error([&]{run(prefix+body);},"E_NIL");
+    error([&]{abc::compile(prefix+"begin var target:IValue;target.ToString(1);end.");},"E_TYPE");
+    error([&]{abc::compile(prefix+"begin var target:IValue;var wrong:integer->string:=target.ToString;end.");},"E_TYPE");
     error([&]{run("begin var target:IComparable:=IComparable(Object(1));target.CompareTo(Object(int64(1)));end.");},"E_COMPARE");
     error([&]{abc::compile(prefix+"begin var obj:Object;var target:IValue:=obj;end.");},"E_TYPE");
     error([&]{abc::compile("begin IComparable();end.");},"E_TYPE");
