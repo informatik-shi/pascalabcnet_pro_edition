@@ -129,6 +129,19 @@ int main(){
         error([&]{abc::execute(looping,source,sink,options);},"E_CANCELLED");
     }
     error([&]{run("type P=record function ToString:string;override;begin var zero:=0;Result:=(1 div zero).ToString;end;end;begin var value:P;var boxed:Object:=value;Writeln(boxed.ToString);end.");},"E_DIV_ZERO");
+    auto pointerText=abc::compile("type R=record data:^integer;function ToString:string;override;begin Result:='pointer';end;end;begin var value:R;Writeln(value);end.");
+    bool textFlag=false;
+    for(auto& method:pointerText.routines)if(method.object_to_string_override){method.object_to_string_override=false;textFlag=true;}
+    check(textFlag,"Missing record text override used by output verification");
+    error([&]{abc::verify(pointerText);},"E_BYTECODE");
+    for(const auto call:{"Writeln(value)","Writeln(Arr(value))","Arr(value).Print"}){
+        const auto looping=abc::compile(std::string("type R=record data:^integer;function ToString:string;override;begin while True do begin end;end;end;begin var value:R;")+call+";end.");
+        abc::ExecutionOptions options;options.instruction_limit=2000;
+        std::istringstream source;std::ostringstream sink;
+        error([&]{abc::execute(looping,source,sink,options);},"E_LIMIT");
+        std::size_t polls=0;options.instruction_limit=1000000;options.cancelled=[&]{return ++polls>2;};
+        error([&]{abc::execute(looping,source,sink,options);},"E_CANCELLED");
+    }
     if(!failures)std::cout<<"Class/record Object identity and text, virtual slots, copy policies, limits and verification checked\n";
     return failures ? 1 : 0;
 }

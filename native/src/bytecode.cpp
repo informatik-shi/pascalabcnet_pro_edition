@@ -1520,12 +1520,12 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
                     invalid(instruction,"Invalid native Object.ToString receiver");
             }else if(instruction.operand==static_cast<unsigned>(ObjectTextMode::framework)){
                 if(!valid_value_type(program,type))invalid(instruction,"Invalid object formatting type");
-            }else if (!object_text_supported(program.types,type) || type==Type::nil
+            }else if (!object_text_supported(program,type) || type==Type::nil
                 || instruction.operand>static_cast<unsigned>(ObjectTextMode::width))invalid(instruction,"Invalid object formatting");
             break;
         case Op::write_matrix:
             if (!compound(type) || type_info(program,type).kind!=CompoundKind::array || type_info(program,type).rank!=2
-                || !object_text_supported(program.types,type_info(program,type).element) || instruction.operand>1
+                || !object_text_supported(program,type_info(program,type).element) || instruction.operand>1
                 || (instruction.operand==1 && type_info(program,type).element!=Type::real)) invalid(instruction,"Invalid matrix output");
             break;
         case Op::array_query:
@@ -1542,7 +1542,7 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
                 invalid(instruction,"Invalid array input");
             break;
         case Op::write_array:
-            if (!compound(type) || type_info(program,type).kind!=CompoundKind::array || (type_info(program,type).rank!=1 && !(instruction.operand&2U)) || !object_text_supported(program.types,type_info(program,type).element) || instruction.operand>3)
+            if (!compound(type) || type_info(program,type).kind!=CompoundKind::array || (type_info(program,type).rank!=1 && !(instruction.operand&2U)) || !object_text_supported(program,type_info(program,type).element) || instruction.operand>3)
                 invalid(instruction,"Invalid typed array output");
             break;
         case Op::swap_values:
@@ -2080,7 +2080,7 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
             break;
         }
         case Op::console_output:
-            for (std::size_t i=0;i<instruction.operand/2;++i) if (!object_text_supported(program.types,pop())) invalid(instruction,"Unsupported console output type");
+            for (std::size_t i=0;i<instruction.operand/2;++i) if (!object_text_supported(program,pop())) invalid(instruction,"Unsupported console output type");
             break;
         case Op::read_console:
             for (std::size_t i=0;i<instruction.operand/2;++i) {
@@ -2220,7 +2220,7 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
         case Op::file_newline: case Op::file_skip_line: require(Type::text_file); stack.push_back(Type::text_file); break;
         case Op::print_output: case Op::file_output:
             for (std::size_t n=0;n<instruction.operand/4;++n)
-                if (!object_text_supported(program.types,pop())) invalid(instruction,"Unsupported Text output type");
+                if (!object_text_supported(program,pop())) invalid(instruction,"Unsupported Text output type");
             if (instruction.op==Op::file_output) require(Type::text_file);
             break;
         case Op::set_character: require(Type::character); require(Type::integer); require(reference_type(instruction.type)); break;

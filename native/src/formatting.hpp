@@ -1,12 +1,15 @@
 #pragma once
 #include "abc/core.hpp"
+#include <functional>
 
 namespace abc {
 struct NumberFormatSettings;
 struct Values;
 struct Cell;
 enum class ObjectTextMode { pascal, width, framework, virtual_to_string };
-bool object_text_supported(const std::vector<TypeInfo>& types, Type type);
+using RecordTextSupport=std::function<bool(Type)>;
+bool object_text_supported(const std::vector<TypeInfo>& types,Type type,const RecordTextSupport& record_text={});
+bool object_text_supported(const Program&,Type);
 bool collection_element_text_supported(const std::vector<TypeInfo>& types,Type type);
 std::u16string object_text(Values&, const Value& value, Type type, SourceLocation location,
     const ExecutionOptions& options,const NumberFormatSettings* settings=nullptr);

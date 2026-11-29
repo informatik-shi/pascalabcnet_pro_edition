@@ -13,11 +13,11 @@ bool print_signature(const Program& p,Type self,PrintMethod method,Type callback
     if(method>PrintMethod::matrix_real || !valid_value_type(p,self))return false;
     if(method==PrintMethod::scalar_print || method==PrintMethod::scalar_println)return callback==Type::invalid && (self==Type::integer || self==Type::int64 || self==Type::real || self==Type::boolean || self==Type::character || self==Type::string || self==Type::big_integer || self==Type::longword || self==Type::uint64);
     if(!compound(self))return false;const auto& type=type_info(p,self);
-    if(method==PrintMethod::matrix || method==PrintMethod::matrix_real)return callback==Type::invalid && type.kind==CompoundKind::array && type.rank==2 && (method!=PrintMethod::matrix_real || type.element==Type::real) && object_text_supported(p.types,type.element);
+    if(method==PrintMethod::matrix || method==PrintMethod::matrix_real)return callback==Type::invalid && type.kind==CompoundKind::array && type.rank==2 && (method!=PrintMethod::matrix_real || type.element==Type::real) && object_text_supported(p,type.element);
     if(type.kind!=CompoundKind::sequence)return false;
-    if(method!=PrintMethod::sequence_map_lines)return callback==Type::invalid && object_text_supported(p.types,type.element);
+    if(method!=PrintMethod::sequence_map_lines)return callback==Type::invalid && object_text_supported(p,type.element);
     if(!compound(callback) || !valid_value_type(p,callback))return false;const auto& fn=type_info(p,callback);
-    return fn.kind==CompoundKind::callable && fn.parameters.size()==1 && !fn.parameters[0].by_reference && fn.parameters[0].type==type.element && object_text_supported(p.types,fn.element) && print_sequence_type(p.types,fn.element)!=Type::invalid;
+    return fn.kind==CompoundKind::callable && fn.parameters.size()==1 && !fn.parameters[0].by_reference && fn.parameters[0].type==type.element && object_text_supported(p,fn.element) && print_sequence_type(p.types,fn.element)!=Type::invalid;
 }
 Type print_result(Type self,PrintMethod method){return (method==PrintMethod::scalar_print || method==PrintMethod::scalar_println) && (self==Type::longword || self==Type::uint64) ? Type::integer : self;}
 std::vector<Type> print_parameters(Type self,PrintMethod method,Type callback){

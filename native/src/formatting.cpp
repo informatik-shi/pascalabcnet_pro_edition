@@ -52,7 +52,7 @@ std::optional<Value> class_to_string_override(Values& values,const Value& value,
     }
     return {};
 }
-bool supports(const std::vector<TypeInfo>& types, Type type, unsigned depth) {
+bool supports(const std::vector<TypeInfo>& types,Type type,unsigned depth,const RecordTextSupport& record_text) {
     if (scalar(type) || type==Type::nil || type==Type::type_descriptor) return true;
     if (!compound(type) || depth>32) return false;
     const auto index=static_cast<std::size_t>(type)-static_cast<std::size_t>(Type::first_compound);
@@ -61,13 +61,14 @@ bool supports(const std::vector<TypeInfo>& types, Type type, unsigned depth) {
     if(dictionary_enumerator_type(info) || collection_enumerator_type(info))return false;
     if(info.kind==CompoundKind::empty_collection || info.kind==CompoundKind::boxed_object
         || info.kind==CompoundKind::object_class || info.kind==CompoundKind::ini_file)return true;
-    if(info.kind==CompoundKind::fixed_array)return supports(types,info.element,depth+1);
+    if(info.kind==CompoundKind::fixed_array)return supports(types,info.element,depth+1,record_text);
     if (school_ip_kind(info.kind) || info.kind==CompoundKind::enumeration) return true;
     if (info.kind==CompoundKind::record || info.kind==CompoundKind::tuple) {
-        for (const auto& field:info.fields) if (!supports(types,field.type,depth+1)) return false;
+        if(info.kind==CompoundKind::record && record_text && record_text(type))return true;
+        for (const auto& field:info.fields) if (!supports(types,field.type,depth+1,record_text)) return false;
         return true;
     }
-    return (info.kind==CompoundKind::array || info.kind==CompoundKind::list || info.kind==CompoundKind::hash_set || info.kind==CompoundKind::new_set || info.kind==CompoundKind::dictionary || info.kind==CompoundKind::dictionary_keys || info.kind==CompoundKind::dictionary_values) && supports(types,info.element,depth+1);
+    return (info.kind==CompoundKind::array || info.kind==CompoundKind::list || info.kind==CompoundKind::hash_set || info.kind==CompoundKind::new_set || info.kind==CompoundKind::dictionary || info.kind==CompoundKind::dictionary_keys || info.kind==CompoundKind::dictionary_values) && supports(types,info.element,depth+1,record_text);
 }
 class ObjectWriter {
     Values& values;
@@ -89,7 +90,7 @@ class ObjectWriter {
             if(field.access!=MemberAccess::public_member)continue;
             if(has_value)append(u",");
             has_value=true;
-            if(!supports(program.types,field.type,0))
+            if(!object_text_supported(program,field.type))
                 throw Error("E_UNSUPPORTED",location,"Cannot format this public field type",
                     "Форматирование типа этого открытого поля пока не поддерживается");
             value(object->items[i]->value,field.type);
@@ -209,7 +210,16 @@ public:
     std::u16string render(const Value& data, Type type) { value(data,type); return std::move(text); }
 };
 }
-bool object_text_supported(const std::vector<TypeInfo>& types, Type type) { return supports(types,type,0); }
+bool object_text_supported(const std::vector<TypeInfo>& types,Type type,const RecordTextSupport& record_text) {
+    return supports(types,type,0,record_text);
+}
+bool object_text_supported(const Program& program,Type type){
+    return object_text_supported(program.types,type,[&](Type owner){
+        return std::any_of(program.routines.begin(),program.routines.end(),[&](const auto& routine){
+            return routine.owner==owner && routine.object_to_string_override;
+        });
+    });
+}
 bool collection_element_text_supported(const std::vector<TypeInfo>& types,Type type){
     if(scalar(type))return true;
     if(!compound(type))return false;

@@ -5481,6 +5481,13 @@ private:
     bool enumeration(Type type) const {return abc::enumeration(module_.types,type);}
     bool ordinal(Type type) const {return abc::ordinal(type) || enumeration(type);}
     bool text_scalar(Type type) const {return scalar(type) || enumeration(type);}
+    bool output_text_supported(Type type) const {
+        return abc::object_text_supported(module_.types,type,[&](Type owner){
+            return std::any_of(module_.routines.begin(),module_.routines.end(),[&](const auto& routine){
+                return routine.signature.owner==owner && routine.signature.object_to_string_override;
+            });
+        });
+    }
     Type resolve_enumeration(const SyntaxType& syntax) {
         for(const auto* constant:enum_prior_constants_)if(constant->token.location.offset<syntax.token.location.offset && !enum_bound_constants_.contains(constant)) {
             (void)statement(*constant);enum_bound_constants_.insert(constant);
@@ -8095,7 +8102,7 @@ private:
                     for (const auto& argument:source.arguments) {
                         auto value=expression(*argument);
                         if (value->type==Type::nil) value=convert(std::move(value),Type::string);
-                        if (!object_text_supported(module_.types,value->type)) throw Error("E_TYPE",value->location,"Text output for this static type is not implemented");
+                        if (!output_text_supported(value->type)) throw Error("E_TYPE",value->location,"Text output for this static type is not implemented");
                         result->arguments.push_back(std::move(value));
                     }
                     break;
@@ -8130,7 +8137,7 @@ private:
                 if(source.token.text=="_hs"){if(source.kind==SyntaxExprKind::member_call)throw Error("E_TYPE",result->location,"NewSet field is not callable");result->kind=hir::ExprKind::new_set_hash;result->type=type.key;return result;}
                 static const std::map<std::string,NewSetMethod> methods{{"count",NewSetMethod::count},{"add",NewSetMethod::add},{"remove",NewSetMethod::remove},{"contains",NewSetMethod::contains},{"addrange",NewSetMethod::add_range},{"clone",NewSetMethod::clone},{"hs",NewSetMethod::hash},{"tohashset",NewSetMethod::to_hash},{"tostring",NewSetMethod::to_string}};
                 if(const auto found=methods.find(source.token.text);found!=methods.end()){
-                    const auto method=found->second;if(method==NewSetMethod::to_string && !object_text_supported(module_.types,receiver))throw Error("E_UNSUPPORTED",result->location,"NewSet output requires supported element types");
+                    const auto method=found->second;if(method==NewSetMethod::to_string && !output_text_supported(receiver))throw Error("E_UNSUPPORTED",result->location,"NewSet output requires supported element types");
                     const bool ref=method!=NewSetMethod::to_hash && new_set_addressable(*result->left);const auto parameters=new_set_parameters(module_.types,receiver,method,ref);
                     if(parameters.size()!=source.arguments.size()+1)throw Error("E_TYPE",result->location,"Wrong NewSet argument count");
                     std::vector<std::unique_ptr<hir::Expr>> arguments;arguments.push_back(std::move(result->left));for(std::size_t i=0;i<source.arguments.size();++i)arguments.push_back(expression(*source.arguments[i],parameters[i+1]));return new_set_expression(receiver,method,std::move(arguments),result->location,ref);
@@ -12127,7 +12134,7 @@ private:
         }
         if(compound(receiver) && info(receiver,result.location).kind==CompoundKind::array && info(receiver,result.location).rank==2 && name!="printlines"){
             const auto element=info(receiver,result.location).element;if(explicit_element!=Type::invalid && element!=explicit_element)throw Error("E_TYPE",result.location,"Print explicit element type must match the source");
-            const bool real=element==Type::real && explicit_element==Type::invalid;if(extra>(real ? 2U : 1U))throw Error("E_TYPE",result.location,"Matrix Print requires optional width and real precision");if(!object_text_supported(module_.types,element))throw Error("E_UNSUPPORTED",result.location,"Print element output is not implemented for this type");
+            const bool real=element==Type::real && explicit_element==Type::invalid;if(extra>(real ? 2U : 1U))throw Error("E_TYPE",result.location,"Matrix Print requires optional width and real precision");if(!output_text_supported(element))throw Error("E_UNSUPPORTED",result.location,"Print element output is not implemented for this type");
             (void)print_matrix_format();(void)print_delimiter();result.arguments.push_back(std::move(result.left));result.arguments.push_back(extra ? convert(expression(argument(0)),Type::integer) : literal(Type::integer,std::int32_t{real ? 7 : 4}));if(real)result.arguments.push_back(extra>1 ? convert(expression(argument(1)),Type::integer) : literal(Type::integer,std::int32_t{2}));finish(real ? PrintMethod::matrix_real : PrintMethod::matrix,receiver);return true;
         }
         if(member && !extra && explicit_element==Type::invalid && name!="printlines" && (numeric(receiver) || receiver==Type::character || receiver==Type::boolean || receiver==Type::string)){
@@ -12139,10 +12146,10 @@ private:
         const auto self=sequence_type(CompoundKind::sequence,input.element);result.arguments.push_back(convert(std::move(result.left),self));
         if(name=="printlines" && extra==1){auto bound=explicit_result!=Type::invalid ? library_callback_value(convert(expression(argument(0),function_type(explicit_result,{{input.element,false,false}},result.location)),function_type(explicit_result,{{input.element,false,false}},result.location))) : library_callback(argument(0),{input.element});const auto signature=bound.signature;
             if(signature.parameters.size()!=1 || signature.parameters[0].by_reference || signature.parameters[0].type!=input.element || signature.result==Type::unit)throw Error("E_TYPE",result.location,"PrintLines map must accept one exact element by value and return a value");
-            if(!object_text_supported(module_.types,signature.result))throw Error("E_UNSUPPORTED",result.location,"Print element output is not implemented for this type");(void)sequence_type(CompoundKind::sequence,signature.result);
+            if(!output_text_supported(signature.result))throw Error("E_UNSUPPORTED",result.location,"Print element output is not implemented for this type");(void)sequence_type(CompoundKind::sequence,signature.result);
             auto callback=bound.named ? routine_value(*bound.named,result.location) : std::move(bound.value);const auto type=callback->type;result.arguments.push_back(std::move(callback));finish(PrintMethod::sequence_map_lines,self,type);return true;
         }
-        if(extra>(name=="printlines" ? 0U : 1U))throw Error("E_TYPE",result.location,"Sequence Print requires at most one delimiter");if(!object_text_supported(module_.types,input.element))throw Error("E_UNSUPPORTED",result.location,"Print element output is not implemented for this type");
+        if(extra>(name=="printlines" ? 0U : 1U))throw Error("E_TYPE",result.location,"Sequence Print requires at most one delimiter");if(!output_text_supported(input.element))throw Error("E_UNSUPPORTED",result.location,"Print element output is not implemented for this type");
         if(name=="printlines")result.arguments.push_back(literal(Type::string,*stdlib::constant("newline")));
         else if(extra)result.arguments.push_back(convert(expression(argument(0)),Type::string));
         else if(input.element==Type::character)result.arguments.push_back(literal(Type::string,std::u16string{}));
@@ -12188,7 +12195,7 @@ private:
         }
         for (auto& value:result.arguments) {
             if (value->type==Type::nil) value=convert(std::move(value),Type::string);
-            if (!object_text_supported(module_.types,value->type)) throw Error("E_TYPE",value->location,"Print for this static type is not implemented");
+            if (!output_text_supported(value->type)) throw Error("E_TYPE",value->location,"Print for this static type is not implemented");
         }
         result.kind=hir::ExprKind::file_output; result.type=Type::unit;
         result.local=static_cast<std::size_t>(name=="print" ? TextOutput::print : TextOutput::println); return true;
@@ -12207,7 +12214,7 @@ private:
         if (result.arguments.size()!=(width ? 2U : 1U)) throw Error("E_TYPE",result.location,"Wrong object formatting argument count");
         auto value=std::move(result.arguments[0]);
         if (value->type==Type::nil) value=convert(std::move(value),Type::string);
-        if (!object_text_supported(module_.types,value->type)) throw Error("E_UNSUPPORTED",result.location,"Formatting for this static type is not implemented");
+        if (!output_text_supported(value->type)) throw Error("E_UNSUPPORTED",result.location,"Formatting for this static type is not implemented");
         result.left=std::move(value);
         if (width) result.right=convert(std::move(result.arguments[1]),Type::integer);
         result.arguments.clear(); result.kind=hir::ExprKind::object_text; result.type=Type::string; result.local=width ? 1U : 0U;
@@ -12221,7 +12228,7 @@ private:
             auto args=std::move(result.arguments); result.arguments.clear(); result.left=std::move(args[0]);
             const auto& type=info(result.left->type,result.location);
             if (type.kind!=CompoundKind::array || type.rank!=2 || (type.element!=Type::real && args.size()>2)) throw Error("E_TYPE",result.location,"WriteMatrix requires a rectangular matrix");
-            if (!object_text_supported(module_.types,type.element)) throw Error("E_UNSUPPORTED",result.location,"Matrix element formatting is not implemented");
+            if (!output_text_supported(type.element)) throw Error("E_UNSUPPORTED",result.location,"Matrix element formatting is not implemented");
             const auto literal=[&](std::int32_t value) {
                 auto node=std::make_unique<hir::Expr>(); node->kind=hir::ExprKind::literal; node->type=Type::integer; node->value=value; node->location=result.location; return node;
             };
@@ -12239,7 +12246,7 @@ private:
                 throw Error("E_TYPE",result.location,"ReadArray requires an integer, real or string array");
             result.arguments.clear(); result.kind=hir::ExprKind::read_array; result.type=Type::unit; return true;
         }
-        if (!object_text_supported(module_.types,type.element)) throw Error("E_UNSUPPORTED",result.location,"Array element formatting is not implemented");
+        if (!output_text_supported(type.element)) throw Error("E_UNSUPPORTED",result.location,"Array element formatting is not implemented");
         if (result.arguments.size()==2) result.right=convert(std::move(result.arguments[1]),Type::string);
         else {
             result.right=std::make_unique<hir::Expr>(); result.right->kind=hir::ExprKind::literal;
@@ -13302,7 +13309,7 @@ private:
                 auto value = index++==0?std::move(first):expression(*argument);
                 if (argument==source.arguments.front() && value->type==Type::text_file) { result.target=std::move(value); continue; }
                 if (value->type==Type::nil) value=convert(std::move(value),Type::string);
-                if (!object_text_supported(module_.types,value->type)) throw Error("E_TYPE",value->location,"Write for this static type is not implemented");
+                if (!output_text_supported(value->type)) throw Error("E_TYPE",value->location,"Write for this static type is not implemented");
                 result.arguments.push_back(std::move(value));
             }
             break;
