@@ -1,4 +1,5 @@
 #include "object_payload.hpp"
+#include "nongeneric_comparable.hpp"
 #include "abc/core.hpp"
 #include "constant.hpp"
 #include <sstream>
@@ -1406,7 +1407,10 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
         case Op::interface_cast: {auto value=pop();stack.push_back(interface_cast(values,instruction.type,static_cast<Type>(instruction.operand>>1U),(instruction.operand&1U)!=0,value));break;}
         case Op::interface_call: {
             const auto count=interface_contract(program.types,instruction.type).at(instruction.operand).parameters.size();
-            if(native_record_interface_target(program,instruction.type,stack[stack.size()-count-1])||native_collection_target(program,instruction.type,stack[stack.size()-count-1])){
+            const auto& target=std::get<std::shared_ptr<Aggregate>>(stack[stack.size()-count-1]);
+            const bool builtin_comparable=nongeneric_comparable_type(type_info(program,instruction.type))
+                && target && type_info(program,target->type).kind==CompoundKind::boxed_object;
+            if(builtin_comparable || native_record_interface_target(program,instruction.type,stack[stack.size()-count-1])||native_collection_target(program,instruction.type,stack[stack.size()-count-1])){
                 std::vector<Value> arguments(count);for(auto it=arguments.rbegin();it!=arguments.rend();++it)*it=pop();auto receiver=pop();auto result=interface_invoke(values,instruction.type,instruction.operand,receiver,arguments,options);if(interface_contract(program.types,instruction.type).at(instruction.operand).result!=Type::unit)stack.push_back(std::move(result));break;
             }
             const auto& receiver=std::get<std::shared_ptr<Aggregate>>(stack[stack.size()-count-1]);
@@ -1516,7 +1520,10 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
             } else {
                 if(object_user_interface_payload(program.types,payload)){
                     const auto& target=std::get<std::shared_ptr<Aggregate>>(value);
-                    if(target && !target->nil)payload=target->type;
+                    if(target && !target->nil){
+                        if(type_info(program,target->type).kind==CompoundKind::boxed_object){stack.push_back(std::move(value));break;}
+                        payload=target->type;
+                    }
                 }
                 stack.push_back(values.box_value(instruction.type,payload,std::move(value)));
             }

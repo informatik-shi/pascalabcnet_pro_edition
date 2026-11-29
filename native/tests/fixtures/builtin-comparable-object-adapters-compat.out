@@ -1,0 +1,16 @@
+integer|-1|1|Int32|True
+byte|-255|1|Byte|True
+smallint|-65535|1|Int16|True
+word|-65535|1|UInt16|True
+int64|-1|1|Int64|True
+uint64|-1|1|UInt64|True
+boolean|1|1|Boolean|True
+char|-25|1|Char|True
+string|-1|1|String|True
+single|-1|1|Single|True
+real|-1|1|Double|True
+big|-1|1|BigInteger|True
+enum|-1|1|Tone|True
+date|-1|1|DateTime|True
+tuple|-1|1|Tuple`1|True
+comparer|-1|0|-1

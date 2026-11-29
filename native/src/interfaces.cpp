@@ -250,13 +250,7 @@ Value interface_cast(Values& values,Type from,Type to,bool checked,const Value& 
   if(!object->items.empty()){
    if(nongeneric_comparable_type(type_info(values.program,to))){
     const auto payload_type=object->items.front()->type;
-    const bool native=compound(payload_type) && type_info(values.program,payload_type).kind==CompoundKind::record
-        && type_info(values.program,payload_type).native_record!=NativeRecord::none
-        && default_comparable(values.program.types,payload_type);
-    if(scalar(payload_type) || enumeration(values.program,payload_type) || native
-       || (compound(payload_type) && type_info(values.program,payload_type).kind==CompoundKind::tuple))
-     throw Error("E_UNSUPPORTED",values.location,"Builtin Object/IComparable adapters are not ported yet",
-         "Адаптеры встроенных типов между Object и IComparable ещё не перенесены");
+    if(builtin_object_comparable(values.program.types,payload_type))return object;
    }
    const auto* payload=std::get_if<std::shared_ptr<Aggregate>>(&object->items.front()->value);
    if(payload && *payload && !(*payload)->nil && interface_compatible(values.program.types,(*payload)->type,to)){
@@ -292,6 +286,13 @@ std::size_t interface_target(Values& values,Type owner,std::size_t slot,const Va
  return virtual_method_target(values.program,table->routines[slot],object->type,values.location);
 }
 Value interface_invoke(Values& values,Type owner,std::size_t slot,const Value& receiver,std::span<const Value> arguments,const ExecutionOptions& options){
+ if(valid(values.program.types,owner) && nongeneric_comparable_type(type_info(values.program,owner))){
+  const auto* object=std::get_if<std::shared_ptr<Aggregate>>(&receiver);
+  if(object && *object && type_info(values.program,(*object)->type).kind==CompoundKind::boxed_object){
+   if(slot || arguments.size()!=1)throw runtime_error(RuntimeError::invalid_bytecode,values.location);
+   return object_comparable_invoke(values,receiver,arguments[0],options);
+  }
+ }
  if(native_record_interface_target(values.program,owner,receiver))return native_record_interface_invoke(values,owner,slot,receiver,arguments,options);
  if(native_collection_target(values.program,owner,receiver))return native_collection_invoke(values,owner,slot,receiver,arguments,options);
  const auto id=interface_target(values,owner,slot,receiver,options);if(!values.invoke || arguments.size()+1!=values.program.routines[id].parameters.size())throw runtime_error(RuntimeError::invalid_bytecode,values.location);

@@ -30,6 +30,13 @@ bool default_comparable(const std::vector<TypeInfo>& types,Type element){
  }
  const auto target=comparable_contract(types,element);return target!=Type::invalid && interface_compatible(types,element,target);
 }
+bool builtin_object_comparable(const std::vector<TypeInfo>& types,Type type){
+ if(scalar(type) || enumeration(types,type))return true;
+ if(!compound(type) || static_cast<unsigned>(type)-64U>=types.size())return false;
+ const auto& shape=types[static_cast<unsigned>(type)-64U];
+ return shape.kind==CompoundKind::tuple || (shape.kind==CompoundKind::record
+     && shape.native_record!=NativeRecord::none && default_comparable(types,type));
+}
 namespace {
 struct ComparisonWork {
  Values& values;const ExecutionOptions& options;std::uint64_t done=0;Type object=Type::invalid;
@@ -52,8 +59,10 @@ struct ComparisonWork {
   const auto* value=std::get_if<Object>(&receiver);if(!value || !*value || (*value)->nil)return {};
   const auto actual=(*value)->type;
   const auto& shape=type_info(values.program,actual);
-  if((shape.kind!=CompoundKind::object_class && !(shape.kind==CompoundKind::record && shape.native_record==NativeRecord::none))
-     || !interface_compatible(values.program.types,actual,contract))return {};
+  const bool native_box=shape.kind==CompoundKind::boxed_object && (*value)->items.size()==1
+      && builtin_object_comparable(values.program.types,(*value)->items.front()->type);
+  if(!native_box && ((shape.kind!=CompoundKind::object_class && !(shape.kind==CompoundKind::record && shape.native_record==NativeRecord::none))
+     || !interface_compatible(values.program.types,actual,contract)))return {};
   step();const std::array<Value,1> arguments{as_object(argument_type,argument)};
   if(shape.kind==CompoundKind::record && boxed_receiver){
    const auto id=interface_target(values,contract,0,receiver,options);
@@ -68,6 +77,7 @@ struct ComparisonWork {
   if(compound(type) && interface_kind(type_info(values.program,type))){
    const auto& actual=std::get<Object>(value);if(!actual || actual->nil)return values.zero(object_type());
    type=actual->type;
+   if(type_info(values.program,type).kind==CompoundKind::boxed_object)return value;
   }
   return values.box_value(object_type(),type,values.copy(value));
  }
@@ -140,6 +150,19 @@ int comparison_impl(Values& values,Type type,const Value& a,const Value& b,bool 
 }
 int comparison_value(Values& values,Type type,const Value& a,const Value& b,bool null_safe,bool ordinal_strings,const ExecutionOptions& options){
  ComparisonWork work{values,options};return comparison_impl(values,type,a,b,null_safe,ordinal_strings,options,work);
+}
+Value object_comparable_invoke(Values& values,const Value& receiver,const Value& argument,const ExecutionOptions& options){
+ ComparisonWork work{values,options};work.step();
+ const auto& first=std::get<Object>(receiver);const auto& second=std::get<Object>(argument);
+ if(!first || first->nil)throw runtime_error(RuntimeError::nil_reference,values.location);
+ if(first->items.size()!=1 || !builtin_object_comparable(values.program.types,first->items.front()->type))
+  throw runtime_error(RuntimeError::invalid_bytecode,values.location);
+ if(!second || second->nil)return std::int32_t{1};
+ if(second->items.size()!=1 || first->items.front()->type!=second->items.front()->type)unsupported(values.location);
+ const auto& left=*first->items.front();const auto& right=*second->items.front();work.object=first->type;
+ // Direct IComparable has no ObjectComparer's reference shortcut. A tuple
+ // still compares its fields when both arguments refer to the same tuple.
+ return std::int32_t{comparison_impl(values,left.type,left.value,right.value,false,false,options,work)};
 }
 bool comparer_is_default(const Aggregate& value){return value.items.size()==1 && std::get<Object>(value.items[0]->value)->nil;}
 Value comparer_create(Values& values,Type owner,const Value* callback,const ExecutionOptions& options){
