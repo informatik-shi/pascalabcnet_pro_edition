@@ -6566,6 +6566,27 @@ private:
                 call->location=location;call->left=std::move(self);call->arguments=std::move(arguments);return call;
             },virtual_target);
     }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> runtime_type_member(const SyntaxExpr& source,
+        std::unique_ptr<hir::Expr> receiver,Type expected){
+        const auto location=source.token.location;
+        if(!source.arguments.empty())throw Error("E_TYPE",location,"GetType takes no arguments","Метод GetType не принимает аргументы");
+        const auto type=receiver->type;
+        if(type==Type::nil || type==Type::unit || (compound(type) && info(type,location).kind==CompoundKind::typed_pointer))
+            throw Error("E_TYPE",location,"This value has no GetType method","У этого значения нет метода GetType");
+        const auto body=[location,type](auto self){
+            auto call=std::make_unique<hir::Expr>();call->kind=hir::ExprKind::type_operation;
+            call->type=Type::type_descriptor;call->operation_type=type;call->location=location;
+            call->local=static_cast<unsigned>(TypeOperation::runtime_type);call->left=std::move(self);return call;
+        };
+        if(source.kind==SyntaxExprKind::field && callable_type(expected)){
+            auto bound=native_method_value(std::move(receiver),{},Type::type_descriptor,expected,location,
+                [body](auto self,auto){return body(std::move(self));});
+            bound->operation="$object_nonvirtual";
+            module_.routines[bound->local].signature.name="$stdlib.bound_runtime_type_"+std::to_string(bound->local);
+            return bound;
+        }
+        return body(std::move(receiver));
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> object_to_string_member(const SyntaxExpr& source,
         std::unique_ptr<hir::Expr> receiver,Type expected){
         const auto location=source.token.location;
@@ -6940,6 +6961,7 @@ private:
         }
         if (source.token.text=="create" && class_constructors_.contains(receiver)) throw Error("E_UNSUPPORTED",result->location,"Constructors require new ClassName(...)");
         const auto default_text=[&]() -> std::unique_ptr<hir::Expr> {
+            if(source.token.text=="gettype")return runtime_type_member(source,std::move(result->left),expected);
             if(!source.arguments.empty())throw Error("E_TYPE",result->location,"ToString takes no arguments",
                 "ToString не принимает аргументов");
             if(!dynamic_dispatch)return class_default_text(std::move(result));
@@ -6953,7 +6975,7 @@ private:
                 if(bind_inifile_member(*result,source))return result;
                 return class_member(std::move(result),source,expected,dynamic_dispatch);
             }
-            if(source.token.text=="tostring")return default_text();
+            if(source.token.text=="tostring" || source.token.text=="gettype")return default_text();
             if((source.token.text=="equals" || source.token.text=="gethashcode")
                 && info(receiver,result->location).kind==CompoundKind::object_class){
                 if(dynamic_dispatch)result->left=convert(std::move(result->left),object_type(result->location));
@@ -6964,7 +6986,7 @@ private:
         auto id=methods->second.at(source.token.text);std::vector<std::unique_ptr<hir::Expr>> bound_arguments;
         const auto& overloads=class_method_overloads_.at(receiver).at(source.token.text);
         const bool bare=source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::name;
-        if(source.token.text=="tostring" && source.arguments.empty()){
+        if((source.token.text=="tostring" || source.token.text=="gettype") && source.arguments.empty()){
             const bool bound=bare && callable_type(expected);
             if(!bound || info(expected,result->location).parameters.empty()){
                 const bool applicable=std::ranges::any_of(overloads,[&](auto candidate){
@@ -7888,14 +7910,11 @@ private:
             if(source.token.text=="gettype" && compound(receiver) && info(receiver,result->location).kind==CompoundKind::user_interface
                 && bind_user_interface_member(*result,source,expected))break;
             if(source.token.text=="gettype"){
-                const bool own=compound(receiver) && info(receiver,result->location).kind==CompoundKind::object_class
-                    && ((class_methods_.contains(receiver) && class_methods_.at(receiver).contains("gettype"))
-                        || (class_properties_.contains(receiver) && class_properties_.at(receiver).contains("gettype"))
-                        || std::any_of(info(receiver,result->location).fields.begin(),info(receiver,result->location).fields.end(),[](const auto& field){return field.name=="gettype";}));
+                bool own=false;
+                for(auto owner=receiver;compound(owner);owner=class_parent(module_.types,owner))
+                    if(declared_member(owner,"gettype")){own=true;break;}
                 if(!own){
-                    if(!source.arguments.empty())throw Error("E_TYPE",result->location,"Wrong callable argument count");
-                    if(receiver==Type::nil || receiver==Type::unit)throw Error("E_TYPE",result->location,"Expression has no value");
-                    result->kind=hir::ExprKind::type_operation;result->operation_type=receiver;result->local=static_cast<unsigned>(TypeOperation::runtime_type);result->type=Type::type_descriptor;break;
+                    return runtime_type_member(source,std::move(result->left),expected);
                 }
             }
             if(bind_print_extension(*result,source,true))break;
@@ -9688,22 +9707,7 @@ private:
         const auto owner=object_type(location);
         result.left=convert(std::move(result.left),owner);
         if(source.token.text=="gettype"){
-            if(!source.arguments.empty())throw Error("E_TYPE",location,"GetType takes no arguments","Метод GetType не принимает аргументы");
-            if(source.kind==SyntaxExprKind::field && callable_type(expected)){
-                auto bound=native_method_value(std::move(result.left),{},Type::type_descriptor,expected,location,
-                    [owner,location](auto self,auto){
-                        auto call=std::make_unique<hir::Expr>();call->kind=hir::ExprKind::type_operation;
-                        call->type=Type::type_descriptor;call->operation_type=owner;call->location=location;
-                        call->local=static_cast<unsigned>(TypeOperation::runtime_type);call->left=std::move(self);return call;
-                    },true);
-                // Object.GetType is nonvirtual: a nil bound target is an
-                // ArgumentException, unlike the virtual Object methods.
-                bound->operation="$object_nonvirtual";
-                module_.routines[bound->local].signature.name="$stdlib.bound_object_type_"+std::to_string(bound->local);
-                result=std::move(*bound);return;
-            }
-            result.kind=hir::ExprKind::type_operation;result.operation_type=owner;
-            result.local=static_cast<unsigned>(TypeOperation::runtime_type);result.type=Type::type_descriptor;return;
+            result=std::move(*runtime_type_member(source,std::move(result.left),expected));return;
         }
         if(source.kind==SyntaxExprKind::field && callable_type(expected)){
             (void)bind_reflection_member(result,source,expected);return;

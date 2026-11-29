@@ -33,7 +33,7 @@ int main(){
         expect_error([&]{(void)abc::compile(source);},"E_TYPE");
     auto program=abc::compile("type C=class function F:integer:=1;end;begin var instance:=new C;var callback:()->integer:=instance.F;Writeln(callback());end.");
     auto invalid_operand=program;
-    for(auto& instruction:invalid_operand.code)if(instruction.op==abc::Op::require_method_target)instruction.operand=2;
+    for(auto& instruction:invalid_operand.code)if(instruction.op==abc::Op::require_method_target)instruction.operand=3;
     expect_error([&]{abc::verify(invalid_operand);},"E_BYTECODE");
     auto invalid_type=program;
     for(auto& instruction:invalid_type.code)if(instruction.op==abc::Op::require_method_target)instruction.type=abc::Type::integer;
