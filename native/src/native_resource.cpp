@@ -39,7 +39,7 @@ std::vector<Type> native_resource_parameters(const Program& program,Type owner,s
     if (resource_kind(program,owner,CompoundKind::binary_file)) return binary_parameters(program.types,owner,method);
     if (resource_kind(program,owner,CompoundKind::string_builder)) {
         const auto call=static_cast<StringBuilderMethod>(method&255U);
-        const auto provider=call==StringBuilderMethod::append_format_provider?known_number_format_type(program):Type::invalid;
+        const auto provider=string_builder_provider(call)?known_number_format_type(program):Type::invalid;
         return string_builder_parameters(owner,call,static_cast<Type>(method>>8U),provider);
     }
     if (resource_kind(program,owner,CompoundKind::number_format))

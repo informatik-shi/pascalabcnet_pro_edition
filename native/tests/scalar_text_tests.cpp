@@ -1,0 +1,48 @@
+#include "abc/core.hpp"
+#include "../src/string_builder.hpp"
+#include <iostream>
+#include <sstream>
+#include <string_view>
+
+namespace {
+int failures=0;
+template<class F> void error(F action,std::string_view expected){
+    try{action();++failures;std::cerr<<"Expected "<<expected<<'\n';}
+    catch(const abc::Error& caught){if(caught.code!=expected || caught.russian.empty()){
+        ++failures;std::cerr<<"Expected bilingual "<<expected<<", got "<<caught.code<<": "<<caught.what()<<'\n';
+    }}
+}
+std::string run(std::string_view source){
+    auto program=abc::compile(source);std::istringstream input;std::ostringstream output;
+    abc::execute(program,input,output);return output.str();
+}
+}
+int main(){
+    for(const auto source:{
+        "begin var n:=1;Writeln(n.ToString(2));end.",
+        "begin var n:=true;Writeln(n.ToString('G'));end.",
+        "begin var s:='abc';Writeln(s.ToString('F2'));end.",
+        "begin var n:=1;Writeln(n.ToString('D2','wrong provider'));end."})
+        error([&]{(void)abc::compile(source);},"E_TYPE");
+    error([]{(void)run("begin var s:string:=nil;Writeln(s.ToString);end.");},"E_NIL");
+    error([]{(void)run("begin var n:=1;Writeln(n.ToString('Q2'));end.");},"E_FORMAT");
+    error([]{(void)run("begin var n:=1;Writeln(n.ToString('C2'));end.");},"E_UNSUPPORTED");
+    {
+        auto program=abc::compile("var text:string:=nil;function Provider:NumberFormatInfo;begin Writeln('provider');Result:=nil;end;begin Writeln(text.ToString(Provider));end.");
+        std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output);},"E_NIL");
+        if(output.str()!="provider\n"){++failures;std::cerr<<"Nil String.ToString must evaluate the provider first\n";}
+    }
+    {
+        auto program=abc::compile("begin var n:=1;Writeln(n.ToString('D3'));end.");
+        bool changed=false;
+        for(auto& instruction:program.code)if(instruction.op==abc::Op::encoding_call
+            && (instruction.operand&255U)==static_cast<std::size_t>(abc::StringBuilderMethod::scalar_text_reference)){
+            instruction.operand=(instruction.operand&~std::size_t{255})|static_cast<std::size_t>(abc::StringBuilderMethod::scalar_text);changed=true;
+        }
+        if(!changed){++failures;std::cerr<<"Missing scalar receiver reference\n";}
+        error([&]{abc::verify(program);},"E_BYTECODE");
+    }
+    if(!failures)std::cout<<"Scalar ToString signatures, nil order and reference bytecode checks passed\n";
+    return failures ? 1 : 0;
+}

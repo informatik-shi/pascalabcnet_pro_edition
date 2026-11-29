@@ -263,6 +263,11 @@ bool string_builder_signature(const Program& program,Type owner,std::size_t oper
         || (operation>>8U)>std::numeric_limits<std::uint16_t>::max()) return false;
     const auto method=static_cast<M>(operation&255U);
     const auto payload=static_cast<Type>(operation>>8U);
+    if(scalar_text_method(method)){
+        if(string_builder_provider(method) && known_number_format_type(program)==Type::invalid)return false;
+        return integer_type(payload) || payload==Type::real || payload==Type::single || payload==Type::boolean
+            || payload==Type::character || (payload==Type::string && !scalar_text_reference(method));
+    }
     if (method==M::append_scalar || method==M::insert_scalar)
         return integer_type(payload) || payload==Type::single || payload==Type::real || payload==Type::boolean
             || (compound(payload) && static_cast<unsigned>(payload)-64U<program.types.size()
@@ -286,6 +291,10 @@ bool string_builder_signature(const Program& program,Type owner,std::size_t oper
 std::vector<Type> string_builder_parameters(Type owner,StringBuilderMethod method,Type payload,Type provider) {
     using M=StringBuilderMethod;
     switch (method) {
+    case M::scalar_text: return {payload,Type::string};
+    case M::scalar_text_provider: return {payload,Type::string,provider};
+    case M::scalar_text_reference: return {reference_type(payload),Type::string};
+    case M::scalar_text_reference_provider: return {reference_type(payload),Type::string,provider};
     case M::create_empty: return {};
     case M::create_capacity: return {Type::integer};
     case M::create_limited: return {Type::integer,Type::integer};
@@ -324,7 +333,8 @@ Type string_builder_result(Type owner,StringBuilderMethod method) {
     switch (method) {
     case M::length: case M::capacity: case M::max_capacity: case M::ensure_capacity: return Type::integer;
     case M::set_length: case M::set_capacity: case M::set_char: case M::copy_to: return Type::unit;
-    case M::text: case M::text_range: case M::format: case M::format_safe: return Type::string;
+    case M::text: case M::text_range: case M::format: case M::format_safe:
+    case M::scalar_text: case M::scalar_text_provider: case M::scalar_text_reference: case M::scalar_text_reference_provider: return Type::string;
     case M::get_char: return Type::character;
     case M::equals: return Type::boolean;
     default: return owner;
@@ -334,6 +344,16 @@ Value string_builder_invoke(Values& values,Type owner,StringBuilderMethod method
     using M=StringBuilderMethod;
     if (method<=M::create_slice) return construct(values,owner,method,args);
     const auto location=values.location;
+    if(scalar_text_method(method)){
+        const auto value=scalar_text_reference(method) ? std::get<std::shared_ptr<Cell>>(args[0])->value : args[0];
+        const auto type=value_type(value);
+        if(type==Type::string){
+            if(std::holds_alternative<NilString>(value))throw runtime_error(RuntimeError::nil_reference,location);
+            return value;
+        }
+        if(type==Type::boolean || type==Type::character)return format_scalar(value,location);
+        return format_number(value,type,string_text(args[1]),number_settings(values,string_builder_provider(method)?&args[2]:nullptr),location);
+    }
     const auto number_text=[&](const Value& value) {
         const auto& settings=number_settings(values);
         if (compound(value_type(value))) return format_decimal(value,{},settings,location);

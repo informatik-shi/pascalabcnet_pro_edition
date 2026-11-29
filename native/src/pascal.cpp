@@ -4574,11 +4574,16 @@ private:
     }
     std::unique_ptr<hir::Expr> string_builder_expression(Type owner,StringBuilderMethod method,
         std::vector<std::unique_ptr<hir::Expr>> args,SourceLocation location,Type payload=Type::invalid) {
-        const auto provider=method==StringBuilderMethod::append_format_provider?number_format_type(location):Type::invalid;
+        const auto provider=string_builder_provider(method)?number_format_type(location):Type::invalid;
         const auto types=string_builder_parameters(owner,method,payload,provider);
         if (types.size()!=args.size())
             throw Error("E_TYPE",location,"Wrong StringBuilder argument count","Неверное число аргументов StringBuilder");
-        for (std::size_t i=0;i<types.size();++i) args[i]=convert(std::move(args[i]),types[i]);
+        for (std::size_t i=0;i<types.size();++i){
+            if(types[i]==reference_type(args[i]->type)){
+                if(!new_set_addressable(*args[i]))throw Error("E_TYPE",location,"Native reference argument must be addressable",
+                    "Ссылочный аргумент нативного вызова должен иметь адрес");
+            }else args[i]=convert(std::move(args[i]),types[i]);
+        }
         auto result=std::make_unique<hir::Expr>();
         result->kind=hir::ExprKind::encoding_call;
         result->operation_type=owner;
@@ -4604,6 +4609,34 @@ private:
                 "Нет подходящего конструктора StringBuilder");
         }
         return string_builder_expression(owner,method,std::move(args),source.token.location);
+    }
+    std::unique_ptr<hir::Expr> scalar_to_string(const SyntaxExpr& source,std::unique_ptr<hir::Expr> self) {
+        using M=StringBuilderMethod;
+        const auto location=source.token.location;const auto type=self->type;
+        const bool numeric=integer_type(type) || type==Type::real || type==Type::single;
+        const auto count=source.arguments.size();
+        if(count>(numeric ? 2U : 1U))throw Error("E_TYPE",location,"Wrong scalar ToString argument count",
+            "Неверное число аргументов скалярного ToString");
+        auto format=std::make_unique<hir::Expr>();format->kind=hir::ExprKind::literal;
+        format->type=Type::string;format->value=NilString{};format->location=location;
+        std::unique_ptr<hir::Expr> provider;
+        if(count==1){
+            auto argument=expression(*source.arguments[0]);
+            if(is_number_format(argument->type) || (!numeric && argument->type==Type::nil))
+                provider=convert(std::move(argument),number_format_type(location));
+            else if(numeric)format=convert(std::move(argument),Type::string);
+            else throw Error("E_TYPE",location,"This ToString overload requires NumberFormatInfo",
+                "Этой перегрузке ToString нужен NumberFormatInfo");
+        }else if(count==2){
+            format=convert(expression(*source.arguments[0],Type::string),Type::string);
+            provider=convert(expression(*source.arguments[1],number_format_type(location)),number_format_type(location));
+        }
+        const bool ref=type!=Type::string && new_set_addressable(*self);
+        const auto method=ref ? (provider ? M::scalar_text_reference_provider : M::scalar_text_reference)
+            : provider ? M::scalar_text_provider : M::scalar_text;
+        std::vector<std::unique_ptr<hir::Expr>> arguments;
+        arguments.push_back(std::move(self));arguments.push_back(std::move(format));if(provider)arguments.push_back(std::move(provider));
+        return string_builder_expression(string_builder_type(location),method,std::move(arguments),location,type);
     }
     Type string_builder_constructor_owner(const SyntaxExpr& target) {
         if (target.kind==SyntaxExprKind::name && !lookup(target.token) && !routine_names_.contains(target.token.text)) {
@@ -6824,7 +6857,9 @@ private:
             if(fixed(result->left->type)&&source.token.text!="gettype"&&source.token.text!="tostring"&&source.token.text!="equals"&&source.token.text!="gethashcode")result->left=fixed_view(std::move(result->left));
             if (short_string(result->left->type)) result->left=convert(std::move(result->left),Type::string);
             adapt_enumerable_member(*result,source.token.text);const auto receiver=result->left->type;
-            if(source.token.text=="tostring" && receiver!=Type::string && scalar(receiver)){
+            if(source.token.text=="tostring" && scalar(receiver) && receiver!=Type::big_integer)
+                return scalar_to_string(source,std::move(result->left));
+            if(source.token.text=="tostring" && receiver==Type::big_integer){
                 if(!source.arguments.empty())throw Error("E_TYPE",result->location,
                     "Scalar ToString currently takes no arguments","Скалярный ToString пока не принимает аргументы");
                 result->arguments.push_back(std::move(result->left));
