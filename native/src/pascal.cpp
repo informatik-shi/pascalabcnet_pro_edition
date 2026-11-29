@@ -6048,6 +6048,11 @@ private:
             args.push_back(std::move(expression));
             return string_builder_expression(type,StringBuilderMethod::create_text,std::move(args),location);
         }
+        if(compound(type) && nongeneric_comparable_type(info(type,expression->location))
+            && builtin_object_comparable(module_.types,expression->type)){
+            const auto object=object_type(expression->location);
+            return interface_conversion(convert(std::move(expression),object),type,true);
+        }
         if (boxed_object(type,expression->location) && object_payload_type(expression->type)) {
             if (short_string(expression->type)) expression=convert(std::move(expression),Type::string);
             return object_conversion(std::move(expression),type,type);

@@ -20,6 +20,7 @@ int main(){
     error([&]{run("begin var target:IComparable:=IComparable(Object(1));target.CompareTo(Object(int64(1)));end.");},"E_COMPARE");
     error([&]{abc::compile(prefix+"begin var obj:Object;var target:IValue:=obj;end.");},"E_TYPE");
     error([&]{abc::compile("begin IComparable();end.");},"E_TYPE");
+    error([&]{abc::compile("procedure Use(var value:IComparable);begin end;begin Use(1);end.");},"E_TYPE");
     auto p=abc::compile(prefix+"begin var target:IValue;var obj:Object:=target;var back:IValue:=IValue(obj);end.");
     auto invalid=p;bool box=false,cast=false;
     for(auto& instruction:invalid.code)if(instruction.op==abc::Op::object_cast){instruction.operand|=1U;box=true;}
