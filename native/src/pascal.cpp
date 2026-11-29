@@ -1,3 +1,4 @@
+#include "object_payload.hpp"
 #include "hir.hpp"
 #include "generators.hpp"
 #include "random_sequence.hpp"
@@ -5801,7 +5802,7 @@ private:
         if (boxed_object(type,expression->location)
             && (scalar(expression->type) || expression->type==Type::type_descriptor || nrbf_array_type(module_.types,expression->type)
                 || valid_class_ancestry(module_.types,expression->type)
-                || object_structure_type(module_.types,expression->type))) {
+                || native_object_payload(module_.types,expression->type))) {
             if (short_string(expression->type)) expression=convert(std::move(expression),Type::string);
             return object_conversion(std::move(expression),type,type);
         }
@@ -7852,7 +7853,8 @@ private:
             if(compound(type)){
                 const auto& shape=info(type,result.location);
                 if(interface_kind(shape) || shape.kind==CompoundKind::callable || shape.kind==CompoundKind::sequence
-                    || shape.kind==CompoundKind::record || valid_class_ancestry(module_.types,type))cast=type;
+                    || shape.kind==CompoundKind::record || valid_class_ancestry(module_.types,type)
+                    || native_object_reference_payload(module_.types,type))cast=type;
             }
         }else if(source.token.text=="realrange")cast=real_interval_record();
         else if(source.token.text=="intrange" || source.token.text=="charrange")
@@ -7873,7 +7875,7 @@ private:
         if(source.arguments.size()!=1)throw Error("E_TYPE",result.location,callable_type(cast) ? "Callable constructor requires one matching routine value" : "Interface conversion requires one value");
         auto input=expression(*source.arguments[0],cast);
         if(boxed_object(input->type,result.location)
-            && (valid_class_ancestry(module_.types,cast) || object_structure_type(module_.types,cast))){
+            && (valid_class_ancestry(module_.types,cast) || native_object_payload(module_.types,cast))){
             const auto object=input->type;
             input=object_conversion(std::move(input),cast,object);
         }else if(class_reference_compatible(module_.types,cast,input->type)){
@@ -8071,7 +8073,7 @@ private:
             }
             if (result->arguments.size()==1 && boxed_object(result->arguments.front()->type,result->location)) {
                 const auto cast=cast_alias!=aliases_.end() ? cast_alias->second : find_type(source.token.text).value_or(Type::invalid);
-                if (scalar(cast) || nrbf_array_type(module_.types,cast) || object_structure_type(module_.types,cast)) {
+                if (scalar(cast) || nrbf_array_type(module_.types,cast) || native_object_payload(module_.types,cast)) {
                     const auto object=result->arguments.front()->type;
                     auto unboxed=object_conversion(std::move(result->arguments.front()),short_string(cast) ? Type::string : cast,object);
                     return short_string(cast) ? convert(std::move(unboxed),cast) : std::move(unboxed);

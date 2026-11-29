@@ -1,3 +1,4 @@
+#include "object_payload.hpp"
 #include "reflection.hpp"
 #include "countries.hpp"
 #include "interfaces.hpp"
@@ -281,7 +282,7 @@ Value read_property(Values& values,const ReflectedProperty& member,Type result,
     const auto& types=values.program.types;
     if(!values.invoke)throw runtime_error(RuntimeError::invalid_bytecode,values.location);
     if(!scalar(member.type) && member.type!=Type::type_descriptor && !nrbf_array_type(types,member.type)
-        && !object_structure_type(types,member.type) && !valid_class_ancestry(types,member.type)
+        && !native_object_payload(types,member.type) && !valid_class_ancestry(types,member.type)
         && !(compound(member.type) && type_info(values.program,member.type).kind==CompoundKind::boxed_object))
         unsupported(values.location);
     initialize_property_owner(values,member);

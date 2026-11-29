@@ -1,0 +1,7 @@
+List`1|System.Collections.Generic.List`1[System.Int32]|True
+1,2,3|True
+True
+True
+onetwo|onetwo|StringBuilder
+(7, text)|True
+System.Collections.Generic.List`1[System.Int32]|onetwo|(7, text)
