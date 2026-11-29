@@ -34,6 +34,21 @@ int comparison_value(Values& values,Type type,const Value& a,const Value& b,bool
  if(type==Type::string){if(ordinal_strings)return compare_strings(a,b);if(an)throw runtime_error(RuntimeError::nil_reference,values.location);if(bn)return 1;return ordinal_strings ? compare_strings(a,b) : compare_culture_strings(string_text(a),string_text(b),values.location,options);}
  if(compound(type) && !enumeration(values.program,type)){
   const auto& shape=type_info(values.program,type);
+  if(shape.kind==CompoundKind::boxed_object){
+   if(an)throw runtime_error(RuntimeError::nil_reference,values.location);if(bn)return 1;
+   if(values.equal(a,b))return 0;
+   const auto& first=std::get<Object>(a);const auto& second=std::get<Object>(b);
+   if(first->items.empty() || second->items.empty())unsupported(values.location);
+   const auto& left=*first->items.front();const auto& right=*second->items.front();
+   if(left.type!=right.type)unsupported(values.location);
+   const bool primitive=scalar(left.type) || enumeration(values.program,left.type);
+   const bool native_record=compound(left.type) && type_info(values.program,left.type).kind==CompoundKind::record
+    && type_info(values.program,left.type).native_record!=NativeRecord::none && default_comparable(values.program.types,left.type);
+   // Object's default ordering uses nongeneric IComparable. Do not treat a
+   // user class's generic IComparable<T> implementation as that contract.
+   if(!primitive && !native_record)unsupported(values.location);
+   return comparison_value(values,left.type,left.value,right.value,false,ordinal_strings,options);
+  }
   if(decimal_type(shape))return compare_decimal_values(a,b,values.location);
   if(calendar_record(shape))return compare_calendar_values(a,b);
   if(guid_record_type(shape))return compare_guid(a,b);
