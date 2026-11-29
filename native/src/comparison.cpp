@@ -28,8 +28,18 @@ bool default_comparable(const std::vector<TypeInfo>& types,Type element){
  }
  const auto target=comparable_contract(types,element);return target!=Type::invalid && interface_compatible(types,element,target);
 }
-int comparison_value(Values& values,Type type,const Value& a,const Value& b,bool null_safe,bool ordinal_strings,const ExecutionOptions& options){
- if(!options.instruction_limit)throw runtime_error(RuntimeError::instruction_limit,values.location);if(options.cancelled && options.cancelled())throw runtime_error(RuntimeError::cancelled,values.location);
+namespace {
+struct ComparisonWork {
+ Values& values;const ExecutionOptions& options;std::uint64_t done=0;Type object=Type::invalid;
+ void step(){if(done>=options.instruction_limit)throw runtime_error(RuntimeError::instruction_limit,values.location);++done;
+  if(options.cancelled && options.cancelled())throw runtime_error(RuntimeError::cancelled,values.location);}
+ Type object_type(){if(object!=Type::invalid)return object;
+  for(std::size_t i=0;i<values.program.types.size();++i){step();if(values.program.types[i].kind==CompoundKind::boxed_object)return object=static_cast<Type>(64+i);}
+  throw runtime_error(RuntimeError::invalid_bytecode,values.location);
+ }
+};
+int comparison_impl(Values& values,Type type,const Value& a,const Value& b,bool null_safe,bool ordinal_strings,const ExecutionOptions& options,ComparisonWork& work){
+ work.step();
  const bool an=nil(a),bn=nil(b);if(null_safe && (an || bn))return an ? bn ? 0 : -1 : 1;
  if(type==Type::string){if(ordinal_strings)return compare_strings(a,b);if(an)throw runtime_error(RuntimeError::nil_reference,values.location);if(bn)return 1;return ordinal_strings ? compare_strings(a,b) : compare_culture_strings(string_text(a),string_text(b),values.location,options);}
  if(compound(type) && !enumeration(values.program,type)){
@@ -46,8 +56,23 @@ int comparison_value(Values& values,Type type,const Value& a,const Value& b,bool
     && type_info(values.program,left.type).native_record!=NativeRecord::none && default_comparable(values.program.types,left.type);
    // Object's default ordering uses nongeneric IComparable. Do not treat a
    // user class's generic IComparable<T> implementation as that contract.
-   if(!primitive && !native_record)unsupported(values.location);
-   return comparison_value(values,left.type,left.value,right.value,false,ordinal_strings,options);
+   const bool tuple=compound(left.type) && type_info(values.program,left.type).kind==CompoundKind::tuple;
+   if(!primitive && !native_record && !tuple)unsupported(values.location);
+   return comparison_impl(values,left.type,left.value,right.value,false,ordinal_strings,options,work);
+  }
+  if(shape.kind==CompoundKind::tuple){
+   if(an)throw runtime_error(RuntimeError::nil_reference,values.location);if(bn)return 1;
+   const auto& first=std::get<Object>(a);const auto& second=std::get<Object>(b);
+   if(null_safe && first==second)return 0;
+   if(first->items.size()!=shape.fields.size() || second->items.size()!=shape.fields.size())throw runtime_error(RuntimeError::invalid_bytecode,values.location);
+   const auto object=work.object_type();
+   for(std::size_t i=0;i<shape.fields.size();++i){
+    work.step();const auto field=shape.fields[i].type;
+    auto left=values.box_value(object,field,values.copy(first->items[i]->value));
+    auto right=values.box_value(object,field,values.copy(second->items[i]->value));
+    const auto result=comparison_impl(values,object,left,right,true,ordinal_strings,options,work);if(result)return result;
+   }
+   return 0;
   }
   if(decimal_type(shape))return compare_decimal_values(a,b,values.location);
   if(calendar_record(shape))return compare_calendar_values(a,b);
@@ -67,6 +92,10 @@ int comparison_value(Values& values,Type type,const Value& a,const Value& b,bool
   else if constexpr(std::is_same_v<T,EnumValue>){const auto y=std::get<T>(b);return x.value<y.value ? -1 : x.value>y.value ? 1 : 0;}
   else{unsupported(values.location);}
  },a);
+}
+}
+int comparison_value(Values& values,Type type,const Value& a,const Value& b,bool null_safe,bool ordinal_strings,const ExecutionOptions& options){
+ ComparisonWork work{values,options};return comparison_impl(values,type,a,b,null_safe,ordinal_strings,options,work);
 }
 bool comparer_is_default(const Aggregate& value){return value.items.size()==1 && std::get<Object>(value.items[0]->value)->nil;}
 Value comparer_create(Values& values,Type owner,const Value* callback,const ExecutionOptions& options){

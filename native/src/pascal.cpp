@@ -5147,6 +5147,7 @@ private:
         TypeInfo type{"iset",CompoundKind::set_interface,element,{},array};type.interfaces.edit().parents.push_back(parent);module_.types.push_back(std::move(type));return static_cast<Type>(63+module_.types.size());
     }
     ABC_PASCAL_NOINLINE Type comparison_type(CompoundKind kind,Type element) {
+        if(compound(element) && info(element,{}).kind==CompoundKind::tuple)(void)object_type({});
         for(std::size_t i=0;i<module_.types.size();++i)if(module_.types[i].kind==kind && module_.types[i].element==element)return static_cast<Type>(64+i);
         const auto key=kind==CompoundKind::comparer ? function_type(Type::integer,{{element,false,false},{element,false,false}},{}) : Type::invalid;
         if(kind==CompoundKind::comparer)(void)comparison_type(CompoundKind::comparer_interface,element);
