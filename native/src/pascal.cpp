@@ -61,6 +61,7 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <tuple>
 #include <set>
 
 #if defined(_MSC_VER)
@@ -3194,13 +3195,14 @@ private:
         for(auto& item:items){if(item->type==Type::nil)item=convert(std::move(item),Type::string);if(!newline&&!binary_value_supported(module_.types,item->type,true,true))throw Error("E_UNSUPPORTED",location,"Binary serialization for this static type is not ported yet","Сериализация этого известного типа в двоичный файл ещё не перенесена");if(!newline&&element!=Type::invalid&&item->type!=element&&!(compound(item->type)&&(info(item->type,location).kind==CompoundKind::array||fixed(item->type))))item=convert(std::move(item),element);}
         const bool many=items.size()>1;auto data=binary_pack(std::move(items),location);const auto type=data->type;args.push_back(std::move(data));return binary_expression(owner,newline?BinaryMethod::writeln_data:many?BinaryMethod::write_many:BinaryMethod::write_one,std::move(args),location,type);
     }
-    std::size_t binary_factory_routine(bool create,bool provided,SourceLocation location){
-        const auto key=std::pair{create,provided};
+    std::size_t binary_factory_routine(bool create,bool provided,SourceLocation location,Type element=Type::invalid){
+        const auto key=std::tuple{element,create,provided};
         if(const auto found=binary_factory_routines_.find(key);found!=binary_factory_routines_.end())return found->second;
-        (void)default_encoding();const auto encoding=encoding_type(),owner=binary_type(Type::invalid,location);
+        (void)default_encoding();const auto encoding=encoding_type(),owner=binary_type(element,location);
         if(module_.routines.size()>=256 || module_.locals.size()+3>4096)
             throw Error("E_LIMIT",location,"Binary factory helper limit exceeded","Превышен лимит помощников двоичных фабрик");
-        hir::RoutineBody helper;helper.signature.name=std::string("$stdlib.")+(create ? "createbinary" : "openbinary")+(provided ? "_encoding" : "");
+        hir::RoutineBody helper;helper.signature.name=std::string("$stdlib.")+(create ? "create" : "open")
+            +(element==Type::invalid ? "binary" : "file_"+std::to_string(static_cast<unsigned>(element)))+(provided ? "_encoding" : "");
         helper.signature.result=owner;std::vector<std::unique_ptr<hir::Expr>> arguments;
         const auto local=[&](std::string name,Type type){
             const auto slot=module_.locals.size();module_.locals.push_back({std::move(name),type,false});
@@ -3212,21 +3214,35 @@ private:
             value->type=type;value->local=slot;value->location=location;arguments.push_back(std::move(value));
         }
         helper.signature.result_local=local("$result",owner);
-        const auto method=provided ? (create ? BinaryFactoryMethod::create_encoding : BinaryFactoryMethod::open_encoding)
-            : create ? BinaryFactoryMethod::create : BinaryFactoryMethod::open;
+        const auto method=element!=Type::invalid
+            ? (provided ? (create ? BinaryFactoryMethod::create_typed_encoding : BinaryFactoryMethod::open_typed_encoding)
+                : create ? BinaryFactoryMethod::create_typed : BinaryFactoryMethod::open_typed)
+            : provided ? (create ? BinaryFactoryMethod::create_encoding : BinaryFactoryMethod::open_encoding)
+                : create ? BinaryFactoryMethod::create : BinaryFactoryMethod::open;
         helper.body.kind=hir::StmtKind::return_stmt;helper.body.location=location;
         helper.body.expression=binary_expression(owner,static_cast<BinaryMethod>(method),std::move(arguments),location);
         const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));binary_factory_routines_[key]=id;return id;
     }
-    std::unique_ptr<hir::Expr> bind_binary_factory(const SyntaxExpr& source,Type expected){
-        const bool create=source.token.text=="createbinary";
-        if(!create && source.token.text!="openbinary")return {};
+    std::unique_ptr<hir::Expr> bind_binary_factory(const SyntaxExpr& source,Type expected,Type element=Type::invalid){
+        const auto& name=source.token.text;
+        const bool generic=name=="createfile" || name=="openfile";
+        const bool integer=name=="createfileinteger" || name=="openfileinteger";
+        const bool real=name=="createfilereal" || name=="openfilereal";
+        const bool binary=name=="createbinary" || name=="openbinary";
+        if(!generic && !integer && !real && !binary)return {};
+        const bool create=name.starts_with("create");
         const auto location=source.token.location;
+        if(integer)element=Type::integer;else if(real)element=Type::real;
+        if(generic && element==Type::invalid)throw Error("E_TYPE",location,"Typed file factory requires an explicit element type",
+            "Фабрике типизированного файла нужен явный тип элементов");
         const bool bare=source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field;
+        if(bare && callable_type(expected) && element!=Type::invalid)
+            throw Error("E_TYPE",location,"Typed file cannot be used as a delegate generic argument",
+                "Типизированный файл нельзя использовать как обобщённый аргумент делегата");
         const auto count=bare && callable_type(expected) ? info(expected,location).parameters.size() : source.arguments.size();
-        if(count!=1 && count!=2)throw Error("E_TYPE",location,"Binary factory requires a filename and optional Encoding",
-            "Двоичной фабрике нужны имя файла и необязательная Encoding");
-        const auto id=binary_factory_routine(create,count==2,location);
+        if((count!=1 && count!=2) || ((integer || real) && count!=1))throw Error("E_TYPE",location,"File factory requires a filename and a supported optional Encoding overload",
+            "Фабрике файла нужны имя файла и поддерживаемая перегрузка с необязательной Encoding");
+        const auto id=binary_factory_routine(create,count==2,location,element);
         if(bare && callable_type(expected))return routine_value(id,location,expected);
         const auto signature=module_.routines[id].signature;
         auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;
@@ -9754,6 +9770,17 @@ private:
         const auto& name=source.token.text;
         const bool qualified_unit=qualified && source.left && source.left->kind==SyntaxExprKind::name && source.left->token.text=="pabcsystem" && !lookup(source.left->token);
         const bool standard_call=(source.kind==SyntaxExprKind::call && !lookup(source.token) && !routine_names_.contains(name)) || qualified_unit;
+        const bool file_unit=qualified && source.left && source.left->kind==SyntaxExprKind::name
+            && source.left->token.text=="pabcextensions" && !lookup(source.left->token);
+        if((name=="openfile" || name=="createfile") && (file_unit
+            || (source.kind==SyntaxExprKind::call && !lookup(source.token) && !routine_names_.contains(name)))){
+            if(source.type_arguments.size()!=1)throw Error("E_TYPE",source.token.location,"Typed file factory requires exactly one type argument",
+                "Фабрике типизированного файла нужен ровно один аргумент типа");
+            const auto element=resolve_type(*source.type_arguments.front());
+            if(fixed(element) || short_string(element))throw Error("E_TYPE",source.token.location,"Bounded array or short string cannot be a generic argument",
+                "Ограниченный массив или короткая строка не могут быть обобщённым аргументом");
+            return bind_binary_factory(source,Type::invalid,element);
+        }
         if(name=="arr" && standard_call)return explicit_array_factory(source);
         if(qualified && source.left && array_type_name(*source.left) && (name=="indexof" || name=="lastindexof")){std::vector<Type> declared;for(const auto& type:source.type_arguments)declared.push_back(resolve_type(*type));auto result=std::make_unique<hir::Expr>();result->location=source.token.location;if(bind_system_array_search(*result,source,declared))return result;}
         if((name=="sort" || name=="sortdescending") && (standard_call || qualified)){
@@ -12345,7 +12372,7 @@ private:
     std::optional<std::size_t> format_safe_routine_;
     std::map<std::pair<Type,Type>,std::size_t> array_factory_converters_;
     std::map<std::pair<Type,unsigned>,std::size_t> binary_read_routines_;
-    std::map<std::pair<bool,bool>,std::size_t> binary_factory_routines_;
+    std::map<std::tuple<Type,bool,bool>,std::size_t> binary_factory_routines_;
     std::map<std::string,Type> aliases_;
     std::map<std::string,Subrange> subrange_aliases_;
     std::map<const SyntaxType*,Subrange> subranges_;

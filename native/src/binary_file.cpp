@@ -1,5 +1,6 @@
 #include "binary_file.hpp"
 #include "binary_factories.hpp"
+#include "type_references.hpp"
 #include "decimal.hpp"
 #include "runtime_values.hpp"
 #include "files.hpp"
@@ -202,7 +203,8 @@ bool binary_signature_valid(const Program& program,Type owner,std::size_t operan
     if(!compound(owner)||static_cast<unsigned>(owner)-64U>=program.types.size())return false;const auto& shape=type_info(program,owner);
     if(shape.kind!=CompoundKind::binary_file)return false;
     const auto code=method(operand);
-    if(binary_factory_method(code))return shape.element==Type::invalid && (operand>>8U)==static_cast<std::size_t>(Type::integer)
+    if(binary_factory_method(code))return (binary_factory_typed(code) ? shape.element!=Type::invalid : shape.element==Type::invalid)
+        && (operand>>8U)==static_cast<std::size_t>(Type::integer)
         && (!binary_factory_encoding(code) || encoding_type(program.types)!=Type::invalid);
     if(code>BinaryMethod::set_element_type)return false;
     const auto t=payload(operand);
@@ -234,6 +236,9 @@ Value binary_invoke(Values& values,FileContext& files,Type owner,std::size_t ope
     const auto code=method(operand);const auto location=values.location;if(code==BinaryMethod::writeln||code==BinaryMethod::writeln_data)throw runtime_error(RuntimeError::binary_writeln,location);
     const ExecutionOptions defaults;const auto& options=files.execution_options?*files.execution_options:defaults;
     if(binary_factory_method(code)){
+        if(binary_factory_typed(code) && contains_reference_types(values.program,{type_info(values.program,owner).element},location,options))
+            throw Error("E_ARGUMENT",location,"Typed file cannot contain elements that are references or contains fields-references",
+                "Для типизированных файлов нельзя указывать тип элементов, являющийся ссылочным или содержащий ссылочные поля");
         auto result=values.zero(owner);
         std::vector<Value> opening{result,args[0]};
         const bool provided=binary_factory_encoding(code);
