@@ -22,6 +22,7 @@
 #include "school.hpp"
 #include "unicode.hpp"
 #include "big_integer_runtime.hpp"
+#include "type_references.hpp"
 #include "regex.hpp"
 #include "timing.hpp"
 #include "cp1251.hpp"
@@ -121,6 +122,7 @@ std::span<const Signature> signatures() {
         add("getexefilename",{},Type::string,Function::executable_name);
         add("pascalabcversion",{},Type::string,Function::pascal_version);
         add("typetotypename",{Type::type_descriptor},Type::string,Function::reflected_type_name);
+        add("containsreferencetypes",{Type::type_descriptor},Type::boolean,Function::contains_reference_types,"pabcextensions");
         for(auto type:{Type::integer,Type::string}){
             add("diskfree",{type},Type::int64,Function::disk_free);add("disksize",{type},Type::int64,Function::disk_size);
         }
@@ -529,6 +531,7 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     if(function==Function::executable_name)return context.environment.executable(location);
     if(function==Function::pascal_version)return std::u16string(u"3.2.0.1364");
     if(function==Function::reflected_type_name)return abc::reflected_type_name(context.values.program,std::get<ReflectedType>(arguments[0]),location,context.options);
+    if(function==Function::contains_reference_types)return abc::contains_reference_types(context.values.program,std::get<ReflectedType>(arguments[0]),location,context.options);
     if(function==Function::disk_free || function==Function::disk_size){
         auto name=arguments[0];
         if(const auto* number=std::get_if<std::int32_t>(&name)){

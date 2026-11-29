@@ -16,6 +16,7 @@ add_library(abc_core
     src/big_integer.cpp
     src/big_integer_runtime.cpp
     src/big_integer_bytes.cpp
+    src/type_references.cpp
     src/stdlib.cpp
     src/utils_eval.cpp
     src/utils_marshal.cpp
@@ -296,6 +297,12 @@ if(BUILD_TESTING)
         target_compile_options(abc_scalar_method_values_tests PRIVATE /utf-8)
     endif()
     add_test(NAME scalar_method_values COMMAND abc_scalar_method_values_tests)
+    add_executable(abc_type_references_tests tests/type_references_tests.cpp)
+    target_link_libraries(abc_type_references_tests PRIVATE abc_core)
+    if(MSVC)
+        target_compile_options(abc_type_references_tests PRIVATE /utf-8)
+    endif()
+    add_test(NAME type_references COMMAND abc_type_references_tests)
     target_link_libraries(abc_array_sorting_tests PRIVATE abc_core)
     if(MSVC)
         target_compile_options(abc_array_sorting_tests PRIVATE /utf-8)
@@ -710,7 +717,7 @@ if(BUILD_TESTING)
             "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
             -DABC_FIXTURE_NAME=${fixture}-compat -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdlib.cmake")
     endforeach()
-    foreach(fixture IN ITEMS nan-whitespace default-nan-parsing scalar-compare-values scalar-compare-widths enum-method-values scalar-method-values scalar-method-receivers string-method-values biginteger-bytes biginteger-bytes-boundaries biginteger-decimal-format biginteger-format biginteger-format-boundaries roundtrip-format roundtrip-bits roundtrip-edges current-number-symbols)
+    foreach(fixture IN ITEMS contains-reference-types contains-reference-records contains-reference-values nan-whitespace default-nan-parsing scalar-compare-values scalar-compare-widths enum-method-values scalar-method-values scalar-method-receivers string-method-values biginteger-bytes biginteger-bytes-boundaries biginteger-decimal-format biginteger-format biginteger-format-boundaries roundtrip-format roundtrip-bits roundtrip-edges current-number-symbols)
         string(REPLACE "-" "_" test_name "${fixture}")
         add_test(NAME ${test_name}_compatibility COMMAND ${CMAKE_COMMAND}
             "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
