@@ -1,0 +1,5 @@
+1|Int32[]
+int-empty|0
+string|1
+2|NullReferenceException
+objectarray|1|True

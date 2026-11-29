@@ -9925,6 +9925,22 @@ private:
         for(auto& value:result->arguments)value=convert(std::move(value),element);
         return result;
     }
+    std::unique_ptr<hir::Expr> explicit_sequence_factory(const SyntaxExpr& source){
+        const auto location=source.token.location;
+        if(source.type_arguments.size()!=1)throw Error("E_TYPE",location,"Seq requires exactly one explicit element type",
+            "Для Seq нужен ровно один явный тип элемента");
+        const auto element=resolve_type(*source.type_arguments.front());
+        if(fixed(element) || short_string(element) || binary(element))throw Error("E_TYPE",location,"Bounded array, short string or file cannot be a generic argument",
+            "Ограниченный массив, короткая строка или файл не могут быть обобщённым аргументом");
+        const auto array=sequence_type(CompoundKind::array,element);
+        auto items=std::make_unique<hir::Expr>();items->kind=hir::ExprKind::array_literal;items->type=array;items->location=location;
+        for(const auto& argument:source.arguments)items->arguments.push_back(expression(*argument,element));
+        if(items->arguments.size()==1 && items->arguments.front()->type==array){auto source_array=std::move(items->arguments.front());items=std::move(source_array);}
+        else for(auto& value:items->arguments)value=convert(std::move(value),element);
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::sequence_snapshot;
+        result->type=sequence_type(CompoundKind::sequence,element);result->location=location;result->left=std::move(items);
+        return result;
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> explicit_factory(const SyntaxExpr& source) {
         const bool qualified=source.kind==SyntaxExprKind::member_call;
         const auto& name=source.token.text;
@@ -9943,6 +9959,7 @@ private:
             return bind_binary_factory(source,Type::invalid,element);
         }
         if(name=="arr" && standard_call)return explicit_array_factory(source);
+        if(name=="seq" && standard_call)return explicit_sequence_factory(source);
         if(qualified && source.left && array_type_name(*source.left) && (name=="indexof" || name=="lastindexof")){std::vector<Type> declared;for(const auto& type:source.type_arguments)declared.push_back(resolve_type(*type));auto result=std::make_unique<hir::Expr>();result->location=source.token.location;if(bind_system_array_search(*result,source,declared))return result;}
         if((name=="sort" || name=="sortdescending") && (standard_call || qualified)){
             const bool unit_call=qualified && source.left && source.left->kind==SyntaxExprKind::name && !lookup(source.left->token) && (source.left->token.text=="pabcsystem" || (source.left->token.text=="arrays" && imported_units_.contains("arrays")));
