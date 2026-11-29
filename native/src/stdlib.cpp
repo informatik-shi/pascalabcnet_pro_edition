@@ -49,6 +49,7 @@ std::span<const Signature> signatures() {
         add("$slice_to",{Type::integer,Type::integer},Type::integer,Function::slice_to);
         add("$slice_validate",std::vector<Type>(5,Type::integer),Type::unit,Function::slice_validate);
         add("$slice_count",std::vector<Type>(3,Type::integer),Type::integer,Function::slice_count);
+        add("$nil_sequence_source",{},Type::unit,Function::nil_sequence_source);
         add("halt",{},Type::unit,Function::terminate_program);
         add("halt",{Type::integer},Type::unit,Function::terminate_program);
         add("assert",{Type::boolean},Type::unit,Function::assertion);
@@ -438,6 +439,8 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::nil_sequence_source)throw Error("E_ARGUMENT",location,
+        "Sequence source cannot be nil","Источник последовательности не может быть nil");
     if(function==Function::slice_from){
         const auto length=std::get<std::int32_t>(arguments[0]),step=std::get<std::int32_t>(arguments[1]);
         return step>0 ? std::int32_t{0} : std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(length)-1U);

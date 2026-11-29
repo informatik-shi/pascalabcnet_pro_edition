@@ -9457,11 +9457,109 @@ private:
         for(std::size_t n=1;n<source.arguments.size();++n){const auto type=fill?element:matrix?Type::integer:Type::string;arguments.push_back(convert(expression(*source.arguments[n],type),type));}
         return array_library_operation(name,element,std::move(arguments),location);
     }
+    bool array_factory_reference(Type type) const {
+        if(type==Type::string || type==Type::type_descriptor || type==Type::text_file)return true;
+        if(!compound(type))return false;
+        const auto kind=info(type,{}).kind;
+        return kind!=CompoundKind::record && kind!=CompoundKind::fixed_array && kind!=CompoundKind::enumeration
+            && kind!=CompoundKind::typed_pointer && kind!=CompoundKind::tuple
+            && kind!=CompoundKind::school_address && kind!=CompoundKind::school_ip;
+    }
+    std::size_t array_factory_converter(Type from,Type to,SourceLocation location) {
+        const auto key=std::make_pair(from,to);
+        if(const auto found=array_factory_converters_.find(key);found!=array_factory_converters_.end())return found->second;
+        if(module_.routines.size()>=256 || module_.locals.size()+2>4096)
+            throw Error("E_LIMIT",location,"Array conversion resource limit exceeded","Превышен лимит ресурсов преобразования массива");
+        hir::RoutineBody helper;helper.signature.name="$stdlib.array_element_upcast";helper.signature.result=to;
+        const auto argument=module_.locals.size(),result=argument+1;
+        module_.locals.push_back({"$array_element",from,false});module_.locals.push_back({"$array_result",to,false});
+        helper.signature.locals={argument,result};lambda_locals_.insert(argument);lambda_locals_.insert(result);
+        helper.signature.parameters={{argument,from}};helper.signature.result_local=result;
+        auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::local;
+        value->local=argument;value->type=from;value->location=location;
+        helper.body.kind=hir::StmtKind::return_stmt;helper.body.location=location;
+        helper.body.expression=convert(std::move(value),to);
+        const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));array_factory_converters_[key]=id;return id;
+    }
+    std::unique_ptr<hir::Expr> array_factory_materialize(std::unique_ptr<hir::Expr> input,Type from,Type to,SourceLocation location) {
+        if(module_.locals.size()>=4096)throw Error("E_LIMIT",location,"Array factory local limit exceeded","Превышен лимит переменных фабрики массива");
+        const auto source=input->type;const auto slot=module_.locals.size();
+        module_.locals.push_back({"$array_factory_source",source,!in_routine_});
+        auto cached=std::make_unique<hir::Expr>();cached->kind=hir::ExprKind::cache_value;
+        cached->type=source;cached->local=slot;cached->left=std::move(input);cached->location=location;
+        const auto read=[&]{auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::local;
+            value->type=source;value->local=slot;value->location=location;return value;};
+        const auto nil=[&](Type type){auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::default_value;
+            value->type=type;value->operation="default";value->location=location;return value;};
+        auto sequence=convert(read(),sequence_type(CompoundKind::sequence,from));
+        if(from!=to){
+            auto map=std::make_unique<hir::Expr>();map->kind=hir::ExprKind::sequence_transform;
+            map->type=sequence_type(CompoundKind::sequence,to);map->operation="select";map->left=std::move(sequence);map->location=location;
+            map->right=routine_value(array_factory_converter(from,to,location),location);sequence=std::move(map);
+        }
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::sequence_call;
+        result->type=sequence_type(CompoundKind::array,to);result->local=1;result->left=std::move(sequence);result->location=location;
+        // Exact arrays use the params copy path. A covariant array selects the
+        // IEnumerable overload in the source compiler, including its nil error.
+        if(!array_factory_reference(source)){
+            auto eager=std::make_unique<hir::Expr>();eager->kind=hir::ExprKind::evaluate_then;
+            eager->type=result->type;eager->location=location;eager->left=std::move(cached);eager->right=std::move(result);return eager;
+        }
+        auto test=std::make_unique<hir::Expr>();test->kind=hir::ExprKind::binary;
+        test->type=Type::boolean;test->operation="<>";test->left=std::move(cached);test->right=nil(source);test->location=location;
+        auto failure=std::make_unique<hir::Expr>();failure->kind=hir::ExprKind::evaluate_then;failure->type=result->type;failure->location=location;
+        failure->left=std::make_unique<hir::Expr>();failure->left->kind=hir::ExprKind::call;failure->left->location=location;
+        bind_builtin(*failure->left,"$nil_sequence_source","pabcsystem");failure->right=nil(result->type);
+        auto branch=std::make_unique<hir::Expr>();branch->kind=hir::ExprKind::conditional;
+        branch->type=result->type;branch->location=location;branch->left=std::move(test);branch->right=std::move(result);
+        branch->arguments.push_back(std::move(failure));return branch;
+    }
+    std::unique_ptr<hir::Expr> explicit_array_factory(const SyntaxExpr& source) {
+        const auto location=source.token.location;
+        if(source.type_arguments.size()!=1)throw Error("E_TYPE",location,
+            "Arr requires exactly one explicit element type","Для Arr нужен ровно один явный тип элемента");
+        const auto element=resolve_type(*source.type_arguments.front());
+        if(short_string(element))throw Error("E_UNSUPPORTED",location,
+            "Explicit short-string generic elements are not ported yet","Явные обобщённые элементы ShortString ещё не перенесены");
+        const auto array=sequence_type(CompoundKind::array,element);
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::array_literal;
+        result->type=array;result->location=location;
+        for(const auto& argument:source.arguments)result->arguments.push_back(expression(*argument,element));
+        if(result->arguments.size()==1){
+            auto& input=result->arguments.front();
+            if(input->type==array){
+                result->left=convert(std::move(input),array);result->arguments.clear();result->kind=hir::ExprKind::array_copy;return result;
+            }
+            if(input->type==Type::nil)input=convert(std::move(input),sequence_type(CompoundKind::sequence,element));
+            if(input->type!=element){
+                if(short_string(input->type))input=convert(std::move(input),Type::string);
+                const auto type=input->type;
+                const auto contract=enumerable_contract(type,location);
+                const bool iterable=type==Type::string || contract!=Type::invalid
+                    || (compound(type) && enumerable_collection(info(type,location)) && info(type,location).rank==1);
+                if(iterable){
+                    const auto from=sequence_source(type,location).element;
+                    const bool upcast=from!=element && array_factory_reference(from)
+                        && (boxed_object(element,location) || class_reference_compatible(module_.types,from,element)
+                            || interface_compatible(module_.types,from,element));
+                    if(from==element || upcast){
+                        return array_factory_materialize(std::move(input),from,element,location);
+                    }
+                    if(boxed_object(element,location))throw Error("E_UNSUPPORTED",location,
+                        "Arr<Object> of this element collection requires an explicit Object conversion for a single item",
+                        "Для Arr<Object> от этой коллекции нужно явное приведение к Object, чтобы получить один элемент");
+                }
+            }
+        }
+        for(auto& value:result->arguments)value=convert(std::move(value),element);
+        return result;
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> explicit_factory(const SyntaxExpr& source) {
         const bool qualified=source.kind==SyntaxExprKind::member_call;
         const auto& name=source.token.text;
         const bool qualified_unit=qualified && source.left && source.left->kind==SyntaxExprKind::name && source.left->token.text=="pabcsystem" && !lookup(source.left->token);
         const bool standard_call=(source.kind==SyntaxExprKind::call && !lookup(source.token) && !routine_names_.contains(name)) || qualified_unit;
+        if(name=="arr" && standard_call)return explicit_array_factory(source);
         if(qualified && source.left && array_type_name(*source.left) && (name=="indexof" || name=="lastindexof")){std::vector<Type> declared;for(const auto& type:source.type_arguments)declared.push_back(resolve_type(*type));auto result=std::make_unique<hir::Expr>();result->location=source.token.location;if(bind_system_array_search(*result,source,declared))return result;}
         if((name=="sort" || name=="sortdescending") && (standard_call || qualified)){
             const bool unit_call=qualified && source.left && source.left->kind==SyntaxExprKind::name && !lookup(source.left->token) && (source.left->token.text=="pabcsystem" || (source.left->token.text=="arrays" && imported_units_.contains("arrays")));
@@ -12050,6 +12148,7 @@ private:
     std::optional<std::size_t> configuration_local_,locale_routine_,translation_routine_;
     std::optional<std::size_t> correct_slice_routine_,checked_slice_routine_;
     std::optional<std::size_t> format_safe_routine_;
+    std::map<std::pair<Type,Type>,std::size_t> array_factory_converters_;
     std::map<std::string,Type> aliases_;
     std::map<std::string,Subrange> subrange_aliases_;
     std::map<const SyntaxType*,Subrange> subranges_;
