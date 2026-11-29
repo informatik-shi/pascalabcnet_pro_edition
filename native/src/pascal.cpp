@@ -8351,8 +8351,11 @@ private:
                 else throw Error("E_NAME",result->location,"Unknown stack or queue method '"+name+"'");
                 const auto count = method == EndpointMethod::add ? 1U : 0U;
                 if (method >= EndpointMethod::to_string && !text_scalar(element)
-                    && (!compound(element) || info(element,result->location).kind!=CompoundKind::object_class))
-                    throw Error("E_UNSUPPORTED",result->location,"Collection text output requires scalar or class elements","Строковое представление коллекции поддерживает скалярные элементы и экземпляры классов");
+                    && (!compound(element) || (info(element,result->location).kind!=CompoundKind::object_class
+                        && info(element,result->location).kind!=CompoundKind::boxed_object
+                        && !(info(element,result->location).kind==CompoundKind::record && info(element,result->location).native_record==NativeRecord::none))))
+                    throw Error("E_UNSUPPORTED",result->location,"Collection text output for this element type is not implemented",
+                        "Строковое представление коллекции с этим типом элементов ещё не перенесено");
                 const auto output=endpoint_result(element,method);
                 if(source.kind==SyntaxExprKind::field && ((callable_type(expected) && expected!=output)
                     || (expected==Type::invalid && count))){

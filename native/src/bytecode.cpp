@@ -1590,8 +1590,10 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
                 || instruction.operand > static_cast<std::size_t>(EndpointMethod::println)) invalid(instruction,"Invalid stack or queue instruction");
             const auto element=type_info(program,type).element;
             if (instruction.operand >= static_cast<std::size_t>(EndpointMethod::to_string) && !text_scalar(program,element)
-                && (!compound(element) || type_info(program,element).kind!=CompoundKind::object_class))
-                invalid(instruction,"Collection text output requires scalar or class elements");
+                && (!compound(element) || (type_info(program,element).kind!=CompoundKind::object_class
+                    && type_info(program,element).kind!=CompoundKind::boxed_object
+                    && !(type_info(program,element).kind==CompoundKind::record && type_info(program,element).native_record==NativeRecord::none))))
+                invalid(instruction,"Unsupported collection text element type");
             break;
         }
         case Op::read_value:

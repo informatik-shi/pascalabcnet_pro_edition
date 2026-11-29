@@ -7531,7 +7531,7 @@ void endpoint_collections() {
     compile_error("uses Collections; begin var q:=new Queue<integer>; writeln(Length(q)); end.","E_TYPE");
     compile_error("uses Collections; begin var s:=new Stack<integer>; Sort(s); end.","E_TYPE");
     compile_error("uses Collections; begin var q:=new Queue<integer>; writeln(q.Count); end.","E_NAME");
-    compile_error("uses Collections; type P=record x:integer; end; begin var s:=new Stack<P>; s.Print; end.","E_UNSUPPORTED");
+    result("program EndpointRecordPrint;uses Collections;type P=record x:integer;end;begin var s:=new Stack<P>;var item:P;s.Push(item);s.Print;end.","EndpointRecordPrint.P \n");
     compile_error("uses Collections; begin var q:=new Queue<integer>; var s:=new Stack<integer>; q:=s; end.","E_TYPE");
     for (const auto* name : {"Stack", "Queue"}) {
         try {

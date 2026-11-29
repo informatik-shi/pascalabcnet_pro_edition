@@ -1,0 +1,36 @@
+#include "abc/core.hpp"
+#include <iostream>
+#include <sstream>
+namespace {
+int failures=0;
+void check(bool ok,const char* message){if(!ok){++failures;std::cerr<<message<<'\n';}}
+template<class F>void error(F action,std::string_view code){
+    try{action();check(false,"Expected endpoint formatting error");}
+    catch(const abc::Error& e){if(e.code!=code || e.russian.empty()){++failures;std::cerr<<code<<": "<<e.code<<' '<<e.what()<<'\n';}}
+}
+}
+int main(){
+    for(const auto call:{"items.ToString","saved()","items.Print","items.Println"}){
+        const auto source=std::string("uses Collections;begin var items:=new Collections.Stack<Object>;items.Push(nil);var saved:()->string:=items.ToString;")
+            +(std::string_view(call).find("Print")!=std::string_view::npos ? std::string(call)+";" : "Writeln("+std::string(call)+");")+"end.";
+        auto p=abc::compile(source);std::istringstream in;std::ostringstream out;
+        error([&]{abc::execute(p,in,out);},"E_NIL");
+        check(out.str().empty(),"Nil Stack element must fail before collection output");
+    }
+    for(const auto family:{"Stack","Queue"})for(const bool boxed:{false,true}){
+        const auto source=std::string("uses Collections;type R=record function ToString:string;override;begin while True do begin end;end;end;begin var item:R;var items:=new Collections.")
+            +family+"<"+(boxed ? "Object" : "R")+">;items."+(std::string_view(family)=="Stack" ? "Push" : "Enqueue")
+            +"(item);var saved:()->string:=items.ToString;Writeln(saved());end.";
+        auto p=abc::compile(source);std::istringstream in;std::ostringstream out;
+        abc::ExecutionOptions options;options.instruction_limit=2000;
+        error([&]{abc::execute(p,in,out,options);},"E_LIMIT");
+        std::size_t polls=0;options.instruction_limit=1000000;options.cancelled=[&]{return ++polls>2;};
+        error([&]{abc::execute(p,in,out,options);},"E_CANCELLED");
+    }
+    auto broken=abc::compile("uses Collections;type R=record function ToString:string;override;begin Write('callback');var zero:=0;Result:=(1 div zero).ToString;end;end;begin var item:R;var items:=new Collections.Queue<R>;items.Enqueue(item);items.Print;end.");
+    std::istringstream in;std::ostringstream out;
+    error([&]{abc::execute(broken,in,out);},"E_DIV_ZERO");
+    check(out.str()=="callback","Record callback failure must preserve its output without partial collection text");
+    if(!failures)std::cout<<"Stack/Queue record and Object formatting errors, limits and cancellation verified\n";
+    return failures ? 1 : 0;
+}
