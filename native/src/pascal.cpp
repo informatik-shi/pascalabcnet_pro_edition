@@ -1699,7 +1699,10 @@ public:
                     scopes_.back()[current_name_] = routine.signature.result_local;
                 }
             }
-            if (current_owner_!=Type::invalid&&!current_static_initializer_) current_self_=routine.signature.parameters.front().local;
+            if (current_owner_!=Type::invalid&&!current_static_initializer_){
+                current_self_=routine.signature.parameters.front().local;
+                if(info(current_owner_,syntax.name.location).kind==CompoundKind::record)record_self_slots_.insert(current_self_);
+            }
             routine.body = statement(syntax.body);
             normalize_short_parameters(routine,syntax.name.location);
             if (syntax.static_member) guard_static_accessor(routine.body,current_owner_,syntax.name.location);
@@ -2255,6 +2258,8 @@ private:
             auto& helper=module_.routines[binding.id];const auto first=module_.locals.size();
             in_routine_=true;current_result_=helper.signature.result;current_owner_=binding.owner;current_name_=helper.signature.name;current_static_initializer_=binding.property->static_member;scopes_.emplace_back();
             if(!binding.property->static_member){current_self_=helper.signature.parameters[0].local;scopes_.back()["self"]=current_self_;if(helper.signature.parameters[0].by_reference)reference_parameters_.insert(current_self_);else constant_parameters_.insert(current_self_);}
+            if(!binding.property->static_member && info(current_owner_,binding.property->name.location).kind==CompoundKind::record)
+                record_self_slots_.insert(current_self_);
             const auto offset=binding.property->static_member?0U:1U;for(std::size_t n=0;n<binding.property->indices.size();++n)scopes_.back()[binding.property->indices[n].first.text]=helper.signature.parameters[n+offset].local;
             if(binding.setter){scopes_.back()["value"]=helper.signature.parameters.back().local;helper.body=statement(*binding.setter);}
             else{helper.body.kind=hir::StmtKind::return_stmt;helper.body.location=binding.expression->token.location;helper.body.expression=convert(expression(*binding.expression,helper.signature.result),helper.signature.result);}
@@ -9390,7 +9395,12 @@ private:
             return result;
         return result;
     }
+    void check_record_self_assignment(const hir::Expr& target) const {
+        if(target.kind==hir::ExprKind::local && record_self_slots_.contains(target.local))
+            throw Error("E_TYPE",target.location,"Cannot assign to record Self","Нельзя присваивать значение Self записи");
+    }
     template<class F> hir::Stmt bind_assignment(std::unique_ptr<hir::Expr> target,F value,SourceLocation location,bool deferred=false,bool field_initialization=false) {
+        check_record_self_assignment(*target);
         hir::Stmt result;result.kind=hir::StmtKind::assign;result.location=location;result.target=std::move(target);result.deferred_write=deferred||(result.target->kind==hir::ExprKind::local&&result.target->left&&result.target->left->operation=="$static_init");
         if (result.target->kind==hir::ExprKind::encoding_call && is_number_format(result.target->operation_type)
             && (result.target->local&255U)==static_cast<std::size_t>(NumberFormatMethod::get)) {
@@ -10051,6 +10061,7 @@ private:
         return convert(std::move(value),target);
     }
     hir::Stmt compound_assignment(const SyntaxStmt& source,std::unique_ptr<hir::Expr> target,std::unique_ptr<hir::Expr> initial={},bool stabilized=false) {
+        check_record_self_assignment(*target);
         const auto location=source.assignment_operator.location;const auto type=target->type;
         if(!stabilized&&target->kind==hir::ExprKind::property_access&&target->operation=="static"&&!target->arguments.empty()){hir::Stmt block;block.location=location;for(auto& index:target->arguments){const auto slot=module_.locals.size();module_.locals.push_back({"$property_index_"+std::to_string(slot),index->type,!in_routine_});hir::Stmt save;save.kind=hir::StmtKind::assign;save.location=location;save.local=slot;save.expression=std::move(index);block.statements.push_back(std::move(save));index=cached_read(slot,location);}block.statements.push_back(compound_assignment(source,std::move(target),std::move(initial),true));return block;}
         const auto op=source.assignment_operator.text.substr(0,1);
@@ -13446,6 +13457,7 @@ private:
     struct LambdaContext { std::size_t routine,first,scope; Type inferred_result; };
     std::vector<LambdaContext> lambdas_;
     std::set<std::size_t> lambda_locals_,lexical_globals_,reference_parameters_;
+    std::set<std::size_t> record_self_slots_;
     const SyntaxStmt* syntax_root_=nullptr;
     unsigned field_inference_depth_=0;
     std::size_t callable_copy_nodes_=0;

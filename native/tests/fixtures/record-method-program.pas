@@ -13,8 +13,8 @@ Counter=record(ITrace,IEquatable<Counter>)
  property Item[i:integer]:integer read x+i write begin x:=value-i;Inc(ticks);end;default;
  function Add(n:integer):integer;begin x+=n;Inc(ticks);Result:=x;end;
  function ICounter.Add(n:integer):integer;begin x+=n*2;Inc(ticks);Result:=x+100;end;
- procedure Replace(n:integer);begin Self:=new Counter(n);end;
- procedure ICounter.Replace(n:integer);begin Self:=new Counter(n+1);end;
+ procedure Replace(n:integer);begin x:=n;ticks:=0;end;
+ procedure ICounter.Replace(n:integer);begin x:=n+1;ticks:=0;end;
  procedure Change(var n:integer);begin n+=x;Inc(x);Inc(ticks);end;
  function Equals(other:Counter):boolean;begin Inc(ticks);Result:=x=other.x;end;
  function SameValue(other:Counter):boolean:=Self=other;

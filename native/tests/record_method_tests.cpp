@@ -27,7 +27,7 @@ void semantics(){
  result("type R=record x:integer;constructor(n:integer);begin x:=n;end;procedure Add(n:integer);begin x+=n;end;end;begin var r:=new R;Writeln(r.x);r.Add(3);Writeln(r.x);end.","0\n3\n");
  result("type R=record x:integer;function F(n:integer):integer;end;function R.F(n:integer):integer;begin x+=n;Result:=x;end;begin var r:R;Writeln(r.F(4),' ',r.x);end.","4 4\n");
  result("type R=record x:integer;function F:integer:=x+1;function F(n:integer):integer:=x+n;end;begin var r:R;Writeln(r.F,' ',r.F(5));end.","1 5\n");
- result("type R=record x:integer;constructor(n:integer);begin x:=n;end;procedure Replace(var n:integer);begin Self:=new R(10);n+=1;end;end;begin var r:=new R(2);r.Replace(r.x);Writeln(r.x);end.","11\n");
+ result("type R=record x:integer;constructor(n:integer);begin x:=n;end;procedure Replace(var n:integer);begin x:=10;n+=1;end;end;begin var r:=new R(2);r.Replace(r.x);Writeln(r.x);end.","11\n");
  result("begin var a:=Arr(1,2,3,4);System.Array.Reverse(a,1,2);Writeln(a);System.Array.Reverse(a);Writeln(a);end.","[1,3,2,4]\n[4,2,3,1]\n");
  result("type R=record x:integer;procedure Add(n:integer:=2);begin x+=n;end;procedure Many(params a:array of integer);begin foreach var n in a do x+=n;end;end;begin var r:R;r.Add;r.Many(1,3);Writeln(r.x);end.","6\n");
  for(const auto source:{"type R=record x:integer;procedure F(var n:integer);begin Inc(n);end;end;begin Write('bad');var r:R;r.F(1);end.","type R=record procedure F;begin Missing:=1;end;end;begin Write('bad');end.","type I=interface function F:integer;end;R=record(I)private function F:integer:=1;end;begin Write('bad');end.","type R=record x:integer;function F:integer->integer:=n->n+x;end;begin Write('bad');end."}){
@@ -48,6 +48,21 @@ void retained_arrays(){
  }check(rows==1560,"All independent retained array outcomes checked");
 }
 void bound_methods(){
+ for(const auto source:{
+  "uses Collections;type R=record n:integer;end;begin var data:=new Collections.DynArray<R>(1);data[0].n:=5;end.",
+  "uses Collections;type R=record n:integer;end;procedure Change(var value:R);begin value.n:=7;end;begin var data:=new Collections.DynArray<R>(1);Change(data[0]);end.",
+  "uses Collections;type R=record n:integer;end;begin var data:=new Collections.AssocArray<integer,R>;data[1].n:=9;end.",
+  "uses Collections;type R=record n:integer;end;begin var data:=new Collections.LinkedList<R>;var item:R;data.AddLast(item);data.First.Value.n:=11;end."})
+  error([&]{abc::compile(source);},"E_TYPE");
+ for(const auto source:{
+  "type R=record procedure Reset;begin Self:=new R;end;end;begin Write('bad');end.",
+  "type R=record x:integer;constructor Create(value:integer);begin Self:=default(R);x:=value;end;end;begin Write('bad');end.",
+  "type R=record x:integer;property Value:integer read x write begin Self:=new R;end;end;begin Write('bad');end.",
+  "type R=record function ToString:string;override;begin Self:=new R;Result:='';end;end;begin Write('bad');end."}){
+  std::istringstream in;std::ostringstream out;
+  error([&]{abc::execute(abc::compile(source),in,out);},"E_TYPE");
+  check(out.str().empty(),"Record Self assignment must fail before execution");
+ }
  for(const auto source:{
   "type R=record function F(value:integer):integer:=value;end;begin var item:R;var wrong:string->integer:=item.F;end.",
   "type R=record procedure F(var value:integer);begin Inc(value);end;end;begin var item:R;var wrong:integer->():=item.F;end.",

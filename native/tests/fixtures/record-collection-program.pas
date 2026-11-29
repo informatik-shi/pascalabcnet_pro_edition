@@ -3,7 +3,7 @@ type Cursor=record(IEnumerator<integer>)
  public constructor(values:array of integer);begin data:=values;index:=-1;end;
  function MoveNext:boolean;begin Inc(index);Result:=index<data.Length;end;
  property Current:integer read data[index];
- procedure Reset;begin Self:=new Cursor(data);end;
+ procedure Reset;begin index:=-1;end;
  procedure Dispose;begin Write('D');end;
 end;
 Bag=record(ICollection<integer>)

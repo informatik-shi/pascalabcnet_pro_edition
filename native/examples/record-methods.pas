@@ -8,7 +8,7 @@ Counter=record(ICounter)
   public constructor(n:integer);begin number:=n;end;
   property Value:integer read number write number;
   procedure Add(n:integer);begin number+=n;end;
-  procedure Reset(n:integer);begin Self:=new Counter(n);end;
+  procedure Reset(n:integer);begin number:=n;end;
 end;
 begin
   var original:=new Counter(3);
