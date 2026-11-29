@@ -58,6 +58,9 @@ template<class Float=double> Float parse_decimal(std::u16string_view source, std
     char16_t group, SourceLocation location,bool allow_group=true,const NumberFormatSettings* provider=nullptr) {
     if (separator.empty()) throw runtime_error(RuntimeError::decimal_separator, location);
     const auto text = number_text(source, false);
+    // Framework special-symbol recognition trims Unicode whitespace separately
+    // from numeric parsing; its fallback does not accept numeric NUL padding.
+    if(!provider && number_text(source,true)==u"NaN")return std::numeric_limits<Float>::quiet_NaN();
     std::string normalized;
     normalized.reserve(text.size());
     std::size_t position = 0;
@@ -389,7 +392,6 @@ std::optional<Value> invoke_text(Function function, std::span<const Value> argum
         }catch(const Error& error){
             if(error.code!="E_FORMAT")throw;
             const auto text=number_text(string_text(arguments[0]),false);
-            if(text==u"NaN")return std::numeric_limits<double>::quiet_NaN();
             if(text==u"Infinity")return std::numeric_limits<double>::infinity();
             if(text==u"-Infinity")return -std::numeric_limits<double>::infinity();
             throw;

@@ -20,10 +20,14 @@ int main(){
         "begin var n:=1;var show:string->integer:=n.ToString;end.",
         "begin var b:=true;var show:string->string:=b.ToString;end.",
         "begin var b:=1bi;var bytes:()->array of integer:=b.ToByteArray;end.",
-        "begin var n:=1;var show:(string,string)->string:=n.ToString;end."})
+        "begin var n:=1;var show:(string,string)->string:=n.ToString;end.",
+        "begin var n:=1;var compare:string->integer:=n.CompareTo;end.",
+        "begin var n:=1;var compare:integer->string:=n.CompareTo;end.",
+        "type Color=(Red,Green);begin var value:=Color.Red;var show:integer->string:=value.ToString;end."})
         error([&]{(void)abc::compile(source);},"E_TYPE");
     error([]{(void)run("begin var n:=1;var show:string->string:=n.ToString;Writeln(show('Q2'));end.");},"E_FORMAT");
     error([]{(void)run("begin var n:=1;var show:string->string:=n.ToString;Writeln(show('C2'));end.");},"E_UNSUPPORTED");
+    error([]{(void)run("type Color=(Red,Green);begin var value:=Color.Red;var show:string->string:=value.ToString;Writeln(show('Q'));end.");},"E_FORMAT");
     {
         auto program=abc::compile("begin var text:string:=nil;Writeln('start');var show:()->string:=text.ToString;Writeln('bound');end.");
         std::istringstream input;std::ostringstream output;

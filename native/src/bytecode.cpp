@@ -730,7 +730,7 @@ private:
         case hir::ExprKind::routine_value:
             if(node.left){
                 expression(*node.left);
-                if(!scalar(node.left->type) || node.left->type==Type::string)
+                if((!scalar(node.left->type) && !enumeration(program_,node.left->type)) || node.left->type==Type::string)
                     emit(Op::require_method_target,node.left->type,node.operation=="virtual" ? 1U : 0U,node.location);
                 emit(Op::fresh_local,node.left->type,node.temporaries.at(0),node.location);
             }

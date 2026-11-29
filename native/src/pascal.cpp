@@ -5998,6 +5998,15 @@ private:
         Type expected,SourceLocation location){
         const auto type=receiver->type;
         const auto wanted=info(expected,location);
+        if(name=="compareto"){
+            return native_method_value(std::move(receiver),{{type,false,false}},Type::integer,expected,location,
+                [type,location](std::unique_ptr<hir::Expr> self,std::vector<std::unique_ptr<hir::Expr>> arguments){
+                    arguments.insert(arguments.begin(),std::move(self));
+                    auto call=std::make_unique<hir::Expr>();call->kind=hir::ExprKind::comparable_call;
+                    call->operation_type=type;call->local=static_cast<unsigned>(ComparableMethod::compare_to);
+                    call->type=Type::integer;call->location=location;call->arguments=std::move(arguments);return call;
+                });
+        }
         if(name=="tobytearray"){
             const auto output=sequence_type(CompoundKind::array,Type::byte,1);
             return native_method_value(std::move(receiver),{},output,expected,location,
@@ -6006,12 +6015,20 @@ private:
                     return big_integer_bytes_expression(BigIntegerBytesMethod::to_bytes,std::move(arguments),location);
                 });
         }
-        const bool numeric=integer_type(type) || type==Type::real || type==Type::single || type==Type::big_integer;
+        const bool numeric=integer_type(type) || type==Type::real || type==Type::single || type==Type::big_integer || enumeration(type);
         const auto& parameters=wanted.parameters;
         if(parameters.size()>1 || (!parameters.empty() && (!numeric || parameters[0].type!=Type::string
             || parameters[0].by_reference || parameters[0].variadic)))
             throw Error("E_TYPE",location,"This scalar ToString delegate requires no parameters or one numeric format string",
                 "Этому делегату скалярного ToString нужны ноль параметров либо одна строка числового формата");
+        if(enumeration(type)){
+            return native_method_value(std::move(receiver),parameters,Type::string,expected,location,
+                [this,type,location](std::unique_ptr<hir::Expr> self,std::vector<std::unique_ptr<hir::Expr>> arguments){
+                    const auto method=arguments.empty() ? EnumMethod::to_string : EnumMethod::format;
+                    arguments.insert(arguments.begin(),std::move(self));
+                    return enum_expression(type,method,std::move(arguments),location);
+                });
+        }
         const auto owner=string_builder_type(location);
         return native_method_value(std::move(receiver),parameters,Type::string,expected,location,
             [this,owner,type,location](std::unique_ptr<hir::Expr> self,std::vector<std::unique_ptr<hir::Expr>> arguments){
@@ -6912,8 +6929,10 @@ private:
             if(fixed(result->left->type)&&source.token.text!="gettype"&&source.token.text!="tostring"&&source.token.text!="equals"&&source.token.text!="gethashcode")result->left=fixed_view(std::move(result->left));
             if (short_string(result->left->type)) result->left=convert(std::move(result->left),Type::string);
             adapt_enumerable_member(*result,source.token.text);const auto receiver=result->left->type;
-            if(source.kind==SyntaxExprKind::field && callable_type(expected) && scalar(receiver)
-                && (source.token.text=="tostring" || (receiver==Type::big_integer && source.token.text=="tobytearray")))
+            if(source.kind==SyntaxExprKind::field && callable_type(expected)
+                && (((scalar(receiver) || enumeration(receiver)) && source.token.text=="tostring")
+                    || (scalar(receiver) && receiver!=Type::string && source.token.text=="compareto")
+                    || (receiver==Type::big_integer && source.token.text=="tobytearray")))
                 return scalar_method_value(std::move(result->left),source.token.text,expected,result->location);
             if(source.token.text=="tostring" && scalar(receiver))
                 return scalar_to_string(source,std::move(result->left));
