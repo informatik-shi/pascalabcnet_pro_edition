@@ -563,6 +563,8 @@ std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeIn
     case M::is_defined:return ReflectionSignature{{owner,Type::type_descriptor,Type::boolean},Type::boolean};
     case M::base_type:return ReflectionSignature{{Type::type_descriptor},Type::type_descriptor};
     case M::type_is_array:case M::type_is_pointer:case M::type_has_element:return ReflectionSignature{{Type::type_descriptor},Type::boolean};
+    case M::type_is_value:case M::type_is_class:case M::type_is_interface:case M::type_is_primitive:case M::type_is_enum:
+        return ReflectionSignature{{Type::type_descriptor},Type::boolean};
     case M::type_element:return ReflectionSignature{{Type::type_descriptor},Type::type_descriptor};
     case M::type_array_rank:return ReflectionSignature{{Type::type_descriptor},Type::integer};
     case M::attribute_equals:return ReflectionSignature{{named_type(types,system_attribute_name),object},Type::boolean};
@@ -656,6 +658,23 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
         if(!other || other->nil || other->items.empty() || other->items[0]->type!=receiver->type)return false;
         const auto& attribute=std::get<std::shared_ptr<Aggregate>>(other->items[0]->value);
         return attribute && !attribute->nil && receiver->items[0]->value==attribute->items[0]->value;
+    }
+    if(method>=M::type_is_value && method<=M::type_is_enum){
+        const auto target=descriptor(values,arguments[0]);const auto type=metadata_type(target.target);
+        const auto* shape=!target.implementation && compound(type) ? &type_info(values.program,type) : nullptr;
+        const bool primitive=!target.implementation && (integer_type(type) || type==Type::single || type==Type::real
+            || type==Type::boolean || type==Type::character);
+        const bool enumeration=shape && shape->kind==CompoundKind::enumeration;
+        const bool value=!target.implementation && (primitive || type==Type::big_integer || type==Type::unit
+            || enumeration || (shape && shape->kind==CompoundKind::record));
+        const bool interface_type=shape && (interface_kind(*shape) || shape->kind==CompoundKind::enumerator);
+        if(method==M::type_is_value)return value;
+        if(method==M::type_is_interface)return interface_type;
+        if(method==M::type_is_primitive)return primitive;
+        if(method==M::type_is_enum)return enumeration;
+        // Framework Type.IsClass also reports true for pointer descriptors.
+        // This flag must not be used as the array-reference covariance test.
+        return !value && !interface_type;
     }
     if(method>=M::type_is_array && method<=M::type_array_rank){
         const auto target=descriptor(values,arguments[0]);

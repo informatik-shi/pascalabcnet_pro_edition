@@ -687,6 +687,13 @@ private:
                 result->unit="oberon00system";
                 result->kind=name().text;
             }
+            if(result->kind=="collections" && accept(".")){
+                result->unit="collections";result->kind=name().text;
+                if(result->kind!="singlenode" && result->kind!="stack" && result->kind!="queue"
+                    && result->kind!="dynarray" && result->kind!="simpleset" && result->kind!="assocarray"
+                    && result->kind!="linkedlist" && result->kind!="linkedlistnode")
+                    throw Error("E_TYPE",result->token.location,"Unknown Collections type","Неизвестный тип модуля Collections");
+            }
             if(result->kind=="countries" && accept(".")){
                 result->unit="countries";
                 result->kind=name().text;
@@ -2978,6 +2985,11 @@ private:
             if(source.token.text=="isarray"){method=M::type_is_array;property=true;}
             if(source.token.text=="ispointer"){method=M::type_is_pointer;property=true;}
             if(source.token.text=="haselementtype"){method=M::type_has_element;property=true;}
+            if(source.token.text=="isvaluetype"){method=M::type_is_value;property=true;}
+            if(source.token.text=="isclass"){method=M::type_is_class;property=true;}
+            if(source.token.text=="isinterface"){method=M::type_is_interface;property=true;}
+            if(source.token.text=="isprimitive"){method=M::type_is_primitive;property=true;}
+            if(source.token.text=="isenum"){method=M::type_is_enum;property=true;}
             if(source.token.text=="getelementtype")method=M::type_element;
             if(source.token.text=="getarrayrank")method=M::type_array_rank;
         }else if(parameter){

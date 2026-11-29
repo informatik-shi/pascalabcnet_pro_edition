@@ -28,7 +28,7 @@ int main(){
     for(int mode=0;mode<3;++mode){auto damaged=original;bool changed=false;
         for(auto& instruction:damaged.code){
             if(mode==0 && instruction.op==abc::Op::require_method_target){instruction.operand=0;changed=true;break;}
-            if(mode && instruction.op==abc::Op::reflection_call){instruction.operand=static_cast<std::size_t>(abc::ReflectionMethod::type_array_rank)+static_cast<std::size_t>(mode==2);changed=true;break;}
+            if(mode && instruction.op==abc::Op::reflection_call){instruction.operand=static_cast<std::size_t>(mode==2 ? abc::ReflectionMethod::count : abc::ReflectionMethod::type_array_rank);changed=true;break;}
         }
         check(changed,"Missing Type descriptor guard or metadata operation");error([&]{abc::verify(damaged);},"E_BYTECODE");
     }
