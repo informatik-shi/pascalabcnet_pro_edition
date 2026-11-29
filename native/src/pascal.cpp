@@ -6500,7 +6500,7 @@ private:
         self->type=receiver->type;self->local=captured;self->location=location;
         std::vector<std::unique_ptr<hir::Expr>> arguments;
         for(const auto& parameter:parameters){
-            const auto slot=local(parameter.type);helper.signature.parameters.push_back({slot,parameter.type});
+            const auto slot=local(parameter.type);helper.signature.parameters.push_back({slot,parameter.type,parameter.by_reference,parameter.variadic});
             auto argument=std::make_unique<hir::Expr>();argument->kind=hir::ExprKind::local;
             argument->type=parameter.type;argument->local=slot;argument->location=location;arguments.push_back(std::move(argument));
         }
@@ -9605,18 +9605,19 @@ private:
         if(methods.empty())throw Error("E_NAME",result.location,"Unknown interface member");
         if(source.kind==SyntaxExprKind::field && callable_type(expected)
             && (kind==CompoundKind::equality_comparer_interface || kind==CompoundKind::comparer_interface
-                || nongeneric_comparable_type(info(owner,result.location)))){
+                || kind==CompoundKind::comparable_interface || kind==CompoundKind::equatable_interface
+                || kind==CompoundKind::user_interface)){
             const auto& wanted=info(expected,result.location);std::optional<std::size_t> selected;
             for(const auto candidate:methods){const auto& member=contract[candidate];
                 if(member.result==wanted.element && std::ranges::equal(member.parameters,wanted.parameters,[](const auto& left,const auto& right){
                     return left.type==right.type && left.by_reference==right.by_reference && left.variadic==right.variadic;
                 })){
-                    if(selected)throw Error("E_TYPE",result.location,"Ambiguous comparer method value","Неоднозначное значение метода сравнивателя");
+                    if(selected)throw Error("E_TYPE",result.location,"Ambiguous interface method value","Неоднозначное значение метода интерфейса");
                     selected=candidate;
                 }
             }
-            if(!selected)throw Error("E_TYPE",result.location,"Comparer method does not match the callable type",
-                "Метод сравнивателя не соответствует типу подпрограммы");
+            if(!selected)throw Error("E_TYPE",result.location,"Interface method does not match the callable type",
+                "Метод интерфейса не соответствует типу подпрограммы");
             const auto slot=*selected;const auto location=result.location;const auto& member=contract[slot];
             auto bound=native_method_value(std::move(result.left),member.parameters,member.result,expected,location,
                 [owner,slot,location,output=member.result](std::unique_ptr<hir::Expr> self,std::vector<std::unique_ptr<hir::Expr>> arguments){
@@ -9624,7 +9625,7 @@ private:
                     call->type=output;call->operation_type=owner;call->local=slot;call->location=location;
                     call->left=std::move(self);call->arguments=std::move(arguments);return call;
                 },true);
-            module_.routines[bound->local].signature.name="$stdlib.bound_comparer_"+std::to_string(bound->local);
+            module_.routines[bound->local].signature.name="$stdlib.bound_interface_"+std::to_string(bound->local);
             result=std::move(*bound);return true;
         }
         auto method=methods.front();if(methods.size()>1){std::vector<MethodOverload> candidates;for(auto slot:methods){const auto& parameters=contract[slot].parameters;candidates.push_back({slot,parameters,parameters.size()-(parameters.size()&&parameters.back().variadic?1U:0U)});}method=choose_method_overload(std::move(candidates),source,result.arguments);const auto signature=function_type(contract[method].result,contract[method].parameters,result.location);bind_typed_value_arguments(result,info(signature,result.location));result.type=contract[method].result;}

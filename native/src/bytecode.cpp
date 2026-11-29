@@ -22,7 +22,6 @@
 #include "single.hpp"
 #include "enumeration.hpp"
 #include "comparable.hpp"
-#include "nongeneric_comparable.hpp"
 #include "sorting.hpp"
 #include "ini_file.hpp"
 #include "compound.hpp"
@@ -1745,7 +1744,9 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
                     || (type_info(program,type).kind==CompoundKind::boxed_object && instruction.operand==1)
                     || ((type_info(program,type).kind==CompoundKind::equality_comparer_interface
                         || type_info(program,type).kind==CompoundKind::comparer_interface
-                        || nongeneric_comparable_type(type_info(program,type))) && instruction.operand==1)
+                        || type_info(program,type).kind==CompoundKind::comparable_interface
+                        || type_info(program,type).kind==CompoundKind::equatable_interface
+                        || type_info(program,type).kind==CompoundKind::user_interface) && instruction.operand==1)
                     || endpoint_collection(type_info(program,type).kind) || buffer_collection(type_info(program,type).kind)
                     || type_info(program,type).kind==CompoundKind::linked_list || type_info(program,type).kind==CompoundKind::association))
                 invalid(instruction,"Invalid bound method receiver metadata");
