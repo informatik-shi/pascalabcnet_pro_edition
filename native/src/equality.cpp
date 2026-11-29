@@ -34,11 +34,31 @@ bool equality_value(Values& values,Type type,const Value& a,const Value& b,const
  if(contract!=Type::invalid && interface_compatible(values.program.types,type,contract)){const std::array<Value,1> arguments{b};return std::get<bool>(interface_invoke(values,contract,0,a,arguments,options));}
  ValueHashWork work{values,options};return value_equal(work,a,b);
 }
-std::int32_t equality_hash(Values& values,Type type,const Value& value,const ExecutionOptions& options){
- guard(values,options);if(nil(value))return 0;ValueHashWork work{values,options};
+namespace {
+std::uint32_t combine_tuple_hash(std::uint32_t first,std::uint32_t second){return first*33U^second;}
+std::uint32_t combine_tuple_hashes(std::span<const std::uint32_t> hashes){
+ switch(hashes.size()){
+ case 1:return hashes[0];
+ case 2:return combine_tuple_hash(hashes[0],hashes[1]);
+ case 3:return combine_tuple_hash(combine_tuple_hash(hashes[0],hashes[1]),hashes[2]);
+ case 4:return combine_tuple_hash(combine_tuple_hash(hashes[0],hashes[1]),combine_tuple_hash(hashes[2],hashes[3]));
+ default:return combine_tuple_hash(combine_tuple_hashes(hashes.first(4)),combine_tuple_hashes(hashes.subspan(4)));
+ }
+}
+std::int32_t equality_hash_impl(Values& values,Type type,const Value& value,const ExecutionOptions& options,ValueHashWork& work){
+ work.step();if(nil(value))return 0;
  if(compound(type) && type_info(values.program,type).kind==CompoundKind::boxed_object){
   const auto& box=std::get<Object>(value);
-  if(!box->items.empty()){const auto& payload=*box->items.front();return equality_hash(values,payload.type,payload.value,options);}
+  if(!box->items.empty()){const auto& payload=*box->items.front();return equality_hash_impl(values,payload.type,payload.value,options,work);}
+ }
+ if(compound(type) && type_info(values.program,type).kind==CompoundKind::tuple){
+  const auto& shape=type_info(values.program,type);const auto& tuple=std::get<Object>(value);
+  if(tuple->items.size()!=shape.fields.size())throw runtime_error(RuntimeError::invalid_bytecode,values.location);
+  if(!shape.fields.empty() && shape.fields.size()<=7){
+   std::array<std::uint32_t,7> hashes{};
+   for(std::size_t i=0;i<shape.fields.size();++i){work.step();hashes[i]=static_cast<std::uint32_t>(equality_hash_impl(values,shape.fields[i].type,tuple->items[i]->value,options,work));}
+   return signed_hash(combine_tuple_hashes(std::span(hashes).first(shape.fields.size())));
+  }
  }
  if(type==Type::string){std::uint32_t first=5381,second=5381;const auto& s=string_text(value);std::size_t i=0;while(i<s.size() && s[i]){work.step();first=(first*33U)^s[i++];if(i==s.size() || !s[i])break;work.step();second=(second*33U)^s[i++];}return signed_hash(first+second*1566083941U);}
  if(type==Type::big_integer){const auto& v=std::get<BigInteger>(value);big_work(v.bits()/16+1,values.location,options);auto s=v.text(16);const bool negative=!s.empty() && s[0]=='-';if(negative)s.erase(0,1);if(s.size()<=8){std::uint32_t n=0;std::from_chars(s.data(),s.data()+s.size(),n,16);if(n<=2147483647U)return signed_hash(negative ? 0U-n : n);}std::uint32_t result=negative ? 0xffffffffU : 1U;std::size_t pos=0;auto count=s.size()%8;if(!count)count=8;while(pos<s.size()){work.step();std::uint32_t n=0;std::from_chars(s.data()+pos,s.data()+pos+count,n,16);result=std::rotl(result,7)^n;pos+=count;count=8;}return signed_hash(result);}
@@ -53,6 +73,10 @@ std::int32_t equality_hash(Values& values,Type type,const Value& value,const Exe
   else if constexpr(std::is_same_v<T,EnumValue>)return v.value;
   else return signed_hash(static_cast<std::uint32_t>(value_hash(work,value)));
  },value);
+}
+}
+std::int32_t equality_hash(Values& values,Type type,const Value& value,const ExecutionOptions& options){
+ guard(values,options);ValueHashWork work{values,options};return equality_hash_impl(values,type,value,options,work);
 }
 Value equality_create(Values& values,Type owner,const ExecutionOptions& options){
  guard(values,options);if(type_info(values.program,owner).kind!=CompoundKind::equality_comparer)throw runtime_error(RuntimeError::invalid_bytecode,values.location);
