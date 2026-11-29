@@ -3032,7 +3032,7 @@ private:
         for(const auto& argument:source.arguments)result->arguments.push_back(convert(expression(*argument,owner),owner));
         return result;
     }
-    bool bind_reflection_member(hir::Expr& result,const SyntaxExpr& source,Type expected=Type::invalid,bool class_default=false) {
+    ABC_PASCAL_NOINLINE bool bind_reflection_member(hir::Expr& result,const SyntaxExpr& source,Type expected=Type::invalid,bool class_default=false) {
         using M=ReflectionMethod;
         const auto receiver=result.left->type;
         const bool descriptor=receiver==Type::type_descriptor;
@@ -6645,7 +6645,7 @@ private:
         helper.body.kind=hir::StmtKind::return_stmt;helper.body.location=location;helper.body.expression=std::move(call);
         module_.routines.push_back(std::move(helper));country_method_routines_[key]=id;return id;
     }
-    std::unique_ptr<hir::Expr> bound_method_value(std::unique_ptr<hir::Expr> receiver,std::size_t target,
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bound_method_value(std::unique_ptr<hir::Expr> receiver,std::size_t target,
         Type expected,SourceLocation location,bool dynamic_dispatch) {
         const auto signature=module_.routines[target].signature;
         if(info(receiver->type,location).kind==CompoundKind::record
@@ -6698,7 +6698,7 @@ private:
         if(signature.virtual_root)value->operation="virtual";
         return value;
     }
-    std::unique_ptr<hir::Expr> class_member(std::unique_ptr<hir::Expr> result,const SyntaxExpr& source,Type expected,bool dynamic_dispatch=true) {
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> class_member(std::unique_ptr<hir::Expr> result,const SyntaxExpr& source,Type expected,bool dynamic_dispatch=true) {
         const auto receiver=result->left->type;
         if((countries_object(receiver,result->location,country_attribute_name)
             || countries_object(receiver,result->location,system_attribute_name)
@@ -6859,7 +6859,7 @@ private:
         auto property=static_property_expression(owner,source.token);if(!property)return {};
         if(source.kind==SyntaxExprKind::member_call||source.kind==SyntaxExprKind::call){auto call=std::make_unique<hir::Expr>();call->location=source.token.location;call->left=std::move(property);bind_value_call(*call,source.arguments);return call;}return property;
     }
-    std::unique_ptr<hir::Expr> implicit_class_member(const SyntaxExpr& source,Type expected) {
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> implicit_class_member(const SyntaxExpr& source,Type expected) {
         if (current_owner_==Type::invalid || (source.kind!=SyntaxExprKind::name && source.kind!=SyntaxExprKind::call)) return {};
         if(static_properties_.contains(current_owner_)&&static_properties_.at(current_owner_).contains(source.token.text)){if(const auto local=lookup(source.token);local&&!module_.locals[*local].global)return {};return static_property_member(current_owner_,source);}
         if(static_methods_.contains(current_owner_)&&static_methods_.at(current_owner_).contains(source.token.text)){if(const auto local=lookup(source.token);local&&!module_.locals[*local].global&&!(source.kind==SyntaxExprKind::call&&module_.locals[*local].name=="result"))return {};return static_method_expression(current_owner_,source,expected);}
@@ -7349,8 +7349,8 @@ private:
         if(record && source.token.text=="equals")(void)object_type(result->location);
         if(record && source.token.text=="equals"
             && !reflection_signature(module_.types,current_owner_,ReflectionMethod::class_default_equals))
-            throw Error("E_UNSUPPORTED",result->location,"Inherited ValueType.Equals currently requires primitive record fields",
-                "Унаследованный ValueType.Equals пока требует примитивные поля записи");
+            throw Error("E_UNSUPPORTED",result->location,"Inherited ValueType.Equals is not ported for these record fields",
+                "Унаследованный ValueType.Equals для этих полей записи ещё не перенесён");
         if(current_owner_==Type::invalid || (info(current_owner_,result->location).kind!=CompoundKind::object_class && !(record && native_identity))
             || current_static_initializer_ || (parent==Type::invalid && !constructor && !native_text && !native_identity))
             throw Error("E_TYPE",result->location,"Inherited member requires a base class and an instance",
@@ -8610,7 +8610,17 @@ private:
         } while(false);
         return result;
     }
-    std::unique_ptr<hir::Expr> expression(const SyntaxExpr& source,Type expected=Type::invalid,unsigned parentheses_used=0) {
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> expression(const SyntaxExpr& source,Type expected=Type::invalid,unsigned parentheses_used=0) {
+        // Member chains recursively bind their arguments. Keep the large general
+        // expression frame off that path so valid nested queries fit a Windows
+        // thread stack even when MSVC changes its inlining decisions.
+        if((source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call)
+            && source.type_arguments.empty() && !initializer_array(expected)
+            && source.token.text!="low" && source.token.text!="high")
+            if(auto chain=bind_member_chain(source,expected))return chain;
+        return expression_impl(source,expected,parentheses_used);
+    }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> expression_impl(const SyntaxExpr& source,Type expected,unsigned parentheses_used) {
         if(initializer_array(expected)&&source.parentheses>parentheses_used&&(source.kind!=SyntaxExprKind::tuple||source.parentheses>parentheses_used+1)){
             auto value=expression(source,Type::invalid,source.parentheses);if(value->type==expected)return value;
             const auto element=info(expected,source.token.location).element;

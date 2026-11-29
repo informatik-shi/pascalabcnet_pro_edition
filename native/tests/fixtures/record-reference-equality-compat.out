@@ -1,0 +1,16 @@
+same|True|True|True
+string|False|False|False
+array|False|False|False
+list|False|False|False
+tuple|True|True|True
+object|False|False|False
+big|True|True|True
+type|False|False|False
+class|False|False|False
+builder|False|False|False
+hashset|False|False|False
+sortedset|False|False|False
+dictionary|False|False|False
+sorted-dictionary|False|False|False
+sorted-list|False|False|False
+saved|True

@@ -496,7 +496,7 @@ std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeIn
         const auto& shape=types[static_cast<unsigned>(owner)-64U];
         if(shape.kind!=CompoundKind::object_class && !(shape.kind==CompoundKind::record && shape.native_record==NativeRecord::none))return {};
         if(shape.kind==CompoundKind::record && method==M::class_default_hash)return {};
-        if(shape.kind==CompoundKind::record && !primitive_record_fields(types,shape))return {};
+        if(shape.kind==CompoundKind::record && !supported_record_base_fields(types,shape))return {};
         if(method==M::class_default_hash)return ReflectionSignature{{owner},Type::integer};
         const auto object=named_type(types,"object");
         if(object==Type::invalid || types[static_cast<unsigned>(object)-64U].kind!=CompoundKind::boxed_object)return {};

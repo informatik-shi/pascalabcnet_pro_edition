@@ -19,6 +19,11 @@
 namespace abc {
 void ValueHashWork::step(){if(done>=options.instruction_limit)throw runtime_error(RuntimeError::instruction_limit,values.location);if((done++&255U)==0 && options.cancelled && options.cancelled())throw runtime_error(RuntimeError::cancelled,values.location);}
 namespace {std::size_t mix(std::size_t seed,std::size_t value){return (seed^value)*static_cast<std::size_t>(1099511628211ULL);}}
+#if defined(_MSC_VER)
+__declspec(noinline)
+#elif defined(__GNUC__)
+__attribute__((noinline))
+#endif
 std::optional<Value> object_identity_override(Values& values,const Value& receiver,const Value* argument){
     const auto* stored=std::get_if<std::shared_ptr<Aggregate>>(&receiver);
     if(!stored || !*stored || (*stored)->nil)return {};
@@ -97,7 +102,23 @@ bool value_equal(ValueHashWork& work,const Value& a,const Value& b,bool dispatch
                 }
                 return true;
             }
-            for(std::size_t i=0;i<left->items.size();++i)if(!value_equal(work,left->items[i]->value,y->items[i]->value))return false;return true;}
+            for(std::size_t i=0;i<left->items.size();++i){
+                const auto& first=left->items[i]->value;const auto& second=y->items[i]->value;
+                // ValueType.Equals invokes a nonnil field's virtual Equals even
+                // when the other field is nil. Tuple/default comparer policy
+                // instead short-circuits nil operands.
+                if(kind==CompoundKind::record && shape.native_record==NativeRecord::none){
+                    const auto* other=std::get_if<std::shared_ptr<Aggregate>>(&second);
+                    if(other && (!*other || (*other)->nil)){
+                        work.step();
+                        if(const auto result=object_identity_override(work.values,first,&second)){
+                            if(!std::get<bool>(*result))return false;
+                            continue;
+                        }
+                    }
+                }
+                if(!value_equal(work,first,second))return false;
+            }return true;}
     }
     return work.values.equal(a,b);
 }

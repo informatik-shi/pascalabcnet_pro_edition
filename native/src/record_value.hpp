@@ -1,5 +1,6 @@
 #pragma once
 #include "abc/core.hpp"
+#include "object_payload.hpp"
 #include <algorithm>
 
 namespace abc {
@@ -17,6 +18,38 @@ inline std::size_t primitive_record_field_size(const std::vector<TypeInfo>& type
 inline bool primitive_record_fields(const std::vector<TypeInfo>& types,const TypeInfo& shape){
     if(shape.kind!=CompoundKind::record || shape.native_record!=NativeRecord::none)return false;
     for(const auto& field:shape.fields)if(!primitive_record_field_size(types,field.type))return false;
+    return true;
+}
+#if defined(_MSC_VER)
+__declspec(noinline)
+#elif defined(__GNUC__)
+__attribute__((noinline))
+#endif
+inline bool supported_record_base_fields(const std::vector<TypeInfo>& types,const TypeInfo& shape){
+    if(shape.kind!=CompoundKind::record || shape.native_record!=NativeRecord::none)return false;
+    // Types have already passed the closed-type verifier. Visit each nested
+    // record once so shared type subgraphs cannot cause exponential work.
+    std::size_t root=types.size();
+    for(std::size_t i=0;i<types.size();++i)if(&types[i]==&shape){root=i;break;}
+    if(root==types.size())return false;
+    std::vector<std::pair<std::size_t,std::size_t>> pending{{root,0}};
+    std::vector<unsigned char> state(types.size());state[root]=1;
+    while(!pending.empty()){
+        auto& [owner,next]=pending.back();const auto& current=types[owner];
+        if(next==current.fields.size()){state[owner]=2;pending.pop_back();continue;}
+        const auto& field=current.fields[next++];
+            if(primitive_record_field_size(types,field.type) || string_type(field.type)
+                || field.type==Type::big_integer || field.type==Type::type_descriptor)continue;
+            if(!compound(field.type) || static_cast<unsigned>(field.type)-64U>=types.size())return false;
+            const auto index=static_cast<unsigned>(field.type)-64U;const auto& child=types[index];
+            if(child.kind==CompoundKind::record && child.native_record==NativeRecord::none){
+                if(state[index]==1)return false;
+                if(!state[index]){state[index]=1;pending.push_back({index,0});}continue;
+            }
+            if(child.kind==CompoundKind::object_class || child.kind==CompoundKind::boxed_object
+                || child.kind==CompoundKind::array || native_object_reference_payload(types,field.type))continue;
+            return false;
+    }
     return true;
 }
 // CLR sequential primitive records compare their bits only when no padding is

@@ -1,5 +1,6 @@
 #include "abc/core.hpp"
 #include "../src/reflection.hpp"
+#include "../src/record_value.hpp"
 #include <iostream>
 #include <sstream>
 namespace {
@@ -81,14 +82,26 @@ int main(){
     const auto recordLoop=abc::compile("type P=record function GetHashCode:integer;override;begin while True do begin end;end;end;begin var value:P;var boxed:Object:=value;Writeln(boxed.GetHashCode);end.");
     error([&]{abc::execute(recordLoop,shortcutIn,shortcutOut,shortcutOptions);},"E_LIMIT");
     error([&]{abc::compile("type P=record function GetHashCode:integer;override;begin Result:=inherited GetHashCode;end;end;begin end.");},"E_UNSUPPORTED");
-    error([&]{abc::compile("type P=record n:string;function Equals(other:Object):boolean;override;begin Result:=inherited Equals(other);end;end;begin end.");},"E_UNSUPPORTED");
-    auto baseEquals=abc::compile("type P=record function Equals(other:Object):boolean;override;begin Result:=inherited Equals(other);end;end;begin var value:P;Writeln(value.Equals(value));end.");
+    error([&]{abc::compile("type P=record n:^integer;function Equals(other:Object):boolean;override;begin Result:=inherited Equals(other);end;end;begin end.");},"E_UNSUPPORTED");
+    auto baseEquals=abc::compile("type P=record n:integer;function Equals(other:Object):boolean;override;begin Result:=inherited Equals(other);end;end;begin var value:P;Writeln(value.Equals(value));end.");
+    auto cyclic=baseEquals;abc::Type cycleOwner=abc::Type::invalid;
+    for(const auto& method:cyclic.routines)if(method.object_equals_override)cycleOwner=method.owner;
+    check(cycleOwner!=abc::Type::invalid,"Missing record cycle target");
+    if(cycleOwner!=abc::Type::invalid){
+        auto& shape=cyclic.types[static_cast<unsigned>(cycleOwner)-64U];shape.fields[0].type=cycleOwner;
+        check(!abc::supported_record_base_fields(cyclic.types,shape),"By-value record cycles must be rejected before execution");
+        error([&]{abc::verify(cyclic);},"E_BYTECODE");
+    }
     changed=false;
     for(auto& method:baseEquals.routines)for(auto& instruction:method.code)
         if(instruction.op==abc::Op::reflection_call && instruction.operand==static_cast<std::size_t>(abc::ReflectionMethod::class_default_equals)){
             instruction.operand=static_cast<std::size_t>(abc::ReflectionMethod::class_default_hash);changed=true;
         }
     check(changed,"Missing typed record base equality");error([&]{abc::verify(baseEquals);},"E_BYTECODE");
+    const auto fieldLoop=abc::compile("type C=class public function Equals(other:Object):boolean;override;begin while True do begin end;end;end;R=record value:C;function Equals(other:Object):boolean;override;begin Result:=inherited Equals(other);end;end;begin var a:R;a.value:=new C;var b:R;Writeln(a.Equals(b));end.");
+    error([&]{abc::execute(fieldLoop,shortcutIn,shortcutOut,shortcutOptions);},"E_LIMIT");
+    std::size_t fieldPolls=0;shortcutOptions.cancelled=[&]{return ++fieldPolls>2;};
+    error([&]{abc::execute(fieldLoop,shortcutIn,shortcutOut,shortcutOptions);},"E_CANCELLED");
     if(!failures)std::cout<<"Class/record Object identity, virtual slots, static shortcuts, copy policies, limits and verification checked\n";
     return failures ? 1 : 0;
 }
