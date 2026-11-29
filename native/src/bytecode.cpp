@@ -1398,7 +1398,7 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
                 invalid(instruction,"Invalid Countries call metadata");
             break;
         case Op::reflection_call:
-            if(instruction.operand>static_cast<std::size_t>(ReflectionMethod::attribute_type_id)
+            if(instruction.operand>static_cast<std::size_t>(ReflectionMethod::type_array_rank)
                 || !reflection_signature(program.types,type,static_cast<ReflectionMethod>(instruction.operand)))
                 invalid(instruction,"Invalid property reflection call metadata");
             break;
@@ -1736,6 +1736,7 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
             break;
         case Op::require_method_target:
             if(type==Type::string && instruction.operand<=1)break;
+            if(type==Type::type_descriptor && instruction.operand==1)break;
             if(instruction.operand>1 || !compound(type) || !valid_value_type(program,type)
                 || !((type_info(program,type).kind==CompoundKind::object_class && valid_class_ancestry(program.types,type))
                     || (type_info(program,type).kind==CompoundKind::list && instruction.operand==0)

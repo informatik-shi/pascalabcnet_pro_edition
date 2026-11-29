@@ -2943,7 +2943,7 @@ private:
         (void)sequence_type(CompoundKind::array,property);
         return property;
     }
-    bool bind_reflection_member(hir::Expr& result,const SyntaxExpr& source) {
+    bool bind_reflection_member(hir::Expr& result,const SyntaxExpr& source,Type expected=Type::invalid) {
         using M=ReflectionMethod;
         const auto receiver=result.left->type;
         const bool descriptor=receiver==Type::type_descriptor;
@@ -2975,6 +2975,11 @@ private:
             }
             if(source.token.text=="getproperties")method=M::get_properties;
             if(source.token.text=="basetype"){method=M::base_type;property=true;}
+            if(source.token.text=="isarray"){method=M::type_is_array;property=true;}
+            if(source.token.text=="ispointer"){method=M::type_is_pointer;property=true;}
+            if(source.token.text=="haselementtype"){method=M::type_has_element;property=true;}
+            if(source.token.text=="getelementtype")method=M::type_element;
+            if(source.token.text=="getarrayrank")method=M::type_array_rank;
         }else if(parameter){
             if(source.token.text=="name"){method=M::name;property=true;}
             if(source.token.text=="parametertype"){method=M::parameter_type;property=true;}
@@ -3020,6 +3025,18 @@ private:
         const auto bound=reflection_signature(module_.types,owner,*method);
         if(!bound)throw Error("E_TYPE",result.location,"This member is unavailable on the static reflection type",
             "Этот член недоступен у статического типа метаданных отражения");
+        if(descriptor && source.kind==SyntaxExprKind::field && callable_type(expected)
+            && (*method==M::type_element || *method==M::type_array_rank)){
+            const auto location=result.location;const auto output=bound->result;
+            auto value=native_method_value(std::move(result.left),{},output,expected,location,
+                [owner,operation=*method,output,location](auto self,auto){
+                    auto call=std::make_unique<hir::Expr>();call->kind=hir::ExprKind::reflection_call;
+                    call->location=location;call->type=output;call->operation_type=owner;
+                    call->local=static_cast<std::size_t>(operation);call->arguments.push_back(std::move(self));return call;
+                },true);
+            module_.routines[value->local].signature.name="$stdlib.bound_type_metadata_"+std::to_string(value->local);
+            result=std::move(*value);return true;
+        }
         const auto& signature=*bound;
         if(source.arguments.size()+1!=signature.parameters.size())throw Error("E_TYPE",result.location,
             "Wrong reflection method argument count","Неверное число аргументов метода отражения");
@@ -7501,7 +7518,7 @@ private:
                 std::vector<std::unique_ptr<hir::Expr>> arguments;arguments.push_back(std::move(result->left));
                 return big_integer_bytes_expression(BigIntegerBytesMethod::to_bytes,std::move(arguments),result->location);
             }
-            if(bind_reflection_member(*result,source))break;
+            if(bind_reflection_member(*result,source,expected))break;
             if(receiver==Type::type_descriptor){
                 const auto operation=source.token.text=="name" ? TypeOperation::name : source.token.text=="fullname" ? TypeOperation::full_name
                     : source.token.text=="namespace" ? TypeOperation::name_space : source.token.text=="assemblyqualifiedname" ? TypeOperation::assembly_qualified_name : TypeOperation::value_name;

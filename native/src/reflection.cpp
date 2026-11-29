@@ -562,6 +562,9 @@ std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeIn
     case M::attributes_typed:return ReflectionSignature{{owner,Type::type_descriptor,Type::boolean},objects};
     case M::is_defined:return ReflectionSignature{{owner,Type::type_descriptor,Type::boolean},Type::boolean};
     case M::base_type:return ReflectionSignature{{Type::type_descriptor},Type::type_descriptor};
+    case M::type_is_array:case M::type_is_pointer:case M::type_has_element:return ReflectionSignature{{Type::type_descriptor},Type::boolean};
+    case M::type_element:return ReflectionSignature{{Type::type_descriptor},Type::type_descriptor};
+    case M::type_array_rank:return ReflectionSignature{{Type::type_descriptor},Type::integer};
     case M::attribute_equals:return ReflectionSignature{{named_type(types,system_attribute_name),object},Type::boolean};
     case M::attribute_hash:return ReflectionSignature{{named_type(types,system_attribute_name)},Type::integer};
     case M::attribute_default:return ReflectionSignature{{named_type(types,system_attribute_name)},Type::boolean};
@@ -632,7 +635,7 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
         if(method==M::to_string)return property_signature_type(values,member.indices[position],options)+u" "+name;
         throw runtime_error(RuntimeError::invalid_bytecode,values.location);
     }
-    if(method>=M::attribute_equals){
+    if(method>=M::attribute_equals && method<=M::attribute_type_id){
         const auto& receiver=std::get<std::shared_ptr<Aggregate>>(arguments[0]);
         if(!receiver || receiver->nil)throw runtime_error(RuntimeError::nil_reference,values.location);
         if(method==M::attribute_type_id)return values.box_value(signature.result,Type::type_descriptor,ReflectedType{receiver->type});
@@ -653,6 +656,18 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
         if(!other || other->nil || other->items.empty() || other->items[0]->type!=receiver->type)return false;
         const auto& attribute=std::get<std::shared_ptr<Aggregate>>(other->items[0]->value);
         return attribute && !attribute->nil && receiver->items[0]->value==attribute->items[0]->value;
+    }
+    if(method>=M::type_is_array && method<=M::type_array_rank){
+        const auto target=descriptor(values,arguments[0]);
+        const auto* shape=!target.implementation && compound(target.target) ? &type_info(values.program,target.target) : nullptr;
+        const bool array=shape && shape->kind==CompoundKind::array;
+        const bool pointer=shape && shape->kind==CompoundKind::typed_pointer;
+        if(method==M::type_is_array)return array;
+        if(method==M::type_is_pointer)return pointer;
+        if(method==M::type_has_element)return array || pointer;
+        if(method==M::type_element)return array || pointer ? ReflectedType{metadata_type(shape->element)} : ReflectedType{};
+        if(!array)throw Error("E_ARGUMENT",values.location,"Type must be an array to obtain its rank","Для получения размерности тип должен быть массивом");
+        return static_cast<std::int32_t>(shape->rank);
     }
     if(method==M::base_type){
         const auto target=descriptor(values,arguments[0]);

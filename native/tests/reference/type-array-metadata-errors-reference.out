@@ -1,0 +1,6 @@
+scalar|ArgumentException
+fixed|ArgumentException
+property|NullReferenceException
+element|NullReferenceException
+rank-value|NullReferenceException
+element-value|NullReferenceException

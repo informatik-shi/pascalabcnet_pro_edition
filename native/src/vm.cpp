@@ -1725,7 +1725,8 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
             break;
         }
         case Op::require_method_target: {
-            const bool missing=instruction.type==Type::string ? std::holds_alternative<NilString>(stack.back())
+            const bool missing=instruction.type==Type::type_descriptor ? std::get<ReflectedType>(stack.back()).target==Type::invalid
+                : instruction.type==Type::string ? std::holds_alternative<NilString>(stack.back())
                 : !std::get<std::shared_ptr<Aggregate>>(stack.back()) || std::get<std::shared_ptr<Aggregate>>(stack.back())->nil;
             if(missing){
                 if(instruction.operand)throw runtime_error(RuntimeError::nil_reference,instruction.location);
