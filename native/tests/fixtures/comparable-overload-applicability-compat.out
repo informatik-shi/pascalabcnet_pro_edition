@@ -1,0 +1,11 @@
+integer|object
+string|object
+enum|object
+date|object
+tuple|object
+class|object
+record|object
+interface|comparable
+other-integer|comparable
+other-string|string
+nil|object
