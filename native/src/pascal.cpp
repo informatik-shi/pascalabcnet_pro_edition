@@ -5755,6 +5755,10 @@ private:
     bool boxed_object(Type type,SourceLocation location) const {
         return compound(type) && info(type,location).kind==CompoundKind::boxed_object;
     }
+    bool object_payload_type(Type type) const {
+        return scalar(type) || type==Type::type_descriptor || nrbf_array_type(module_.types,type)
+            || valid_class_ancestry(module_.types,type) || native_object_payload(module_.types,type);
+    }
     std::unique_ptr<hir::Expr> object_conversion(std::unique_ptr<hir::Expr> input,Type type,Type object) {
         auto result=std::make_unique<hir::Expr>();
         result->kind=hir::ExprKind::object_cast;
@@ -5809,10 +5813,7 @@ private:
             args.push_back(std::move(expression));
             return string_builder_expression(type,StringBuilderMethod::create_text,std::move(args),location);
         }
-        if (boxed_object(type,expression->location)
-            && (scalar(expression->type) || expression->type==Type::type_descriptor || nrbf_array_type(module_.types,expression->type)
-                || valid_class_ancestry(module_.types,expression->type)
-                || native_object_payload(module_.types,expression->type))) {
+        if (boxed_object(type,expression->location) && object_payload_type(expression->type)) {
             if (short_string(expression->type)) expression=convert(std::move(expression),Type::string);
             return object_conversion(std::move(expression),type,type);
         }
@@ -5988,6 +5989,7 @@ private:
         }
     }
     bool overload_conversion(Type from,Type to,bool global=false,bool numeric_arguments=true)const{
+        if(boxed_object(to,{}) && object_payload_type(from))return true;
         if(from==to)return true;if(from==Type::nil&&compound(to)){const auto& shape=info(to,{});return shape.kind!=CompoundKind::record&&shape.kind!=CompoundKind::tuple&&shape.kind!=CompoundKind::enumeration;}
         if(global && compound(from) && compound(to)){
             const auto& target=info(to,{});
