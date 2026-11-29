@@ -6808,9 +6808,11 @@ private:
             result->left=convert(std::move(receiver),object_type(location));
             if(bind_reflection_member(*result,member,expected))return result;
         }
-        if(info(receiver->type,location).kind!=CompoundKind::object_class)
-            throw Error("E_UNSUPPORTED",location,"Bound record methods are not implemented",
-                "Значения привязанных методов записей ещё не перенесены");
+        const auto& receiver_info=info(receiver->type,location);
+        if(receiver_info.kind!=CompoundKind::object_class
+            && !(receiver_info.kind==CompoundKind::record && receiver_info.native_record==NativeRecord::none))
+            throw Error("E_UNSUPPORTED",location,"Bound methods require a user class or record",
+                "Привязанный метод требует пользовательский класс или запись");
         if(!dynamic_dispatch && signature.abstract_method)
             throw Error("E_TYPE",location,"Cannot bind an abstract base method","Нельзя привязать абстрактный метод базового класса");
         if(module_.routines.size()>=256 || module_.locals.size()>=4096)

@@ -1740,6 +1740,8 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
             if(type==Type::type_descriptor && instruction.operand==1)break;
             if(instruction.operand>1 || !compound(type) || !valid_value_type(program,type)
                 || !((type_info(program,type).kind==CompoundKind::object_class && valid_class_ancestry(program.types,type))
+                    || (type_info(program,type).kind==CompoundKind::record
+                        && type_info(program,type).native_record==NativeRecord::none && instruction.operand==0)
                     || (type_info(program,type).kind==CompoundKind::list && instruction.operand==0)
                     || (type_info(program,type).kind==CompoundKind::tuple && instruction.operand==1)
                     || (type_info(program,type).kind==CompoundKind::boxed_object && instruction.operand==1)

@@ -47,5 +47,24 @@ void retained_arrays(){
   check(code==f[7]&&out.str()==decode(f[6]),row+" actual "+code+" "+out.str());++rows;
  }check(rows==1560,"All independent retained array outcomes checked");
 }
+void bound_methods(){
+ for(const auto source:{
+  "type R=record function F(value:integer):integer:=value;end;begin var item:R;var wrong:string->integer:=item.F;end.",
+  "type R=record procedure F(var value:integer);begin Inc(value);end;end;begin var item:R;var wrong:integer->():=item.F;end.",
+  "type R=record function F(params values:array of integer):integer:=values.Length;end;begin var item:R;var wrong:integer->integer:=item.F;end."})
+  error([&]{abc::compile(source);},"E_TYPE");
+ auto p=abc::compile("type R=record n:integer;function F(value:integer):integer;begin n+=value;Result:=n;end;end;begin var item:R;var method:integer->integer:=item.F;Writeln(method(1));end.");
+ bool found=false;
+ for(auto& instruction:p.code)if(instruction.op==abc::Op::require_method_target){
+  found=true;instruction.operand=1;break;
+ }
+ check(found,"Bound record method keeps a verified value receiver");
+ error([&]{abc::verify(p);},"E_BYTECODE");
+ const auto looping=abc::compile("type R=record function F(value:integer):integer;begin while True do begin end;end;end;begin var item:R;var method:integer->integer:=item.F;Writeln(Arr(1).Select(method).First);end.");
+ abc::ExecutionOptions options;options.instruction_limit=2000;std::istringstream in;std::ostringstream out;
+ error([&]{abc::execute(looping,in,out,options);},"E_LIMIT");
+ std::size_t polls=0;options.instruction_limit=1000000;options.cancelled=[&]{return ++polls>2;};
+ error([&]{abc::execute(looping,in,out,options);},"E_CANCELLED");
 }
-int main(){try{reference();semantics();retained_arrays();}catch(const std::exception& e){check(false,e.what());}std::cout<<checks<<" record method checks, "<<failures<<" failures\n";return failures?1:0;}
+}
+int main(){try{reference();semantics();retained_arrays();bound_methods();}catch(const std::exception& e){check(false,e.what());}std::cout<<checks<<" record method checks, "<<failures<<" failures\n";return failures?1:0;}
