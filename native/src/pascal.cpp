@@ -6293,45 +6293,76 @@ private:
         }
         return call(std::move(receiver));
     }
-    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> tuple_equals_member(const SyntaxExpr& source,
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> instance_equals_member(const SyntaxExpr& source,
         std::unique_ptr<hir::Expr> receiver,Type expected) {
         const auto type=receiver->type;const auto location=source.token.location;
-        if(info(type,location).fields.size()>7)
+        const bool tuple=compound(type) && info(type,location).kind==CompoundKind::tuple;
+        if(tuple && info(type,location).fields.size()>7)
             throw Error("E_UNSUPPORTED",location,"Long/rest tuple instance equality is not ported yet",
                 "Равенство экземпляров длинных/rest-кортежей ещё не перенесено");
         const auto object=object_type(location);
-        auto found=tuple_equals_routines_.find(type);
-        if(found==tuple_equals_routines_.end()) {
-            const auto comparer=comparison_type(CompoundKind::equality_comparer,object);
-            const auto contract=comparison_type(CompoundKind::equality_comparer_interface,object);
+        const bool method_value=source.kind==SyntaxExprKind::field && callable_type(expected);
+        Type parameter=object;std::unique_ptr<hir::Expr> argument;
+        if(method_value) {
+            const auto& wanted=info(expected,location);
+            if(wanted.parameters.size()!=1 || wanted.element!=Type::boolean
+                || (wanted.parameters.front().type!=object
+                    && (tuple || enumeration(type) || wanted.parameters.front().type!=type)))
+                throw Error("E_TYPE",location,"Equals does not match the callable type",
+                    "Equals не соответствует типу подпрограммы");
+            parameter=wanted.parameters.front().type;
+        } else {
+            if(source.arguments.size()!=1)throw Error("E_TYPE",location,"Equals requires one argument",
+                "Для Equals нужен один аргумент");
+            argument=expression(*source.arguments.front());const auto input=argument->type;
+            const bool typed=!tuple && !enumeration(type) && (input==type
+                || (integer_type(type) && integer_type(input))
+                || ((type==Type::single || type==Type::real) && (integer_type(input) || input==Type::single || input==Type::real))
+                || (type==Type::big_integer && integer_type(input))
+                || (type==Type::string && (string_type(input) || input==Type::character || input==Type::nil)));
+            if(typed)parameter=type;
+            // PascalABC.NET member binding admits unchecked integral narrowing here.
+            if(typed && integer_type(type) && integer_type(input) && !can_widen(input,type))
+                argument=subrange_integer_cast(std::move(argument),type);
+            else argument=convert(std::move(argument),parameter);
+        }
+        const auto key=std::pair{type,parameter};
+        auto found=instance_equals_routines_.find(key);
+        if(found==instance_equals_routines_.end()) {
+            const auto comparer=comparison_type(CompoundKind::equality_comparer,parameter);
+            const auto contract=comparison_type(CompoundKind::equality_comparer_interface,parameter);
             if(module_.routines.size()>=256 || module_.locals.size()+3>4096)
-                throw Error("E_LIMIT",location,"Tuple equality routine limit exceeded",
-                    "Превышен лимит подпрограмм сравнения кортежей");
-            hir::RoutineBody helper;helper.signature.name="$stdlib.tuple_equals_"+std::to_string(static_cast<unsigned>(type));
+                throw Error("E_LIMIT",location,"Instance equality routine limit exceeded",
+                    "Превышен лимит подпрограмм сравнения экземпляров");
+            hir::RoutineBody helper;helper.signature.name="$stdlib.instance_equals_"+std::to_string(static_cast<unsigned>(type))+"_"+std::to_string(static_cast<unsigned>(parameter));
             helper.signature.result=Type::boolean;
             const auto local=[&](Type element) {
-                const auto slot=module_.locals.size();module_.locals.push_back({"$tuple_equals_value",element,false});
+                const auto slot=module_.locals.size();module_.locals.push_back({"$instance_equals_value",element,false});
                 helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;
             };
-            const auto self=local(type),other=local(object);
-            helper.signature.parameters={{self,type},{other,object}};helper.signature.result_local=local(Type::boolean);
+            const auto self=local(type),other=local(parameter);
+            helper.signature.parameters={{self,type},{other,parameter}};helper.signature.result_local=local(Type::boolean);
             const auto read=[&](std::size_t slot) {
                 auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::local;
                 value->type=module_.locals[slot].type;value->local=slot;value->location=location;return value;
             };
-            auto guard=std::make_unique<hir::Expr>();guard->kind=hir::ExprKind::require_target;
-            guard->type=type;guard->local=1;guard->left=read(self);guard->location=location;
             auto policy=std::make_unique<hir::Expr>();policy->kind=hir::ExprKind::comparer_create;
             policy->type=comparer;policy->location=location;
             auto equals=std::make_unique<hir::Expr>();equals->kind=hir::ExprKind::interface_call;
             equals->type=Type::boolean;equals->operation_type=contract;equals->local=0;equals->location=location;
             equals->left=convert(std::move(policy),contract);
-            equals->arguments.push_back(convert(read(self),object));equals->arguments.push_back(read(other));
-            auto body=std::make_unique<hir::Expr>();body->kind=hir::ExprKind::evaluate_then;
-            body->type=Type::boolean;body->location=location;body->left=std::move(guard);body->right=std::move(equals);
+            equals->arguments.push_back(convert(read(self),parameter));equals->arguments.push_back(read(other));
+            std::unique_ptr<hir::Expr> body=std::move(equals);
+            if(type==Type::string || tuple) {
+                auto guard=std::make_unique<hir::Expr>();guard->kind=hir::ExprKind::require_target;
+                guard->type=type;guard->local=1;guard->left=read(self);guard->location=location;
+                auto checked=std::make_unique<hir::Expr>();checked->kind=hir::ExprKind::evaluate_then;
+                checked->type=Type::boolean;checked->location=location;checked->left=std::move(guard);checked->right=std::move(body);
+                body=std::move(checked);
+            }
             helper.body.kind=hir::StmtKind::return_stmt;helper.body.location=location;helper.body.expression=std::move(body);
             const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));
-            found=tuple_equals_routines_.emplace(type,id).first;
+            found=instance_equals_routines_.emplace(key,id).first;
         }
         const auto id=found->second;
         const auto call=[=](std::unique_ptr<hir::Expr> self,std::unique_ptr<hir::Expr> other) {
@@ -6339,17 +6370,15 @@ private:
             value->type=Type::boolean;value->local=id;value->location=location;
             value->arguments.push_back(std::move(self));value->arguments.push_back(std::move(other));return value;
         };
-        if(source.kind==SyntaxExprKind::field && callable_type(expected)) {
-            auto bound=native_method_value(std::move(receiver),{{object,false,false}},Type::boolean,expected,location,
+        if(method_value) {
+            auto bound=native_method_value(std::move(receiver),{{parameter,false,false}},Type::boolean,expected,location,
                 [=](std::unique_ptr<hir::Expr> self,std::vector<std::unique_ptr<hir::Expr>> args) {
                     return call(std::move(self),std::move(args.front()));
-                },true);
-            module_.routines[bound->local].signature.name="$stdlib.bound_tuple_equals_"+std::to_string(bound->local);
+                },tuple);
+            module_.routines[bound->local].signature.name="$stdlib.bound_instance_equals_"+std::to_string(bound->local);
             return bound;
         }
-        if(source.arguments.size()!=1)throw Error("E_TYPE",location,"Tuple.Equals requires one Object argument",
-            "Для Tuple.Equals нужен один аргумент Object");
-        return call(std::move(receiver),convert(expression(*source.arguments.front(),object),object));
+        return call(std::move(receiver),std::move(argument));
     }
     std::unique_ptr<hir::Expr> scalar_method_value(std::unique_ptr<hir::Expr> receiver,std::string_view name,
         Type expected,SourceLocation location){
@@ -7392,8 +7421,9 @@ private:
             if(fixed(result->left->type)&&source.token.text!="gettype"&&source.token.text!="tostring"&&source.token.text!="equals"&&source.token.text!="gethashcode")result->left=fixed_view(std::move(result->left));
             if (short_string(result->left->type)) result->left=convert(std::move(result->left),Type::string);
             adapt_enumerable_member(*result,source.token.text);const auto receiver=result->left->type;
-            if(source.token.text=="equals" && compound(receiver) && info(receiver,result->location).kind==CompoundKind::tuple)
-                return tuple_equals_member(source,std::move(result->left),expected);
+            if(source.token.text=="equals" && (scalar(receiver) || enumeration(receiver)
+                || (compound(receiver) && info(receiver,result->location).kind==CompoundKind::tuple)))
+                return instance_equals_member(source,std::move(result->left),expected);
             if(source.token.text=="gethashcode" && (scalar(receiver) || enumeration(receiver)
                 || (compound(receiver) && info(receiver,result->location).kind==CompoundKind::tuple)))
                 return instance_hash_member(source,std::move(result->left),expected);
@@ -12877,7 +12907,7 @@ private:
     std::map<Type,std::size_t> eval_routines_;
     std::map<Type,std::size_t> record_bytes_routines_;
     std::map<Type,std::size_t> instance_hash_routines_;
-    std::map<Type,std::size_t> tuple_equals_routines_;
+    std::map<std::pair<Type,Type>,std::size_t> instance_equals_routines_;
     std::array<std::optional<std::size_t>,4> oberon_print_routines_{};
     std::map<std::pair<std::string,Type>,std::size_t> array_library_routines_;
     struct ClassProperty { Type type;std::optional<std::size_t> getter,setter;std::vector<Type> indices{};bool default_indexer=false; };

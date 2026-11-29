@@ -24,7 +24,7 @@ int main(){
     error([&]{abc::execute(ordered,in,out);},"E_NIL");
     check(out.str()=="argument\n","Direct Equals must evaluate its argument before checking the nil target");
     auto damaged=abc::compile("begin var value:=(1,2);Writeln(value.Equals((1,2)));end.");bool changed=false;
-    for(auto& routine:damaged.routines)if(routine.name.starts_with("$stdlib.tuple_equals_"))
+    for(auto& routine:damaged.routines)if(routine.name.starts_with("$stdlib.instance_equals_"))
         for(auto& instruction:routine.code)if(instruction.op==abc::Op::interface_call){instruction.operand=1;changed=true;break;}
     check(changed,"Missing typed equality dispatch");error([&]{abc::verify(damaged);},"E_BYTECODE");
     if(!failures)std::cout<<"Tuple Equals Object, exact signatures, nil timing and verified dispatch checked\n";
