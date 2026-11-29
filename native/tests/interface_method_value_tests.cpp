@@ -24,6 +24,10 @@ int main(){
         "begin var target:IDictionary<integer,string>;var method:(integer,string)->boolean:=target.TryGetValue;end.",
         "begin var target:IList<integer>;var method:()->IEnumerator<integer>:=target.GetEnumerator;end.",
         "begin var target:ICollection<integer>;var method:()->integer:=target.Count;end.",
+        "begin var target:sequence of integer;var method:()->integer:=target.GetEnumerator;end.",
+        "begin var target:IEnumerator<integer>;var method:integer->boolean:=target.MoveNext;end.",
+        "begin var target:IEnumerator<integer>;var method:()->boolean:=target.Dispose;end.",
+        "begin var target:IEnumerator<integer>;var method:()->integer:=target.Current;end.",
         "type Probe=interface procedure Step(var value:integer);end;begin var target:Probe;var method:integer->():=target.Step;end."})
         error([&]{abc::compile(source);},"E_TYPE");
     for(const auto source:{
@@ -32,6 +36,9 @@ int main(){
         "begin\nvar target:ICollection<integer>;\nvar method:integer->():=target.Add;end.",
         "begin\nvar target:IList<integer>;\nvar method:integer->integer:=target.IndexOf;end.",
         "begin\nvar target:ISet<integer>;\nvar method:integer->boolean:=target.Add;end.",
+        "begin\nvar target:sequence of integer;\nvar method:()->IEnumerator<integer>:=target.GetEnumerator;end.",
+        "begin\nvar target:IEnumerator<integer>;\nvar method:()->boolean:=target.MoveNext;end.",
+        "begin\nvar target:IEnumerator<integer>;\nvar method:()->():=target.Dispose;end.",
         "type TryFind=function(key:integer;var value:string):boolean;begin\nvar target:IDictionary<integer,string>;\nvar method:TryFind:=target.TryGetValue;end.",
         "type Probe=interface function Add(value:integer):integer;end;begin\nvar target:Probe;\nvar method:integer->integer:=target.Add;end."}){
         auto p=abc::compile(source);error([&]{run(p);},"E_NIL",3);

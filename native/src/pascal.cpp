@@ -7827,7 +7827,7 @@ private:
             }
             if(bind_print_extension(*result,source,true))break;
             if(bind_user_interface_member(*result,source,expected))break;
-            if(bind_enumerator_member(*result,source))break;
+            if(bind_enumerator_member(*result,source,expected))break;
             if(source.token.text=="contains" && source.arguments.size()==2 && !declared_member(receiver,"contains")){bool iterable=receiver==Type::string;if(compound(receiver)){const auto& shape=info(receiver,result->location);iterable=shape.kind==CompoundKind::sequence || enumerable_collection(shape);}if(iterable){result->arguments.push_back(std::move(result->left));for(const auto& argument:source.arguments)result->arguments.push_back(expression(*argument));if(bind_sequence_query(*result,"contains"))break;}}
             if(bind_dictionary_member(*result,source))break;
             if(bind_inifile_member(*result,source))break;
@@ -9635,8 +9635,25 @@ private:
         else{auto receiver=std::move(result.left);result.left=std::make_unique<hir::Expr>();result.left->kind=hir::ExprKind::default_value;result.left->type=function_type(contract[method].result,contract[method].parameters,result.location);bind_value_call(result,source.arguments);result.left=std::move(receiver);}
         result.kind=hir::ExprKind::interface_call;result.local=method;result.operation_type=owner;return true;
     }
-    ABC_PASCAL_NOINLINE bool bind_enumerator_member(hir::Expr& result,const SyntaxExpr& source){
+    ABC_PASCAL_NOINLINE bool bind_enumerator_member(hir::Expr& result,const SyntaxExpr& source,Type expected){
         const auto owner=result.left->type;if(!compound(owner))return false;const auto shape=info(owner,result.location);const auto& name=source.token.text;
+        if(source.kind==SyntaxExprKind::field && callable_type(expected)){
+            auto method=static_cast<EnumeratorMethod>(255);Type output=Type::unit,payload=Type::invalid;
+            if(shape.kind==CompoundKind::sequence && name=="getenumerator"){
+                method=EnumeratorMethod::get;output=payload=enumerator_type(shape.element);
+            }else if(shape.kind==CompoundKind::enumerator && name=="movenext"){
+                method=EnumeratorMethod::move;output=Type::boolean;
+            }else if(shape.kind==CompoundKind::enumerator && name=="dispose")method=EnumeratorMethod::dispose;
+            if(method!=static_cast<EnumeratorMethod>(255)){
+                const auto location=result.location;
+                auto bound=native_method_value(std::move(result.left),{},output,expected,location,
+                    [this,method,payload,location](auto self,auto){
+                        auto call=enumerator_expression(method,std::move(self),payload);call->location=location;return call;
+                    },true);
+                module_.routines[bound->local].signature.name="$stdlib.bound_enumerator_"+std::to_string(bound->local);
+                result=std::move(*bound);return true;
+            }
+        }
         if((shape.kind==CompoundKind::list || shape.kind==CompoundKind::hash_set || shape.kind==CompoundKind::sorted_set) && name=="getenumerator"){
             if(!source.arguments.empty())throw Error("E_TYPE",result.location,"Wrong enumerator argument count");const auto target=collection_enumerator(owner);auto bound=enumerator_expression(EnumeratorMethod::get_collection,std::move(result.left),target);bound->location=result.location;result=std::move(*bound);return true;
         }
