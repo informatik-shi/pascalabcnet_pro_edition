@@ -1746,6 +1746,10 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
                         || type_info(program,type).kind==CompoundKind::comparer_interface
                         || type_info(program,type).kind==CompoundKind::comparable_interface
                         || type_info(program,type).kind==CompoundKind::equatable_interface
+                        || type_info(program,type).kind==CompoundKind::collection_interface
+                        || type_info(program,type).kind==CompoundKind::list_interface
+                        || type_info(program,type).kind==CompoundKind::set_interface
+                        || type_info(program,type).kind==CompoundKind::dictionary_interface
                         || type_info(program,type).kind==CompoundKind::user_interface) && instruction.operand==1)
                     || endpoint_collection(type_info(program,type).kind) || buffer_collection(type_info(program,type).kind)
                     || type_info(program,type).kind==CompoundKind::linked_list || type_info(program,type).kind==CompoundKind::association))

@@ -19,11 +19,20 @@ int main(){
     for(const auto source:{
         "begin var target:IComparable<integer>;var method:real->integer:=target.CompareTo;end.",
         "begin var target:IEquatable<integer>;var method:integer->integer:=target.Equals;end.",
+        "begin var target:ISet<integer>;var method:integer->():=target.Add;end.",
+        "begin var target:IList<integer>;var method:real->integer:=target.IndexOf;end.",
+        "begin var target:IDictionary<integer,string>;var method:(integer,string)->boolean:=target.TryGetValue;end.",
+        "begin var target:IList<integer>;var method:()->IEnumerator<integer>:=target.GetEnumerator;end.",
+        "begin var target:ICollection<integer>;var method:()->integer:=target.Count;end.",
         "type Probe=interface procedure Step(var value:integer);end;begin var target:Probe;var method:integer->():=target.Step;end."})
         error([&]{abc::compile(source);},"E_TYPE");
     for(const auto source:{
         "begin\nvar target:IComparable<integer>;\nvar method:integer->integer:=target.CompareTo;end.",
         "begin\nvar target:IEquatable<string>;\nvar method:string->boolean:=target.Equals;end.",
+        "begin\nvar target:ICollection<integer>;\nvar method:integer->():=target.Add;end.",
+        "begin\nvar target:IList<integer>;\nvar method:integer->integer:=target.IndexOf;end.",
+        "begin\nvar target:ISet<integer>;\nvar method:integer->boolean:=target.Add;end.",
+        "type TryFind=function(key:integer;var value:string):boolean;begin\nvar target:IDictionary<integer,string>;\nvar method:TryFind:=target.TryGetValue;end.",
         "type Probe=interface function Add(value:integer):integer;end;begin\nvar target:Probe;\nvar method:integer->integer:=target.Add;end."}){
         auto p=abc::compile(source);error([&]{run(p);},"E_NIL",3);
     }

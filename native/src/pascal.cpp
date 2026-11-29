@@ -9603,10 +9603,13 @@ private:
         std::vector<std::size_t> methods;std::optional<std::size_t> get,set;for(std::size_t i=0;i<contract.size();++i)if(contract[i].name==source.token.text){if(contract[i].kind==InterfaceMemberKind::method)methods.push_back(i);else if(contract[i].kind==InterfaceMemberKind::get)get=i;else set=i;}
         if(get || set){if(source.kind==SyntaxExprKind::member_call || !source.arguments.empty())throw Error("E_TYPE",result.location,"Interface property is not callable");result.kind=hir::ExprKind::property_access;result.type=get ? contract[*get].result : contract[*set].parameters.back().type;result.getter=get;result.setter=set;result.operation="interface";result.operation_type=owner;return true;}
         if(methods.empty())throw Error("E_NAME",result.location,"Unknown interface member");
+        const bool collection_method=(kind==CompoundKind::collection_interface || kind==CompoundKind::list_interface
+            || kind==CompoundKind::set_interface || kind==CompoundKind::dictionary_interface)
+            && source.token.text!="getenumerator";
         if(source.kind==SyntaxExprKind::field && callable_type(expected)
             && (kind==CompoundKind::equality_comparer_interface || kind==CompoundKind::comparer_interface
                 || kind==CompoundKind::comparable_interface || kind==CompoundKind::equatable_interface
-                || kind==CompoundKind::user_interface)){
+                || kind==CompoundKind::user_interface || collection_method)){
             const auto& wanted=info(expected,result.location);std::optional<std::size_t> selected;
             for(const auto candidate:methods){const auto& member=contract[candidate];
                 if(member.result==wanted.element && std::ranges::equal(member.parameters,wanted.parameters,[](const auto& left,const auto& right){
