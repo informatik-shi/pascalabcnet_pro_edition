@@ -56,6 +56,16 @@ int main(){
         std::size_t checks=0;options.instruction_limit=1000000;options.cancelled=[&]{return ++checks>2;};
         error([&]{abc::execute(looping,source,sink,options);},"E_CANCELLED");
     }
-    if(!failures)std::cout<<"Object Equals/GetHashCode signatures, delayed nil calls, saved targets and verification checked\n";
+    for(const auto source:{"begin Writeln(Object.Equals(1));end.","begin Writeln(Object.Equals(1,2,3));end.",
+        "begin var wrong:(integer,Object)->boolean:=Object.Equals;end.",
+        "begin var wrong:(Object,Object)->integer:=Object.Equals;end."})
+        error([&]{abc::compile(source);},"E_TYPE");
+    const auto shortcut=abc::compile("type P=class public function Equals(other:Object):boolean;override;begin while True do begin end;end;end;begin var value:Object:=new P;Writeln(Object.Equals(value,value),'|',Object.Equals(value,nil),'|',Object.Equals(nil,value));end.");
+    std::istringstream shortcutIn;std::ostringstream shortcutOut;abc::ExecutionOptions shortcutOptions;shortcutOptions.instruction_limit=2000;
+    abc::execute(shortcut,shortcutIn,shortcutOut,shortcutOptions);
+    check(shortcutOut.str()=="True|False|False\n","Static Object.Equals must skip virtual callbacks for identical/nil references");
+    const auto staticLoop=abc::compile("type P=class public function Equals(other:Object):boolean;override;begin while True do begin end;end;end;begin var value:Object:=new P;Writeln(Object.Equals(value,1));end.");
+    error([&]{abc::execute(staticLoop,shortcutIn,shortcutOut,shortcutOptions);},"E_LIMIT");
+    if(!failures)std::cout<<"Object identity methods, virtual slots, static shortcuts, limits and verification checked\n";
     return failures ? 1 : 0;
 }

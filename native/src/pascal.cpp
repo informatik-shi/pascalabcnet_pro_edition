@@ -2959,6 +2959,69 @@ private:
         (void)sequence_type(CompoundKind::array,property);
         return property;
     }
+    bool object_static_owner(const SyntaxExpr& target) const {
+        if(target.kind==SyntaxExprKind::name && !lookup(target.token)){
+            if(const auto alias=aliases_.find(target.token.text);alias!=aliases_.end())return boxed_object(alias->second,target.token.location);
+            return target.token.text=="object";
+        }
+        return target.kind==SyntaxExprKind::field && target.token.text=="object" && target.left
+            && target.left->kind==SyntaxExprKind::name && target.left->token.text=="system" && !lookup(target.left->token);
+    }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_static_object_equals(const SyntaxExpr& source,Type expected){
+        if(!source.left || source.token.text!="equals" || !object_static_owner(*source.left))return {};
+        const auto location=source.token.location;const auto owner=object_type(location);
+        std::optional<std::size_t> routine;
+        for(std::size_t id=0;id<module_.routines.size();++id)
+            if(module_.routines[id].signature.name=="$stdlib.object_static_equals"){routine=id;break;}
+        if(!routine){
+            if(module_.routines.size()>=256 || module_.locals.size()+3>4096)
+                throw Error("E_LIMIT",location,"Object.Equals resource limit exceeded","Превышен лимит ресурсов Object.Equals");
+            hir::RoutineBody helper;helper.signature.name="$stdlib.object_static_equals";helper.signature.result=Type::boolean;
+            const auto local=[&](Type type){
+                const auto slot=module_.locals.size();module_.locals.push_back({"$object_equals_value",type,false});
+                helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;
+            };
+            const auto first=local(owner),second=local(owner);
+            helper.signature.parameters={{first,owner},{second,owner}};helper.signature.result_local=local(Type::boolean);
+            const auto read=[&](std::size_t slot){
+                auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::local;
+                value->type=owner;value->local=slot;value->location=location;return value;
+            };
+            const auto equal=[&](auto left,auto right){
+                auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::binary;value->operation="=";
+                value->type=Type::boolean;value->location=location;value->left=std::move(left);value->right=std::move(right);return value;
+            };
+            const auto boolean=[&](bool flag){
+                auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::literal;
+                value->type=Type::boolean;value->value=flag;value->location=location;return value;
+            };
+            const auto nil=[&](Type type){
+                auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::default_value;
+                value->type=type;value->location=location;value->operation="default";return value;
+            };
+            const auto choose=[&](auto condition,auto yes,auto no){
+                auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::conditional;
+                value->type=Type::boolean;value->location=location;value->left=std::move(condition);
+                value->right=std::move(yes);value->arguments.push_back(std::move(no));return value;
+            };
+            auto call=std::make_unique<hir::Expr>();call->kind=hir::ExprKind::reflection_call;
+            call->type=Type::boolean;call->location=location;call->operation_type=owner;
+            call->local=static_cast<std::size_t>(ReflectionMethod::object_equals);
+            call->arguments.push_back(read(first));call->arguments.push_back(read(second));
+            auto body=choose(equal(read(second),nil(owner)),boolean(false),std::move(call));
+            body=choose(equal(read(first),nil(owner)),boolean(false),std::move(body));
+            body=choose(equal(read(first),read(second)),boolean(true),std::move(body));
+            helper.body.kind=hir::StmtKind::return_stmt;helper.body.location=location;helper.body.expression=std::move(body);
+            routine=module_.routines.size();module_.routines.push_back(std::move(helper));
+        }
+        if(source.kind==SyntaxExprKind::field)return routine_value(*routine,location,expected);
+        if(source.arguments.size()!=2)throw Error("E_TYPE",location,"Static Object.Equals requires two arguments",
+            "Статический Object.Equals требует два аргумента");
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;
+        result->type=Type::boolean;result->location=location;result->local=*routine;
+        for(const auto& argument:source.arguments)result->arguments.push_back(convert(expression(*argument,owner),owner));
+        return result;
+    }
     bool bind_reflection_member(hir::Expr& result,const SyntaxExpr& source,Type expected=Type::invalid,bool class_default=false) {
         using M=ReflectionMethod;
         const auto receiver=result.left->type;
@@ -7102,6 +7165,7 @@ private:
             if(reflection_enum_name(*base->left) || (base->kind==SyntaxExprKind::member_call && reflection_enum_name(*base)))break;
             if(reflection_cast_name(*base))break;
             if(optional_attribute_cast_name(*base))break;
+            if(base->token.text=="equals" && object_static_owner(*base->left))break;
             if(base->token.text=="value" && dbnull_name(*base->left))break;
             if(guid_owner(*base->left)!=Type::invalid)break;
             if(date_offset_owner(*base->left)!=Type::invalid)break;
@@ -7310,6 +7374,8 @@ private:
         return result;
     }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_member_expression(const SyntaxExpr& source,Type expected,std::unique_ptr<hir::Expr> result) {
+        if(!result->left && source.token.text=="equals" && object_static_owner(*source.left))
+            return bind_static_object_equals(source,expected);
         if(source.left->kind==SyntaxExprKind::name && !lookup(source.left->token)
             && imported_units_.contains(source.left->token.text)
             && (source.left->token.text=="pabcsystem" || source.left->token.text=="pabcextensions")){
