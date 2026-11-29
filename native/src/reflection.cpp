@@ -169,7 +169,23 @@ Value primitive_index_value(Type type,const Value& value,SourceLocation location
         throw runtime_error(RuntimeError::invalid_bytecode,location);
     },value);
 }
-bool lookup_index_compatible(Values& values,ReflectedType input,Type target) {
+struct IndexLookupWork {
+    Values& values;const ExecutionOptions& options;std::uint64_t used=0;
+    void step(){
+        if(used>=options.instruction_limit)throw runtime_error(RuntimeError::instruction_limit,values.location);
+        ++used;
+        if(options.cancelled && options.cancelled())throw runtime_error(RuntimeError::cancelled,values.location);
+    }
+};
+bool reference_array_element(const Program& program,Type type) {
+    type=metadata_type(type);
+    if(type==Type::string || type==Type::text_file || type==Type::type_descriptor)return true;
+    if(!compound(type))return false;
+    const auto kind=type_info(program,type).kind;
+    return kind!=CompoundKind::record && kind!=CompoundKind::enumeration && kind!=CompoundKind::typed_pointer;
+}
+bool lookup_index_compatible(IndexLookupWork& work,ReflectedType input,Type target) {
+    work.step();auto& values=work.values;
     input.target=metadata_type(input.target);target=metadata_type(target);
     if(input.target==target)return true;
     if(compound(target) && type_info(values.program,target).kind==CompoundKind::boxed_object)return true;
@@ -183,9 +199,21 @@ bool lookup_index_compatible(Values& values,ReflectedType input,Type target) {
     }
     if(interface_compatible(values.program.types,input.target,target))return true;
     if(compound(target) && compound(input.target)
-        && type_info(values.program,target).kind==CompoundKind::array && type_info(values.program,input.target).kind==CompoundKind::array)
-        throw Error("E_UNSUPPORTED",values.location,"Array covariance in property index type filters is not implemented",
-            "Ковариантность массивов в фильтрах типов индексов свойства ещё не перенесена");
+        && type_info(values.program,target).kind==CompoundKind::array && type_info(values.program,input.target).kind==CompoundKind::array){
+        auto from=input.target,to=target;std::set<std::pair<Type,Type>> seen;
+        for(;;){
+            work.step();
+            if(!seen.emplace(from,to).second)throw runtime_error(RuntimeError::invalid_bytecode,values.location);
+            const auto& source=type_info(values.program,from);const auto& destination=type_info(values.program,to);
+            if(source.rank!=destination.rank)return false;
+            from=metadata_type(source.element);to=metadata_type(destination.element);
+            if(from==to)return true;
+            if(!reference_array_element(values.program,from) || !reference_array_element(values.program,to))return false;
+            if(compound(from) && compound(to) && type_info(values.program,from).kind==CompoundKind::array
+                && type_info(values.program,to).kind==CompoundKind::array)continue;
+            return lookup_index_compatible(work,{from},to);
+        }
+    }
     return false;
 }
 std::vector<ReflectedType> lookup_indices(Values& values,const Value& value,const ExecutionOptions& options) {
@@ -204,7 +232,7 @@ std::vector<ReflectedType> lookup_indices(Values& values,const Value& value,cons
     }
     return result;
 }
-bool lookup_more_specific(Values& values,const PropertyMetadata& candidate,const PropertyMetadata& current,std::span<const ReflectedType> inputs) {
+bool lookup_more_specific(IndexLookupWork& work,const PropertyMetadata& candidate,const PropertyMetadata& current,std::span<const ReflectedType> inputs) {
     int preference=0;
     for(std::size_t index=0;index<candidate.indices.size();++index){
         const auto left=metadata_type(candidate.indices[index]),right=metadata_type(current.indices[index]);
@@ -213,8 +241,8 @@ bool lookup_more_specific(Values& values,const PropertyMetadata& candidate,const
         if(inputs[index]==ReflectedType{left})next=1;
         else if(inputs[index]==ReflectedType{right})next=-1;
         else {
-            const auto left_to_right=lookup_index_compatible(values,{left},right);
-            const auto right_to_left=lookup_index_compatible(values,{right},left);
+            const auto left_to_right=lookup_index_compatible(work,{left},right);
+            const auto right_to_left=lookup_index_compatible(work,{right},left);
             next=left_to_right==right_to_left ? 0 : left_to_right ? 1 : -1;
         }
         if(next && preference && next!=preference)return false;
@@ -652,6 +680,7 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
             const bool indexed=method==M::get_property_indices || method==M::get_property_typed_indices;
             const auto indices=indexed ? lookup_indices(values,arguments[method==M::get_property_indices ? 2U : 3U],options)
                 : std::vector<ReflectedType>{};
+            IndexLookupWork lookup_work{values,options};
             std::optional<std::size_t> found;
             for(std::size_t index=0;index<members.size();++index){
                 const auto& member=members[index];
@@ -661,10 +690,10 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
                         if(member.indices.size()!=indices.size())continue;
                         bool matches=true;
                         for(std::size_t position=0;position<indices.size();++position)
-                            if(!lookup_index_compatible(values,indices[position],member.indices[position])){matches=false;break;}
+                            if(!lookup_index_compatible(lookup_work,indices[position],member.indices[position])){matches=false;break;}
                         if(!matches)continue;
                         if(found){
-                            if(lookup_more_specific(values,member,members[*found],indices))found=index;
+                            if(lookup_more_specific(lookup_work,member,members[*found],indices))found=index;
                             continue;
                         }
                     }

@@ -1,0 +1,1 @@
+type Fixed=array[1..2] of integer;begin Writeln(typeof(Fixed).IsClass,'|',typeof(Fixed).IsValueType,'|',typeof(Fixed).IsArray);end.
