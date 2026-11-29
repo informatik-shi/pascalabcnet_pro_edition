@@ -5928,6 +5928,19 @@ private:
     }
     std::unique_ptr<hir::Expr> subrange_integer_cast(std::unique_ptr<hir::Expr> argument,Type target) {
         if (argument->type==target) return argument;
+        if(target==Type::uint64 && argument->type==Type::integer) {
+            std::optional<Value> constant;
+            try {constant=hir::constant_value(*argument,module_.types,module_.fixed_arrays);}
+            catch(const Error& failure) {
+                // This is optional folding; preserve runtime arithmetic failures.
+                if(failure.code!="E_OVERFLOW" && failure.code!="E_DIV_ZERO" && failure.code!="E_RANGE")throw;
+            }
+            if(constant)if(const auto* number=std::get_if<std::int32_t>(&*constant);number && *number<0) {
+                auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::literal;
+                result->type=target;result->location=argument->location;
+                result->value=static_cast<std::uint64_t>(static_cast<std::int64_t>(*number));return result;
+            }
+        }
         auto result=std::make_unique<hir::Expr>();
         result->kind=hir::ExprKind::call;
         result->location=argument->location;
@@ -5941,6 +5954,20 @@ private:
             return subrange_integer_cast(std::move(value),target);
         return convert(std::move(value),target,true,copy);
     }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> convert_callable_argument(std::unique_ptr<hir::Expr> value,
+        Type target,bool copy,unsigned depth=0) {
+        if(integer_type(target) && callable_type(value->type) && info(value->type,value->location).parameters.empty()
+            && info(value->type,value->location).element!=Type::unit) {
+            if(depth>=128)throw Error("E_LIMIT",value->location,"Implicit argument call depth exceeded",
+                "Превышена глубина неявного вызова аргумента");
+            auto invoke=std::make_unique<hir::Expr>();invoke->kind=hir::ExprKind::value_call;
+            invoke->type=info(value->type,value->location).element;invoke->location=value->location;invoke->left=std::move(value);
+            return convert_callable_argument(std::move(invoke),target,copy,depth+1);
+        }
+        if(integer_type(target) && integer_type(value->type) && !can_widen(value->type,target))
+            return subrange_integer_cast(std::move(value),target);
+        return convert(std::move(value),target,false,copy);
+    }
     void bind_typed_value_arguments(hir::Expr& result,TypeInfo signature){
         const auto count=signature.parameters.size();const bool variadic=count&&signature.parameters.back().variadic;const auto fixed=count-(variadic?1U:0U);
         if(result.arguments.size()<fixed||(!variadic&&result.arguments.size()!=count))throw Error("E_TYPE",result.location,"Wrong callable argument count");
@@ -5948,7 +5975,7 @@ private:
         const SyntaxRoutine* named=nullptr;
         if (result.left&&result.left->kind==hir::ExprKind::local)
             named=local_routine_declaration(result.left->local);
-        for(std::size_t n=0;n<count;++n){const auto& parameter=signature.parameters[n];if(parameter.by_reference){if(!lvalue(*result.arguments[n])||result.arguments[n]->type!=parameter.type)throw Error("E_TYPE",result.location,"var argument requires an assignable value of exactly the parameter type");}else result.arguments[n]=convert(std::move(result.arguments[n]),parameter.type,false,!(named&&n<named->parameters.size()&&named->parameters[n].read_only));}
+        for(std::size_t n=0;n<count;++n){const auto& parameter=signature.parameters[n];if(parameter.by_reference){if(!lvalue(*result.arguments[n])||result.arguments[n]->type!=parameter.type)throw Error("E_TYPE",result.location,"var argument requires an assignable value of exactly the parameter type");}else result.arguments[n]=convert_callable_argument(std::move(result.arguments[n]),parameter.type,!(named&&n<named->parameters.size()&&named->parameters[n].read_only));}
     }
     struct MethodOverload {std::size_t id;std::vector<CallableParameter> parameters;std::size_t required;};
     bool overload_conversion(Type from,Type to,bool global=false)const{

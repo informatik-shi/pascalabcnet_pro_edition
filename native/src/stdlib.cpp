@@ -719,6 +719,10 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     }
     if(function==Function::abs && std::holds_alternative<float>(value))return std::fabs(std::get<float>(value));
     if (function==Function::subrange_integer_cast) {
+        // Pascal's Integer->UInt64 conversion zero-extends its 32-bit pattern.
+        // Signed 8/16-bit inputs use a sign-extended path in the original compiler.
+        if(signature.result==Type::uint64 && std::holds_alternative<std::int32_t>(value))
+            return static_cast<std::uint64_t>(static_cast<std::uint32_t>(std::get<std::int32_t>(value)));
         const auto bits=std::holds_alternative<std::uint64_t>(value) ? std::get<std::uint64_t>(value)
             : static_cast<std::uint64_t>(integral_number(value,location));
         switch (signature.result) {
