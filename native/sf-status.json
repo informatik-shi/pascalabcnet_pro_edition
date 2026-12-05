@@ -1234,57 +1234,65 @@
       "line": 394,
       "kind": "function",
       "declaration": "function Min<T>(Self: (T,T)): T; extensionmethod;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "typed zero-argument tuple Min/Max for arity 2–5, exact inferred IComparable<T> constraint or explicit T with checked field conversion; cached receiver, first tied value, nil skipping and copied record comparison",
+      "pending": "complete generic constraint/variance and source-unit overload interoperability; whole-module status remains partial"
     },
     {
       "line": 401,
       "kind": "function",
       "declaration": "function Max<T>(Self: (T,T)): T; extensionmethod;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "typed zero-argument tuple Min/Max for arity 2–5, exact inferred IComparable<T> constraint or explicit T with checked field conversion; cached receiver, first tied value, nil skipping and copied record comparison",
+      "pending": "complete generic constraint/variance and source-unit overload interoperability; whole-module status remains partial"
     },
     {
       "line": 408,
       "kind": "function",
       "declaration": "function Min<T>(Self: (T,T,T)): T; extensionmethod;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "typed zero-argument tuple Min/Max for arity 2–5, exact inferred IComparable<T> constraint or explicit T with checked field conversion; cached receiver, first tied value, nil skipping and copied record comparison",
+      "pending": "complete generic constraint/variance and source-unit overload interoperability; whole-module status remains partial"
     },
     {
       "line": 415,
       "kind": "function",
       "declaration": "function Max<T>(Self: (T,T,T)): T; extensionmethod;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "typed zero-argument tuple Min/Max for arity 2–5, exact inferred IComparable<T> constraint or explicit T with checked field conversion; cached receiver, first tied value, nil skipping and copied record comparison",
+      "pending": "complete generic constraint/variance and source-unit overload interoperability; whole-module status remains partial"
     },
     {
       "line": 422,
       "kind": "function",
       "declaration": "function Min<T>(Self: (T,T,T,T)): T; extensionmethod;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "typed zero-argument tuple Min/Max for arity 2–5, exact inferred IComparable<T> constraint or explicit T with checked field conversion; cached receiver, first tied value, nil skipping and copied record comparison",
+      "pending": "complete generic constraint/variance and source-unit overload interoperability; whole-module status remains partial"
     },
     {
       "line": 429,
       "kind": "function",
       "declaration": "function Max<T>(Self: (T,T,T,T)): T; extensionmethod;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "typed zero-argument tuple Min/Max for arity 2–5, exact inferred IComparable<T> constraint or explicit T with checked field conversion; cached receiver, first tied value, nil skipping and copied record comparison",
+      "pending": "complete generic constraint/variance and source-unit overload interoperability; whole-module status remains partial"
     },
     {
       "line": 436,
       "kind": "function",
       "declaration": "function Min<T>(Self: (T,T,T,T,T)): T; extensionmethod;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "typed zero-argument tuple Min/Max for arity 2–5, exact inferred IComparable<T> constraint or explicit T with checked field conversion; cached receiver, first tied value, nil skipping and copied record comparison",
+      "pending": "complete generic constraint/variance and source-unit overload interoperability; whole-module status remains partial"
     },
     {
       "line": 443,
       "kind": "function",
       "declaration": "function Max<T>(Self: (T,T,T,T,T)): T; extensionmethod;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "typed zero-argument tuple Min/Max for arity 2–5, exact inferred IComparable<T> constraint or explicit T with checked field conversion; cached receiver, first tied value, nil skipping and copied record comparison",
+      "pending": "complete generic constraint/variance and source-unit overload interoperability; whole-module status remains partial"
     },
     {
       "line": 450,

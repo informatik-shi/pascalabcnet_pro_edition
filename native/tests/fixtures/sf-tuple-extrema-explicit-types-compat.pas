@@ -1,0 +1,1 @@
+uses SF;begin var value:=(1,2);Writeln(value.Min&<real>,'|',TypeName(value.Min&<real>));Writeln(value.Max&<int64>,'|',TypeName(value.Max&<int64>));end.

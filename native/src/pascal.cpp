@@ -8250,6 +8250,27 @@ private:
         const auto wrap=[&](auto prefix,auto value){auto expression=std::make_unique<hir::Expr>();expression->kind=hir::ExprKind::evaluate_then;expression->type=value->type;expression->location=value->location;expression->left=std::move(prefix);expression->right=std::move(value);return expression;};
         return wrap(std::move(input),wrap(std::move(callback),std::move(result)));
     }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_tuple_extrema(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
+        const auto& name=source.token.text;const auto location=source.token.location;
+        if(!imported_units_.contains("sf") || (name!="min" && name!="max") || !result->left || !compound(result->left->type))return {};
+        const auto shape=info(result->left->type,location);if(shape.kind!=CompoundKind::tuple)return {};
+        if(shape.fields.size()<2 || shape.fields.size()>5 || !source.arguments.empty() || source.type_arguments.size()>1)
+            throw Error("E_TYPE",location,"SF tuple Min/Max require two to five fields, at most one type argument and no value arguments",
+                "SF.Min/Max требуют кортеж из двух–пяти полей, не более одного аргумента типа и не принимают аргументы-значения");
+        const auto element=source.type_arguments.empty() ? shape.fields[0].type : resolve_type(*source.type_arguments[0]);tuple_generic_argument(element,location);
+        if(source.type_arguments.empty())for(const auto& field:shape.fields)if(field.type!=element)
+            throw Error("E_TYPE",location,"SF tuple Min/Max require identical inferred field types","Для SF.Min/Max выводимые типы всех полей кортежа должны совпадать");
+        bool builtin=scalar(element);if(compound(element)){const auto native=info(element,location).native_record;
+            builtin=native==NativeRecord::date_time || native==NativeRecord::time_span || native==NativeRecord::decimal_value || native==NativeRecord::guid || native==NativeRecord::date_time_offset;}
+        const auto contract=comparable_contract(module_.types,element);const bool user=contract!=Type::invalid && interface_compatible(module_.types,element,contract);
+        if(!builtin && !user)throw Error("E_TYPE",location,"SF tuple Min/Max require IComparable<T> for the exact element type",
+            "Для SF.Min/Max нужен IComparable<T> точного типа элемента");
+        auto input=cache_argument(std::move(result->left));const auto slot=input->local;
+        auto values=std::make_unique<hir::Expr>();values->kind=hir::ExprKind::array_literal;values->type=sequence_type(CompoundKind::array,element);values->location=location;
+        for(std::size_t i=0;i<shape.fields.size();++i){auto field=std::make_unique<hir::Expr>();field->kind=hir::ExprKind::field;field->type=shape.fields[i].type;field->local=i;field->location=location;field->left=cached_read(slot,location);values->arguments.push_back(convert_callable_argument(std::move(field),element,true));}
+        result->kind=hir::ExprKind::user_call;result->type=element;result->local=generic_minmax_routine(element,name=="max",location);result->arguments.push_back(std::move(values));
+        auto wrapped=std::make_unique<hir::Expr>();wrapped->kind=hir::ExprKind::evaluate_then;wrapped->type=element;wrapped->location=location;wrapped->left=std::move(input);wrapped->right=std::move(result);return wrapped;
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_member(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result) {
         const auto& name=source.token.text;
         const bool conversion=name=="toa" || name=="tol" || name=="tohs" || name=="toss" || name=="dst";
@@ -8583,6 +8604,7 @@ private:
             if(enum_static_member(*result,source))break;
             if(!result->left)result->left=expression(*source.left);
             if(auto extrema=bind_array_extrema(source,result))return extrema;
+            if(auto extrema=bind_sf_tuple_extrema(source,result))return extrema;
             if(auto count=bind_count_member(source,result))return count;
             if(auto aggregate=bind_seeded_aggregate(source,result))return aggregate;
             if(auto fallback=bind_sf_default(source,result))return fallback;
@@ -11664,6 +11686,11 @@ private:
         const auto& name=source.token.text;
         const bool qualified_unit=qualified && source.left && source.left->kind==SyntaxExprKind::name && source.left->token.text=="pabcsystem" && !lookup(source.left->token);
         const bool standard_call=(source.kind==SyntaxExprKind::call && !lookup(source.token) && !routine_names_.contains(name)) || qualified_unit;
+        if(qualified && !qualified_unit && imported_units_.contains("sf") && (name=="min" || name=="max")
+            && !(source.left->kind==SyntaxExprKind::name && imported_units_.contains(source.left->token.text) && !lookup(source.left->token))){
+            auto result=std::make_unique<hir::Expr>();result->location=source.token.location;result->left=expression(*source.left);
+            if(auto extrema=bind_sf_tuple_extrema(source,result))return extrema;
+        }
         const bool file_unit=qualified && source.left && source.left->kind==SyntaxExprKind::name
             && source.left->token.text=="pabcextensions" && !lookup(source.left->token);
         if((name=="openfile" || name=="createfile" || name=="writeelements") && (file_unit
