@@ -599,6 +599,26 @@ int main(){
             catch(const abc::Error& failure){check(failure.code=="E_LIMIT" && !failure.russian.empty() && failure.location.line>=6,"Cached grouping helpers must retain the current external source site");}
         }
     }
+    {
+        const std::string prefix="uses SF;type ItemsView=IList<integer>;begin var items:=ItemsView(Arr(1,2,3).GrBy(x->0).First);";
+        for(const auto operation:{"items.Add(7);","items.Remove(1);","items.Clear;","items.Insert(-1,7);","items.RemoveAt(-1);","items[0]:=7;","items[-1]:=7;"})
+            error([&]{run(prefix+operation+"end.");},"E_NOT_SUPPORTED");
+        error([&]{run(prefix+"Writeln(items[-1]);end.");},"E_RANGE");
+        error([&]{run(prefix+"Writeln(items[3]);end.");},"E_RANGE");
+        error([&]{run(prefix+"var missing:array of integer;items.CopyTo(missing,0);end.");},"E_ARGUMENT");
+        error([&]{run(prefix+"items.CopyTo(new integer[2],0);end.");},"E_ARGUMENT");
+        error([&]{run(prefix+"items.CopyTo(new integer[4],-1);end.");},"E_RANGE");
+        error([&]{run(prefix+"items.CopyTo(new integer[4],5);end.");},"E_ARGUMENT");
+        error([]{run("uses SF;type WrongView=IList<string>;begin var boxed:Object:=Arr(1).GrBy(x->0).First;var wrong:=WrongView(boxed);end.");},"E_CAST");
+    }
+    {
+        const auto program=abc::compile("uses SF;type ItemsView=IList<integer>;function NextIndex:integer;begin Write('I');Result:=-1;end;function NextValue:integer;begin Write('V');Result:=8;end;begin var items:=ItemsView(Seq(1).GrBy(x->0).First);items[NextIndex()]:=NextValue();end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_NOT_SUPPORTED");check(output.str()=="IV","Readonly grouping setters must evaluate index and value before rejecting mutation");
+    }
+    {
+        const auto program=abc::compile("uses SF;type Item=record(System.IEquatable<Item>) function Equals(other:Item):boolean;begin while True do begin end;end;end;ItemsView=IList<Item>;begin var items:=ItemsView(Arr(new Item).GrBy(x->0).First);items.Contains(new Item);end.");
+        abc::ExecutionOptions options;options.instruction_limit=500;std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output,options);},"E_LIMIT");
+    }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

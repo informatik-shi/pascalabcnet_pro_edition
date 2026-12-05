@@ -1,0 +1,6 @@
+ArgumentNullException
+ArgumentException
+ArgumentOutOfRangeException
+ArgumentException
+IV|NotSupportedException
+NotSupportedException

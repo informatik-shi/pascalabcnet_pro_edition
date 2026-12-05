@@ -5542,6 +5542,7 @@ private:
     ABC_PASCAL_NOINLINE Type grouping_class(Type contract,SourceLocation location){
         const auto key=grouping_key_type(info(contract,location)),element=grouping_element_type(module_.types,info(contract,location));
         const auto array=sequence_type(CompoundKind::array,element),sequence=sequence_type(CompoundKind::sequence,element),enumerator=enumerator_type(element);
+        (void)list_interface_type(element);
         for(std::size_t n=0;n<module_.types.size();++n){const auto& shape=module_.types[n];if(shape.name==grouping_class_name && shape.fields.size()==2 && shape.fields[0].type==key && shape.fields[1].type==array)return static_cast<Type>(64+n);}
         if(module_.types.size()>=1024 || module_.routines.size()+2>256 || module_.locals.size()+4>4096)throw Error("E_LIMIT",location,"Grouping helper resource limit exceeded","Превышен лимит ресурсов помощника группировки");
         const auto owner=static_cast<Type>(64+module_.types.size());module_.types.push_back({std::string(grouping_class_name),CompoundKind::object_class,Type::invalid,{{"$key",key,false},{"$items",array,false}}});

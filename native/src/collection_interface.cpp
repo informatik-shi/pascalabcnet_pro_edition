@@ -8,10 +8,15 @@
 #include "dictionary.hpp"
 #include "ordinal_range.hpp"
 #include "sorted_set.hpp"
+#include "grouping.hpp"
 #include <array>
 namespace abc {
 namespace {
 using Object=std::shared_ptr<Aggregate>;
+Type grouping_element(const std::vector<TypeInfo>& types,const TypeInfo& type){
+ if(type.kind!=CompoundKind::object_class || type.name!=grouping_class_name || type.fields.size()!=2 || !compound(type.fields[1].type))return Type::invalid;
+ const auto index=static_cast<unsigned>(type.fields[1].type)-64U;if(index>=types.size() || types[index].kind!=CompoundKind::array || types[index].rank!=1)return Type::invalid;return types[index].element;
+}
 bool native_kind(const TypeInfo& type){return (type.kind==CompoundKind::array&&type.rank==1)||type.kind==CompoundKind::list||type.kind==CompoundKind::hash_set||type.kind==CompoundKind::sorted_set||dictionary_kind(type.kind)||type.kind==CompoundKind::dictionary_keys||type.kind==CompoundKind::dictionary_values;}
 bool indexed_dictionary_view(const std::vector<TypeInfo>& types,const TypeInfo& view){
  return (view.kind==CompoundKind::dictionary_keys || view.kind==CompoundKind::dictionary_values)
@@ -24,6 +29,7 @@ bool native_collection_type(const std::vector<TypeInfo>& types,Type from,Type to
  if(!compound(from)||!compound(to)||static_cast<unsigned>(from)-64U>=types.size()||static_cast<unsigned>(to)-64U>=types.size())return false;
  const auto& source=types[static_cast<unsigned>(from)-64U];
  const auto& target=types[static_cast<unsigned>(to)-64U];
+ const auto grouped=grouping_element(types,source);if(grouped!=Type::invalid)return target.element==grouped && (target.kind==CompoundKind::collection_interface || target.kind==CompoundKind::list_interface);
  if(source.element!=target.element)return false;
  if(target.kind==CompoundKind::list_interface)
   return (source.kind==CompoundKind::array && source.rank==1) || source.kind==CompoundKind::list || indexed_dictionary_view(types,source);
@@ -57,6 +63,20 @@ Value native_collection_invoke(Values& values,Type owner,std::size_t slot,const 
  const bool set=type_info(values.program,owner).kind==CompoundKind::set_interface;
  if(!native_collection_target(values.program,owner,receiver)||slot>=(set?18U:dictionary?16U:indexed?13U:8U)||arguments.size()!=interface_contract(values.program.types,owner)[slot].parameters.size())throw runtime_error(RuntimeError::invalid_bytecode,values.location);
  const auto object=std::get<Object>(receiver);if(object->nil)throw runtime_error(RuntimeError::nil_reference,values.location);std::uint64_t work=0;checkpoint(values,options,work);
+ if(grouping_element(values.program.types,type_info(values.program,object->type))!=Type::invalid){
+  if(object->items.size()!=2 || !object->items[1])throw runtime_error(RuntimeError::invalid_bytecode,values.location);
+  const auto* stored=std::get_if<Object>(&object->items[1]->value);if(!stored || !*stored || (*stored)->nil || (*stored)->type!=type_info(values.program,object->type).fields[1].type)throw runtime_error(RuntimeError::invalid_bytecode,values.location);
+  if(slot==2 || slot==3 || slot==6 || slot==9 || slot==11 || slot==12)throw Error("E_NOT_SUPPORTED",values.location,"Grouping elements are read-only","Элементы группы доступны только для чтения");
+  if(slot==7){auto sequence=type_info(values.program,owner).interfaces.read().parents[0];if(indexed)sequence=type_info(values.program,sequence).interfaces.read().parents[0];return interface_invoke(values,sequence,0,receiver,{},options);}
+  if(slot==4 || slot==10){const auto element=grouping_element(values.program.types,type_info(values.program,object->type));
+   if(compound(element) && type_info(values.program,element).kind==CompoundKind::record && type_info(values.program,element).native_record==NativeRecord::none){
+    const auto contract=equatable_contract(values.program.types,element);const auto method=contract==Type::invalid ? std::nullopt : user_interface_method_target(values.program,contract,0,element,values.location);
+    if(method){if(!values.invoke)throw runtime_error(RuntimeError::invalid_bytecode,values.location);for(std::size_t n=0;n<(*stored)->items.size();++n){checkpoint(values,options,work);const std::array<Value,2> input{(*stored)->items[n],arguments[0]};if(std::get<bool>(values.invoke(*method,input)))return slot==4 ? Value{true} : Value{static_cast<std::int32_t>(n)};}return slot==4 ? Value{false} : Value{std::int32_t{-1}};}
+   }
+  }
+  if(slot==5){const auto destination=std::get<Object>(arguments[0]);if(!destination || destination->nil)throw Error("E_ARGUMENT",values.location,"Group copy destination cannot be nil","Массив назначения при копировании группы не может быть nil");const auto index=std::get<std::int32_t>(arguments[1]);if(index<0)throw runtime_error(RuntimeError::list_copy_destination_index,values.location);if(static_cast<std::size_t>(index)>destination->items.size() || (*stored)->items.size()>destination->items.size()-static_cast<std::size_t>(index))throw Error("E_ARGUMENT",values.location,"Destination array is too small for the group","В массиве назначения недостаточно места для группы");}
+  return native_collection_invoke(values,owner,slot,*stored,arguments,options);
+ }
  if(set){
   const auto parent=type_info(values.program,owner).interfaces.read().parents[0];
   if(slot<7)return native_collection_invoke(values,parent,slot<2?slot:slot+1,receiver,arguments,options);

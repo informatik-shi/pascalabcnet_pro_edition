@@ -1,0 +1,12 @@
+3|True|1|3
+True|False|0|-1
+[9,1,1,3,9]
+NotSupportedException
+NotSupportedException
+NotSupportedException
+NotSupportedException
+NotSupportedException
+NotSupportedException
+ArgumentOutOfRangeException
+ArgumentOutOfRangeException
+[1,1,3]

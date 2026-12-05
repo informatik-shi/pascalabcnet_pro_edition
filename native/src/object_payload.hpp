@@ -3,8 +3,9 @@
 
 namespace abc {
 inline bool object_user_interface_payload(const std::vector<TypeInfo>& types,Type type){
-    return compound(type) && static_cast<unsigned>(type)-64U<types.size()
-        && types[static_cast<unsigned>(type)-64U].kind==CompoundKind::user_interface;
+    if(!compound(type) || static_cast<unsigned>(type)-64U>=types.size())return false;
+    const auto kind=types[static_cast<unsigned>(type)-64U].kind;
+    return kind==CompoundKind::user_interface || kind==CompoundKind::collection_interface || kind==CompoundKind::list_interface;
 }
 // These native CLR reference families retain their identity in Object slots.
 // Primitive/string arrays retain the serialization predicate; Object[] is a

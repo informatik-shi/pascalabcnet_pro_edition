@@ -958,8 +958,8 @@
       "kind": "function",
       "declaration": "function GrBy<T,TKey>(Self: sequence of T; selector: T->TKey): sequence of System.Linq.IGrouping<TKey,T>; extensionmethod := Self.GroupBy(selector);",
       "status": "ported-profile",
-      "profile": "closed typed native lookup built at GetEnumerator; first-key and item order, nil/NaN/signed-zero keys, one hash per item and source collision/resize traces; copied record keys/items, retained selector, live repeated sources, readonly Key reflection, typed enumerator state and no-op Dispose; source-compatible runtime query/group/cursor names, assembly and closed generic arguments, concrete Key property metadata; checked dynamic/fixed/List/String/sequence sources and inferred/explicit key types",
-      "pending": "nongeneric inferred IGrouping.GetEnumerator, complete generic coercion/overload inference, ICollection/IList group interfaces, full runtime metadata, covariance and source-unit interoperability"
+      "profile": "closed typed native lookup built at GetEnumerator; first-key and item order, nil/NaN/signed-zero keys, one hash per item and source collision/resize traces; copied record keys/items, retained selector, live repeated sources, readonly Key reflection, typed enumerator state and no-op Dispose; source-compatible runtime query/group/cursor names, assembly and closed generic arguments, concrete Key property metadata; readonly IList/ICollection views with stored record equality receivers and Object identity bridges; checked dynamic/fixed/List/String/sequence sources and inferred/explicit key types",
+      "pending": "nongeneric inferred IGrouping.GetEnumerator, complete generic coercion/overload inference, nongeneric group collection interfaces, full runtime metadata, covariance and source-unit interoperability"
     },
     {
       "line": 240,
