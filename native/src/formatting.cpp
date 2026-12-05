@@ -32,6 +32,7 @@
 #include <charconv>
 #include <type_traits>
 #include <algorithm>
+#include <limits>
 
 namespace abc {
 namespace {
@@ -104,6 +105,29 @@ class ObjectWriter {
             if(has_value)append(u",");
             value(ini_file_name(*object),Type::string);
         }
+        std::vector<Type> owners;
+        for(auto owner=object->type;owner!=Type::invalid;owner=class_parent(program.types,owner))owners.push_back(owner);
+        for(auto owner=owners.rbegin();owner!=owners.rend();++owner){
+            std::vector<const PropertyMetadata*> properties;
+            for(const auto& property:program.instance_properties)
+                if(property.owner==*owner && property.access==MemberAccess::public_member && property.getter && property.indices.empty())
+                    properties.push_back(&property);
+            std::stable_sort(properties.begin(),properties.end(),[](const auto* first,const auto* second){
+                return first->declaration_order.value_or(std::numeric_limits<std::size_t>::max())
+                    <second->declaration_order.value_or(std::numeric_limits<std::size_t>::max());
+            });
+            for(const auto* property:properties){
+                if(!object_text_supported(program,property->type))throw Error("E_UNSUPPORTED",location,
+                    "Cannot format this public property type","Форматирование типа этого открытого свойства пока не поддерживается");
+                if(!values.invoke)throw runtime_error(RuntimeError::invalid_bytecode,location);
+                values.location=location;
+                const auto getter=virtual_method_target(program,*property->getter,object->type,location);
+                const std::array<Value,1> receiver{Value{object}};
+                auto result=values.invoke(getter,receiver);values.location=location;
+                if(has_value)append(u",");has_value=true;
+                value(result,property->type);
+            }
+        }
         append(u")");
     }
     void check_collection_version(const Aggregate& source,std::uint64_t version,std::size_t seen,std::size_t size) {
@@ -145,6 +169,8 @@ class ObjectWriter {
         if(info.kind==CompoundKind::fixed_array){value(object->items[0]->value,info.key);return;}
         if(info.kind==CompoundKind::empty_collection){append(u"{}");return;}
         if (std::find(path.begin(),path.end(),object.get())!=path.end()) { append(u"(...)"); return; }
+        if((info.kind==CompoundKind::object_class || info.kind==CompoundKind::ini_file) && path.size()>=32)
+            throw runtime_error(RuntimeError::instruction_limit,location);
         path.push_back(object.get());
         if(collection_text_kind(info.kind))append(collections_text(values,data,type,options));
         else if(node_kind(info.kind)){
