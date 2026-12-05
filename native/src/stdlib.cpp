@@ -364,6 +364,8 @@ std::span<const Signature> signatures() {
         add("$list_extrema_bounds",{Type::integer,Type::integer},Type::unit,Function::array_extrema_bounds);
         add("$nil_sequence_predicate",{},Type::unit,Function::nil_sequence_source);
         add("$nil_sequence_function",{},Type::unit,Function::nil_sequence_source);
+        add("$nil_result_selector",{},Type::unit,Function::nil_sequence_source);
+        add("$empty_sequence",{},Type::unit,Function::empty_sequence);
         return entries;
     }();
     return catalog;
@@ -464,6 +466,7 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::empty_sequence)throw runtime_error(RuntimeError::sequence_empty,location);
     if(function==Function::array_extrema_bounds){
         const auto length=std::get<std::int32_t>(arguments[0]),index=std::get<std::int32_t>(arguments[1]);
         if(!length){
@@ -495,8 +498,9 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     if(function==Function::nil_sequence_source){
         const bool predicate=signature.name=="$nil_sequence_predicate";
         const bool selector=signature.name=="$nil_sequence_function";
-        throw Error("E_ARGUMENT",location,predicate ? "Sequence predicate cannot be nil" : selector ? "Sequence function cannot be nil" : "Sequence source cannot be nil",
-            predicate ? "Предикат последовательности не может быть nil" : selector ? "Функция последовательности не может быть nil" : "Источник последовательности не может быть nil");
+        const bool result_selector=signature.name=="$nil_result_selector";
+        throw Error("E_ARGUMENT",location,predicate ? "Sequence predicate cannot be nil" : selector ? "Sequence function cannot be nil" : result_selector ? "Result selector cannot be nil" : "Sequence source cannot be nil",
+            predicate ? "Предикат последовательности не может быть nil" : selector ? "Функция последовательности не может быть nil" : result_selector ? "Селектор результата не может быть nil" : "Источник последовательности не может быть nil");
     }
     if(function==Function::slice_from){
         const auto length=std::get<std::int32_t>(arguments[0]),step=std::get<std::int32_t>(arguments[1]);

@@ -1,0 +1,7 @@
+empty:InvalidOperationException
+function:ArgumentNullException
+emptyFunction:ArgumentNullException
+seededFunction:ArgumentNullException
+selector:ArgumentNullException
+source:ArgumentNullException
+emptySelector:ArgumentNullException

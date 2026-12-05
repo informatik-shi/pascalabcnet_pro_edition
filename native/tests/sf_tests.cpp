@@ -313,7 +313,7 @@ int main(){
         "uses SF;begin var result:=Arr(1,2).Agr(0,x->x);end.",
         "uses SF;begin var result:=Arr(1,2).Agr(0,(acc,x)->1.5);end.",
         "uses SF;begin var result:=Arr(1,2).Agr(nil,nil);end."})error([&]{abc::compile(source);},"E_TYPE");
-    error([&]{abc::compile("begin var result:=Arr(1,2).Aggregate((acc,x)->acc+x);end.");},"E_UNSUPPORTED");
+    check(run("begin Writeln(Arr(1,2).Aggregate((acc,x)->acc+x));end.")=="3\n","Unseeded Aggregate must start with the first element");
     error([&]{abc::compile("uses SF;function Wide(acc:int64;x:integer):int64:=acc+x;begin var result:=Arr(1,2).Agr(0,Wide);end.");},"E_TYPE");
     {
         const auto program=abc::compile("uses SF;function Source:array of integer;begin Write('S');Result:=nil;end;function Seed:integer;begin Write('I');Result:=7;end;function FunctionValue:(integer,integer)->integer;begin Write('F');Result:=nil;end;begin var result:=Source.Agr(Seed,FunctionValue);end.");
@@ -332,6 +332,30 @@ int main(){
     }
     try{run("uses SF;begin\nvar f:(integer,integer)->integer:=(acc,x)->acc+x;var values:=Arr(1);var first:=values.Agr(0,f);\nvalues:=nil;Writeln(values.Agr(0,f));end.");check(false,"Expected reused Aggregate failure");}
     catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && failure.location.line==3 && !failure.russian.empty(),"Cached Aggregate helpers must retain the current external source location");}
+    error([&]{run("begin var empty:=new integer[0];Writeln(empty.Aggregate((acc,x)->acc+x));end.");},"E_EMPTY");
+    for(const auto factory:{"Arr(1)","new integer[0]"})
+        error([&]{run("begin var values:="+std::string(factory)+";Writeln(values.Aggregate(nil));end.");},"E_ARGUMENT");
+    error([&]{run("begin var values:array of integer;var f:(integer,integer)->integer;Writeln(values.Aggregate(f));end.");},"E_ARGUMENT");
+    error([&]{run("begin var values:=Arr(1,2);var f:(integer,integer)->integer;Writeln(values.Aggregate(0,f,x->x));end.");},"E_ARGUMENT");
+    for(const auto factory:{"Arr(1,2)","new integer[0]"})
+        error([&]{run("begin var values:="+std::string(factory)+";var f:integer->string;Writeln(values.Aggregate(0,(acc,x)->acc+x,f));end.");},"E_ARGUMENT");
+    for(const auto source:{
+        "begin var result:=Arr(1,2).Aggregate(x->x);end.",
+        "begin var result:=Arr(1,2).Aggregate((acc,x)->1.5);end.",
+        "begin var result:=Arr(1,2).Aggregate(0,(acc,x)->acc+x,(x,i)->x);end.",
+        "begin var result:=Arr(1,2).Aggregate(0,(acc,x)->acc+x,nil);end."})error([&]{abc::compile(source);},"E_TYPE");
+    {
+        const auto program=abc::compile("function Source:array of integer;begin Write('S');Result:=nil;end;function Seed:integer;begin Write('I');Result:=0;end;function FunctionValue:(integer,integer)->integer;begin Write('F');Result:=nil;end;function Selector:integer->string;begin Write('R');Result:=nil;end;begin var result:=Source.Aggregate(Seed,FunctionValue,Selector);end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");
+        check(output.str()=="SIFR","Result-selector Aggregate must evaluate all argument expressions once before validation");
+    }
+    try{run("type A=array of integer;F=function(a,b:integer):integer;begin Writeln(default(A).Aggregate(default(F)));end.");check(false,"Expected zero-local Aggregate source failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && std::string(failure.what()).find("source")!=std::string::npos && !failure.russian.empty(),"Aggregate must validate the source when its helper starts at local zero");}
+    {
+        const auto program=abc::compile("function Finish(acc:integer):integer;begin while True do begin end;end;begin var empty:=new integer[0];Writeln(empty.Aggregate(7,(acc,x)->acc+x,Finish));end.");
+        abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Aggregate result selector limits must apply even on empty input");
+    }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }
