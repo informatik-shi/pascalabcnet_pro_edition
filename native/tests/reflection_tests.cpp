@@ -2,6 +2,7 @@
 #include "../src/reflection.hpp"
 #include "../src/optional_attribute.hpp"
 #include "../src/countries.hpp"
+#include "../src/grouping.hpp"
 #include <iostream>
 #include <sstream>
 
@@ -26,6 +27,25 @@ void execute(std::string_view source) {
 }
 
 int main() {
+    for(const auto source:{"type G=IGrouping<integer,string>;begin end.","uses SF;type G=IGrouping<integer,string>;begin end."})
+        expect_error([&]{(void)abc::compile(source);},"E_NAME");
+    expect_error([]{(void)abc::compile("uses System.Linq;type G=IGrouping<integer,string>;begin var value:G;value.Key:=1;end.");},"E_TYPE");
+    expect_error([]{execute("type G=System.Linq.IGrouping<integer,string>;begin var value:G;Writeln(value.Key);end.");},"E_NIL");
+    expect_error([]{execute("type G=System.Linq.IGrouping<integer,string>;begin typeof(G).GetProperty('Key').GetValue(nil);end.");},"E_TARGET");
+    expect_error([]{execute("type G=System.Linq.IGrouping<integer,string>;begin typeof(G).GetProperty('Key').SetValue(nil,1);end.");},"E_ARGUMENT");
+    expect_error([]{execute("begin var kind:System.Type;kind.GetGenericArguments;end.");},"E_NIL");
+    expect_error([]{execute("begin var kind:System.Type;Writeln(kind.IsGenericType);end.");},"E_NIL");
+    {
+        const auto program=abc::compile("type G=System.Linq.IGrouping<integer,string>;begin end.");
+        for(std::size_t n=0;n<program.types.size();++n)if(abc::grouping_interface_type(program.types[n])){
+            for(unsigned change=0;change<3;++change){auto bad=program;auto& data=bad.types[n].interfaces.edit();
+                if(change==0)data.parents.clear();
+                if(change==1)data.members[0].kind=abc::InterfaceMemberKind::set;
+                if(change==2)data.members[1].result=abc::Type::integer;
+                expect_error([&]{abc::verify(bad);},"E_BYTECODE");
+            }
+        }
+    }
     for(const auto declaration:{"var callback:integer->():=value.AddFirst;","var callback:()->():=value.RemoveFirst;",
         "var callback:()->():=value.Print;"})
         expect_error([&]{execute(std::string("uses Collections;begin var value:LinkedList<integer>;")+declaration+"end.");},"E_ARGUMENT");

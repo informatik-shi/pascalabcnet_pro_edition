@@ -6,6 +6,7 @@
 #include "runtime_values.hpp"
 #include "scalar_serialization.hpp"
 #include "type_names.hpp"
+#include "grouping.hpp"
 #include "optional_attribute.hpp"
 #include "value_hash.hpp"
 #include "equality.hpp"
@@ -62,6 +63,7 @@ std::vector<ReflectedProperty> properties(Values& values,Type type) {
         if(++depth>values.program.types.size())throw runtime_error(RuntimeError::invalid_bytecode,values.location);
         const auto& shape=type_info(values.program,current);
         if(shape.kind==CompoundKind::boxed_object)break;
+        if(grouping_interface_type(shape)){PropertyMetadata metadata;metadata.owner=current;metadata.name="key";metadata.display_name="Key";metadata.type=grouping_key_type(shape);append(metadata);break;}
         if(shape.kind!=CompoundKind::object_class)unsupported(values.location);
         if(shape.name==country_class_name){
             const auto attribute=named_type(values.program.types,country_attribute_name);
@@ -308,7 +310,9 @@ const Cell& property_target(Values& values,const PropertyMetadata& member,const 
     if(!boxed || boxed->nil || boxed->items.empty())
         throw Error("E_TARGET",values.location,"A property requires an object instance","Для свойства требуется экземпляр объекта");
     const auto& input=*boxed->items.front();
-    if(input.type!=member.owner && !class_reference_compatible(values.program.types,input.type,member.owner))
+    bool compatible=input.type==member.owner || class_reference_compatible(values.program.types,input.type,member.owner);
+    if(!compatible && grouping_interface_type(type_info(values.program,member.owner)))if(const auto instance=std::get_if<std::shared_ptr<Aggregate>>(&input.value);instance && *instance && !(*instance)->nil)compatible=interface_compatible(values.program.types,(*instance)->type,member.owner);
+    if(!compatible)
         throw Error("E_TARGET",values.location,"Object does not match the property declaring type",
             "Тип объекта не соответствует типу, объявляющему свойство");
     return input;
@@ -604,6 +608,8 @@ std::optional<ReflectionSignature> reflection_signature(const std::vector<TypeIn
         return ReflectionSignature{{Type::type_descriptor},Type::boolean};
     case M::type_element:return ReflectionSignature{{Type::type_descriptor},Type::type_descriptor};
     case M::type_array_rank:return ReflectionSignature{{Type::type_descriptor},Type::integer};
+    case M::type_is_generic:return ReflectionSignature{{Type::type_descriptor},Type::boolean};
+    case M::type_generic_arguments:{const auto result=array_type(types,Type::type_descriptor);if(result==Type::invalid)return {};return ReflectionSignature{{Type::type_descriptor},result};}
     case M::attribute_equals:return ReflectionSignature{{named_type(types,system_attribute_name),object},Type::boolean};
     case M::attribute_hash:return ReflectionSignature{{named_type(types,system_attribute_name)},Type::integer};
     case M::attribute_default:return ReflectionSignature{{named_type(types,system_attribute_name)},Type::boolean};
@@ -720,6 +726,11 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
         const auto& attribute=std::get<std::shared_ptr<Aggregate>>(other->items[0]->value);
         return attribute && !attribute->nil && receiver->items[0]->value==attribute->items[0]->value;
     }
+    if(method==M::type_is_generic || method==M::type_generic_arguments){
+        const auto arguments_types=reflected_generic_arguments(values.program,descriptor(values,arguments[0]),values.location,options);
+        if(method==M::type_is_generic){const auto target=descriptor(values,arguments[0]);const auto* shape=!target.implementation && compound(target.target) ? &type_info(values.program,target.target) : nullptr;return !arguments_types.empty() && !(shape && (shape->kind==CompoundKind::array || shape->kind==CompoundKind::typed_pointer));}
+        auto result=values.array(signature.result,0);for(const auto type:arguments_types)result->items.push_back(values.cell(Type::type_descriptor,ReflectedType{type}));return result;
+    }
     if(method>=M::type_is_value && method<=M::type_is_enum){
         const auto target=descriptor(values,arguments[0]);const auto type=metadata_type(target.target);
         const auto* shape=!target.implementation && compound(type) ? &type_info(values.program,type) : nullptr;
@@ -815,6 +826,7 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
     if(index>=members.size())throw runtime_error(RuntimeError::invalid_bytecode,values.location);
     const auto& member=members[index];
     const bool native_country=type_info(values.program,member.owner).name==country_class_name;
+    const bool native_grouping=grouping_interface_type(type_info(values.program,member.owner));
     switch(method){
     case M::member_type:return EnumValue{signature.result,16};
     case M::property_attributes:return EnumValue{signature.result,0};
@@ -823,7 +835,7 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
     case M::property_type:return ReflectedType{short_string(member.type) ? Type::string : member.type};
     case M::declaring_type:return ReflectedType{member.owner};
     case M::reflected_type:return reflected;
-    case M::can_read:return native_country || member.getter.has_value();
+    case M::can_read:return native_country || native_grouping || member.getter.has_value();
     case M::can_write:return member.setter.has_value();
     case M::get_index_parameters:{
         const auto parameter=type_info(values.program,signature.result).element;
@@ -849,7 +861,7 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
         return result;
     }
     case M::get_value:case M::get_value_indexed:{
-        if(!native_country && !member.getter)
+        if(!native_country && !native_grouping && !member.getter)
             throw Error("E_ARGUMENT",values.location,"Property has no getter","У свойства нет метода чтения");
         if(member.static_member){
             const auto indices=index_arguments(values,member,method==M::get_value_indexed ? &arguments[2] : nullptr);
@@ -864,6 +876,7 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
             if(field==property_names.end())throw runtime_error(RuntimeError::invalid_bytecode,values.location);
             return values.box_value(signature.result,member.type,instance->items[static_cast<std::size_t>(field-property_names.begin())]->value);
         }
+        if(native_grouping){const auto value=interface_invoke(values,member.owner,0,input.value,{},options);return values.box_value(signature.result,member.type,value);}
         indices.insert(indices.begin(),input.value);
         const auto actual=std::get<std::shared_ptr<Aggregate>>(input.value)->type;
         return read_property(values,member,signature.result,indices,actual);

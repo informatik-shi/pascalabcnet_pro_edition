@@ -7,6 +7,7 @@
 #include "dbcs.hpp"
 #include "reflection.hpp"
 #include "nongeneric_comparable.hpp"
+#include "grouping.hpp"
 #include <new>
 namespace abc {
 namespace {
@@ -39,7 +40,8 @@ std::u16string byref_name(const Program& program,Type type,Work& work){
     case Type::type_descriptor:name=u"Type";break;case Type::unit:name=u"Void";break;
     default:{
         const auto& info=type_info(program,type);std::size_t arity=1;
-        if(info.kind==CompoundKind::boxed_object){name=u"Object";arity=0;}
+        if(grouping_interface_type(info)){name=u"IGrouping";arity=2;}
+        else if(info.kind==CompoundKind::boxed_object){name=u"Object";arity=0;}
         else if(ordinal_range_type(info)){name=info.element==Type::character ? u"CharRange" : u"IntRange";arity=0;}
         else if(real_interval_type(info)){name=u"RealRange";arity=0;}
         else if(complex_number_type(info)){name=u"Complex";arity=0;}
@@ -238,6 +240,7 @@ std::u16string reflected_type_name(const Program& program,const ReflectedType& t
             const auto name=key_value_pair_type(info) ? u"KeyValuePair" : info.kind==CompoundKind::dictionary_interface ? u"IDictionary" : info.kind==CompoundKind::dictionary ? u"Dictionary" : info.kind==CompoundKind::sorted_dictionary ? u"SortedDictionary" : info.kind==CompoundKind::sorted_list ? u"SortedList" : info.kind==CompoundKind::dictionary_keys ? u"KeyCollection" : u"ValueCollection";
             text(u">");child(pair.fields[1].type);text(u", ");child(pair.fields[0].type);text(std::u16string(name)+u"<");continue;
         }
+        if(grouping_interface_type(info)){text(u">");child(grouping_element_type(program.types,info));text(u", ");child(grouping_key_type(info));text(u"IGrouping<");continue;}
         if(info.kind==CompoundKind::record || info.kind==CompoundKind::object_class || info.kind==CompoundKind::enumeration || info.kind==CompoundKind::user_interface){text(named(info));continue;}
         if(info.kind==CompoundKind::array){child(info.element);text(info.rank==2 ? u"array[,] of " : u"array of ");continue;}
         if(info.kind==CompoundKind::new_set){child(info.element);text(u"set of ");continue;}

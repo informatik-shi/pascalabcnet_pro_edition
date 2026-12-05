@@ -1,0 +1,5 @@
+IGrouping`2|System.Linq|True|True
+IGrouping<integer, string>
+2|Int32|String
+1|Key|Int32|True|False
+True|True

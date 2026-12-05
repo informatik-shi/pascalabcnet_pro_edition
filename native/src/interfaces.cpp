@@ -7,6 +7,7 @@
 #include "nongeneric_comparable.hpp"
 #include "object_payload.hpp"
 #include "comparison.hpp"
+#include "grouping.hpp"
 #include "enumeration.hpp"
 #include <array>
 #include <set>
@@ -214,6 +215,11 @@ void verify_interfaces(const Program& p){
   if(t.kind!=CompoundKind::object_class && !(t.kind==CompoundKind::record&&t.native_record==NativeRecord::none) && !t.interfaces.read().implementations.empty())throw Error("E_BYTECODE",{},"Interface implementation on a non-class type");
   if(t.kind==CompoundKind::user_interface){
    if(t.name.empty() || t.element!=Type::invalid || t.key!=Type::invalid || !t.fields.empty() || t.interfaces.read().parents.size()>16 || t.interfaces.read().members.size()>256 || !t.parameters.empty() || !t.enum_members.empty() || t.enum_flags || t.rank!=1)throw Error("E_BYTECODE",{},"Invalid interface metadata");
+   if(grouping_interface_type(t)){
+    const auto& data=t.interfaces.read();const auto element=grouping_element_type(p.types,t);
+    if(element==Type::invalid || data.members.size()!=2 || data.members[0].name!="key" || data.members[0].kind!=InterfaceMemberKind::get || data.members[0].default_indexer || !data.members[0].parameters.empty())throw Error("E_BYTECODE",{},"Invalid IGrouping metadata");
+    const auto inherited=interface_contract(p.types,data.parents[0]);if(inherited.size()!=1 || data.members[1]!=inherited[0])throw Error("E_BYTECODE",{},"Invalid IGrouping enumerator metadata");
+   }
    if(nongeneric_comparable_type(t)){
     if(nongeneric_seen || !t.interfaces.read().parents.empty() || t.interfaces.read().members.size()!=1)
      throw Error("E_BYTECODE",{},"Invalid nongeneric IComparable contract");

@@ -1,0 +1,9 @@
+Int32|False|0
+String|False|0
+List`1|True|1
+Dictionary`2|True|2
+List`1[]|False|1
+Tuple`2|True|2
+Func`2|True|2
+Int32[]|False|0
+List`1[][]|False|1

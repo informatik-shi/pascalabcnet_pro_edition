@@ -44,6 +44,7 @@
 #include "dictionary.hpp"
 #include "enumerator.hpp"
 #include "sequence_set.hpp"
+#include "grouping.hpp"
 #include "interfaces.hpp"
 #include "ordinal_range.hpp"
 #include "real_interval.hpp"
@@ -411,7 +412,7 @@ public:
             do {
                 auto module = name();while(accept("."))module.text+="."+name().text;
                 if (module.text != "pabcsystem" && module.text != "pabcextensions" && module.text != "arrays" && module.text != "collections" && module.text != "system.collections.generic"
-                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "sf"
+                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "system.linq" && module.text != "sf"
                     && module.text != "filesoperations" && module.text != "events" && module.text != "pointrect" && module.text != "school" && module.text != "system" && module.text != "system.text" && module.text != "system.numerics" && module.text != "system.data.sqltypes" && module.text != "inifile" && module.text != "oberon00system" && module.text != "sockets" && module.text != "clientserver" && module.text != "utils" && module.text != "countries")
                     throw Error("E_UNSUPPORTED", module.location, "Unit is not ported yet: '" + module.text + "'");
                 if (module.text == "collections") root.collections_imported = true;
@@ -767,6 +768,7 @@ private:
                     if(result->kind!="optionalattribute")throw Error("E_UNSUPPORTED",result->token.location,"This interop attribute type is not implemented",
                         "Этот тип атрибута взаимодействия ещё не перенесён");
                 }
+                else if(result->kind=="linq"){expect(".");result->kind=name().text;if(result->kind!="igrouping")throw Error("E_UNSUPPORTED",result->token.location,"This System.Linq type is not implemented","Этот тип System.Linq ещё не перенесён");}
                 else if(result->kind=="reflection") {
                     expect(".");
                     result->kind=name().text;
@@ -801,7 +803,7 @@ private:
                     } while (accept(","));
                     expect(">");
                 }
-            } else if ((result->kind == "assocarray" || result->kind=="dictionary" || result->kind=="sorteddictionary" || result->kind=="sortedlist" || result->kind=="keyvaluepair" || result->kind=="idictionary") && accept("<")) {
+            } else if ((result->kind == "assocarray" || result->kind=="dictionary" || result->kind=="sorteddictionary" || result->kind=="sortedlist" || result->kind=="keyvaluepair" || result->kind=="idictionary" || result->kind=="igrouping") && accept("<")) {
                 result->named=false; result->key = type_syntax(); expect(","); result->element = type_syntax(); expect(">");
                 if(allow_type_members && result->kind=="dictionary" && is(".") && [&]{auto probe=lexer_;const auto next=probe.next();return next.text=="enumerator" || next.text=="keycollection" || next.text=="valuecollection";}()){
                     expect(".");
@@ -3307,6 +3309,8 @@ private:
             if(source.token.text=="isvaluetype"){method=M::type_is_value;property=true;}
             if(source.token.text=="isclass"){method=M::type_is_class;property=true;}
             if(source.token.text=="isinterface"){method=M::type_is_interface;property=true;}
+            if(source.token.text=="isgenerictype"){method=M::type_is_generic;property=true;}
+            if(source.token.text=="getgenericarguments")method=M::type_generic_arguments;
             if(source.token.text=="isprimitive"){method=M::type_is_primitive;property=true;}
             if(source.token.text=="isenum"){method=M::type_is_enum;property=true;}
             if(source.token.text=="getelementtype")method=M::type_element;
@@ -3351,6 +3355,7 @@ private:
             "Reflection property cannot be called","Свойство отражения нельзя вызвать как подпрограмму");
         const auto reflected=object ? receiver : reflection_type(result.location);
         if(*method==M::parameter_attributes)(void)reflection_enum("parameterattributes",result.location);
+        if(*method==M::type_generic_arguments)(void)sequence_type(CompoundKind::array,Type::type_descriptor);
         if(*method==M::member_type)(void)reflection_enum("membertypes",result.location);
         if(*method==M::property_attributes)(void)reflection_enum("propertyattributes",result.location);
         if(*method==M::parameter_default || *method==M::parameter_raw_default)(void)dbnull_type(result.location);
@@ -5524,6 +5529,16 @@ private:
         type.interfaces.edit().members.push_back({"compareto",Type::integer,{{object,false,false}},InterfaceMemberKind::method});
         module_.types.push_back(std::move(type));return static_cast<Type>(63+module_.types.size());
     }
+    ABC_PASCAL_NOINLINE Type grouping_type(Type key,Type element,SourceLocation location){
+        for(const auto type:{key,element}){tuple_generic_argument(type,location);if(type==Type::invalid || type==Type::nil || type==Type::unit)throw Error("E_TYPE",location,"IGrouping requires two known value types","Для IGrouping нужны два известных типа значений");}
+        for(std::size_t i=0;i<module_.types.size();++i)if(grouping_interface_type(module_.types[i]) && grouping_key_type(module_.types[i])==key && grouping_element_type(module_.types,module_.types[i])==element)return static_cast<Type>(64+i);
+        const auto sequence=sequence_type(CompoundKind::sequence,element);(void)enumerator_type(element);
+        if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+        TypeInfo type{std::string(grouping_interface_name),CompoundKind::user_interface,Type::invalid,{}};type.display_name="IGrouping";
+        type.interfaces.edit().parents={sequence};type.interfaces.edit().members.push_back({"key",key,{},InterfaceMemberKind::get});
+        for(const auto& member:interface_contract(module_.types,sequence))type.interfaces.edit().members.push_back(member);
+        module_.types.push_back(std::move(type));return static_cast<Type>(63+module_.types.size());
+    }
     ABC_PASCAL_NOINLINE Type comparison_type(CompoundKind kind,Type element) {
         if(compound(element) && info(element,{}).kind==CompoundKind::tuple)(void)object_type({});
         for(std::size_t i=0;i<module_.types.size();++i)if(module_.types[i].kind==kind && module_.types[i].element==element)return static_cast<Type>(64+i);
@@ -5963,6 +5978,10 @@ private:
         if(syntax.kind=="ilist"&&syntax.element)return list_interface_type(resolve_type(*syntax.element));
         if(syntax.kind=="iset"&&syntax.element)return set_interface_type(resolve_type(*syntax.element));
         if(syntax.kind=="icomparable" && !syntax.element)return nongeneric_comparable();
+        if(syntax.kind=="igrouping" && syntax.key && syntax.element){
+            if(!syntax.system_qualified && !imported_units_.contains("system.linq"))throw Error("E_NAME",syntax.token.location,"IGrouping requires System.Linq","Для IGrouping нужно пространство имён System.Linq");
+            return grouping_type(resolve_type(*syntax.key),resolve_type(*syntax.element),syntax.token.location);
+        }
         if((syntax.kind=="icomparable" || syntax.kind=="icomparer" || syntax.kind=="comparer" || syntax.kind=="iequatable" || syntax.kind=="iequalitycomparer" || syntax.kind=="equalitycomparer") && syntax.element)return comparison_type(syntax.kind=="iequatable" ? CompoundKind::equatable_interface : syntax.kind=="iequalitycomparer" ? CompoundKind::equality_comparer_interface : syntax.kind=="equalitycomparer" ? CompoundKind::equality_comparer : syntax.kind=="icomparable" ? CompoundKind::comparable_interface : syntax.kind=="icomparer" ? CompoundKind::comparer_interface : CompoundKind::comparer,resolve_type(*syntax.element));
         if(syntax.kind=="ienumerator" && syntax.element)return enumerator_type(resolve_type(*syntax.element));
         if ((syntax.kind=="sequence" || syntax.kind=="ienumerable") && syntax.element) return sequence_type(CompoundKind::sequence,resolve_type(*syntax.element));

@@ -13,6 +13,7 @@
 #include "reflection.hpp"
 #include "optional_attribute.hpp"
 #include "nongeneric_comparable.hpp"
+#include "grouping.hpp"
 #include <new>
 
 namespace abc {
@@ -157,6 +158,7 @@ Definition definition(const Program& program,ReflectedType type,Work& work){
         }
         if(database_null_type(info)){result.name=u"DBNull";break;}
         if(nongeneric_comparable_type(info)){result.name=u"IComparable";break;}
+        if(grouping_interface_type(info)){result.name=u"IGrouping";result.name_space=u"System.Linq";result.assembly=u"System.Core";result.arguments={grouping_key_type(info),grouping_element_type(program.types,info)};arity(result);break;}
         if(info.name==system_attribute_name){result.name=u"Attribute";break;}
         if(info.name==optional_attribute_name){result.name=u"OptionalAttribute";result.name_space=u"System.Runtime.InteropServices";break;}
         if(info.name==property_info_class_name){result.name=u"PropertyInfo";result.name_space=u"System.Reflection";break;}
@@ -293,6 +295,11 @@ catch(const std::invalid_argument&){throw runtime_error(RuntimeError::invalid_by
 Value reflected_type_property(const Program& program,const ReflectedType& type,TypeOperation property,
     SourceLocation location,const ExecutionOptions& options){
     return render_type_property(program,type,property,location,options,true);
+}
+std::vector<Type> reflected_generic_arguments(const Program& program,const ReflectedType& type,SourceLocation location,const ExecutionOptions& options){
+    if(type.target==Type::invalid)throw runtime_error(RuntimeError::nil_reference,location);
+    if(!reflected_type_valid(program,type))throw runtime_error(RuntimeError::invalid_bytecode,location);
+    Work work{location,options};work.step();return definition(program,type,work).arguments;
 }
 std::u16string reflected_type_text(const Program& program,const ReflectedType& type,SourceLocation location,
     const ExecutionOptions& options){

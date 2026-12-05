@@ -9,4 +9,5 @@ std::u16string reflected_type_name(const Program&,const ReflectedType&,SourceLoc
 Value reflected_type_property(const Program&,const ReflectedType&,TypeOperation,SourceLocation,const ExecutionOptions&);
 std::u16string reflected_type_text(const Program&,const ReflectedType&,SourceLocation,const ExecutionOptions&);
 bool module_name_valid(std::string_view);
+std::vector<Type> reflected_generic_arguments(const Program&,const ReflectedType&,SourceLocation,const ExecutionOptions&);
 }
