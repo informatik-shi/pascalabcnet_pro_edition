@@ -85,6 +85,31 @@ int main(){
     error([&]{run("uses SF;begin var a:array of integer;Writeln(a.Len);end.");},"E_NIL");
     for(const auto name:{"ToI","ToR","ToIs","ToRs"})
         error([&]{run("uses SF;begin var s:='bad';Writeln(s."+std::string(name)+");end.");},"E_FORMAT");
+    for(const auto source:{
+        "uses SF;begin var a:array of integer;Writeln(a.ToS);end.",
+        "uses SF;begin var a:array of integer;Writeln(a.ToS(','));end.",
+        "uses SF;begin var a:array of integer;Writeln(a.JtS);end.",
+        "uses SF;begin var a:array of integer;Writeln(a.Str);end.",
+        "uses SF;begin var a:array of string;Writeln(a.Concat);end.",
+        "uses SF;begin var a:string:=nil;Writeln(a.ToS);end.",
+        "uses SF;begin var a:Object;Writeln(a.ToS);end."})error([&]{run(source);},"E_NIL");
+    for(const auto source:{
+        "uses SF;begin Writeln(SF.ToS(42));end.",
+        "uses SF;begin var a:=Arr(1,2);Writeln(a.JtS(1));end.",
+        "uses SF;begin var a:=Arr(1,2);Writeln(a.Str(','));end.",
+        "uses SF;begin var a:=Arr(1,2);Writeln(a.Concat);end.",
+        "uses SF;begin var a:=42;var f:()->string:=a.ToS;end."})error([&]{abc::compile(source);});
+    check(run("uses SF;begin var a:=Arr(1,2);Writeln(a.JtS(nil));end.")=="12\n","Nil join delimiter must be empty");
+    {
+        const auto program=abc::compile("uses SF;begin Writeln(Range(1,1000).JtS);end.");
+        abc::ExecutionOptions options;options.instruction_limit=40;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Join failure must precede output");
+    }
+    {
+        const auto program=abc::compile("uses SF;type C=class public function ToString:string;override;begin while True do begin end;end;end;begin var value:=new C;Writeln(value.ToS);end.");
+        abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"ToS callback limits must precede output");
+    }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

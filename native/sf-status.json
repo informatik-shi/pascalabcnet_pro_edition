@@ -658,8 +658,9 @@
       "line": 137,
       "kind": "function",
       "declaration": "function ToS(Self: Object): string; extensionmethod := Self.ToString;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "inferred closed native Object.ToString or typed sequence joins; virtual dispatch, record boxing state, own members, default/explicit/nil delimiters, short strings and one-time arguments",
+      "pending": "complete explicit generic, mixed overload, provider/type-name and user-extension interoperability"
     },
     {
       "line": 140,
@@ -680,29 +681,33 @@
       "line": 146,
       "kind": "function",
       "declaration": "function ToS<T>(Self: sequence of T; delim: string): string; extensionmethod := Self.JoinToString(delim);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "inferred closed native Object.ToString or typed sequence joins; virtual dispatch, record boxing state, own members, default/explicit/nil delimiters, short strings and one-time arguments",
+      "pending": "complete explicit generic, mixed overload, provider/type-name and user-extension interoperability"
     },
     {
       "line": 149,
       "kind": "function",
       "declaration": "function JtS<T>(Self: sequence of T; delim: string): string; extensionmethod := Self.JoinToString(delim);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "inferred closed native Object.ToString or typed sequence joins; virtual dispatch, record boxing state, own members, default/explicit/nil delimiters, short strings and one-time arguments",
+      "pending": "complete explicit generic, mixed overload, provider/type-name and user-extension interoperability"
     },
     {
       "line": 152,
       "kind": "function",
       "declaration": "function JtS<T>(Self: sequence of T): string; extensionmethod := Self.JoinToString();",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "inferred closed native Object.ToString or typed sequence joins; virtual dispatch, record boxing state, own members, default/explicit/nil delimiters, short strings and one-time arguments",
+      "pending": "complete explicit generic, mixed overload, provider/type-name and user-extension interoperability"
     },
     {
       "line": 155,
       "kind": "function",
       "declaration": "function Concat(Self: sequence of string): string; extensionmethod := Self.JoinToString('');",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "inferred closed native Object.ToString or typed sequence joins; virtual dispatch, record boxing state, own members, default/explicit/nil delimiters, short strings and one-time arguments",
+      "pending": "complete explicit generic, mixed overload, provider/type-name and user-extension interoperability"
     },
     {
       "line": 158,
@@ -812,8 +817,9 @@
       "line": 193,
       "kind": "function",
       "declaration": "function Str<T>(Self: sequence of T): string; extensionmethod := Self.JoinToString;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "inferred closed native Object.ToString or typed sequence joins; virtual dispatch, record boxing state, own members, default/explicit/nil delimiters, short strings and one-time arguments",
+      "pending": "complete explicit generic, mixed overload, provider/type-name and user-extension interoperability"
     },
     {
       "line": 196,

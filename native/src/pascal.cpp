@@ -7734,6 +7734,35 @@ private:
         ini_expression(*result,ini,IniMethod::initialize);
         return result;
     }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_text(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result) {
+        const auto& name=source.token.text;
+        if(!imported_units_.contains("sf") || (name!="tos" && name!="jts" && name!="str" && name!="concat"))return {};
+        const auto receiver=result->left->type;
+        for(auto owner=receiver;compound(owner);owner=class_parent(module_.types,owner))
+            if(declared_member(owner,name))return {};
+        if(name=="tos" && source.arguments.empty()){
+            if(!boxed_object(receiver,result->location) && !object_payload_type(receiver))throw Error("E_UNSUPPORTED",result->location,
+                "SF.ToS Object conversion is not implemented for this type","Преобразование в Object для SF.ToS этого типа ещё не перенесено");
+            result->left=convert(std::move(result->left),object_type(result->location));
+            result->kind=hir::ExprKind::object_text;result->type=Type::string;
+            result->local=static_cast<unsigned>(ObjectTextMode::virtual_to_string);return std::move(result);
+        }
+        // Concat with arguments belongs to the existing sequence operation.
+        if(name=="concat" && !source.arguments.empty())return {};
+        if((name=="tos" && source.arguments.size()!=1) || (name=="jts" && source.arguments.size()>1)
+            || (name=="str" && !source.arguments.empty()))throw Error("E_TYPE",result->location,
+                "Wrong SF sequence-text argument count","Неверное число аргументов строковой обёртки последовательности SF");
+        if(fixed(receiver))throw Error("E_TYPE",result->location,"SF sequence text requires a dynamic source","Для строковой обёртки SF нужен динамический источник");
+        if(short_string(receiver))result->left=convert(std::move(result->left),Type::string);
+        adapt_enumerable_member(*result,"jointostring");
+        const auto element=sequence_source(result->left->type,result->location).element;
+        tuple_generic_argument(element,result->location);
+        if(name=="concat" && element!=Type::string)throw Error("E_TYPE",result->location,
+            "SF.Concat requires a String sequence","Для SF.Concat нужна последовательность String");
+        (void)bind_sequence_helpers(*result,source,true,"jointostring");
+        if(name=="concat")result->right->value=std::u16string{};
+        return std::move(result);
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_member_expression(const SyntaxExpr& source,Type expected,std::unique_ptr<hir::Expr> result) {
         if(!result->left && source.token.text=="equals" && object_static_owner(*source.left))
             return bind_static_object_equals(source,expected);
@@ -7965,6 +7994,7 @@ private:
             }
             if(enum_static_member(*result,source))break;
             if(!result->left)result->left=expression(*source.left);
+            if(auto text=bind_sf_text(source,result))return text;
             if(imported_units_.contains("sf") && source.token.text=="len" && fixed(result->left->type))
                 throw Error("E_TYPE",result->location,"SF.Len requires a dynamic array or String","Для SF.Len нужен динамический массив или String");
             if(fixed(result->left->type)&&source.token.text=="clone"){if(!source.arguments.empty())throw Error("E_TYPE",result->location,"Fixed array Clone takes no arguments");const auto owner=result->left->type;std::vector<std::unique_ptr<hir::Expr>> args;args.push_back(std::move(result->left));return fixed_expression(owner,FixedMethod::copy_value,std::move(args),result->location);}
@@ -11607,8 +11637,8 @@ private:
         result.type=sequence_type(CompoundKind::sequence,text ? Type::string : array);
         result.arguments.clear();
     }
-    bool bind_sequence_helpers(hir::Expr& result,const SyntaxExpr& source,bool member) {
-        const auto name=source.token.text;const bool flatten=name=="flatten";
+    bool bind_sequence_helpers(hir::Expr& result,const SyntaxExpr& source,bool member,std::string_view alias={}) {
+        const auto name=alias.empty() ? std::string_view(source.token.text) : alias;const bool flatten=name=="flatten";
         if (!flatten && name!="jointostring" && name!="joinintostring") return false;
         const auto count=source.arguments.size()+(member ? 1U : 0U);
         if ((flatten && count!=1) || (!flatten && count!=1 && count!=2)) throw Error("E_TYPE",result.location,"Wrong sequence helper argument count");
