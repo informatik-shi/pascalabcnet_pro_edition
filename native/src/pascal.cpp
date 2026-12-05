@@ -8319,7 +8319,8 @@ private:
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_grouping(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
         if(source.token.text!="groupby" && (source.token.text!="grby" || !imported_units_.contains("sf")))return {};
         for(auto owner=result->left->type;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,source.token.text))return {};
-        if(source.arguments.size()!=1)throw Error("E_TYPE",result->location,"Grouping requires one typed selector","Для группировки нужен один типизированный селектор");
+        const bool comparer=source.token.text=="groupby" && source.arguments.size()==2;
+        if(source.arguments.size()!=1 && !comparer)throw Error("E_TYPE",result->location,"Grouping requires a typed selector and GroupBy permits an optional equality comparer","Для группировки нужен типизированный селектор; GroupBy допускает необязательный объект сравнения на равенство");
         if(fixed(result->left->type))result->left=fixed_view(std::move(result->left));
         if(short_string(result->left->type))result->left=convert(std::move(result->left),Type::string);
         adapt_enumerable_member(*result,"toarray");const auto location=result->location;const auto element=sequence_source(result->left->type,location).element;
@@ -8334,7 +8335,8 @@ private:
         if(signature.parameters.size()!=1 || signature.parameters[0].type!=element || signature.parameters[0].by_reference || signature.parameters[0].variadic || signature.result==Type::unit || signature.result==Type::nil)throw Error("E_TYPE",location,"Grouping selector requires the exact input element and a known key result","Селектор группировки требует точный тип элемента и известный тип ключа");
         if(!source.type_arguments.empty() && (source.type_arguments.size()!=2 || resolve_type(*source.type_arguments[0])!=element || resolve_type(*source.type_arguments[1])!=signature.result))throw Error("E_TYPE",location,"Grouping explicit types must match its element and key","Явные типы группировки должны совпадать с типами элемента и ключа");
         const auto contract=grouping_type(signature.result,element,location),owner=grouping_class(contract,location);(void)sequence_type(CompoundKind::array,contract);(void)enumerator_type(contract);
-        result->left=convert(std::move(result->left),sequence_type(CompoundKind::sequence,element));result->right=std::move(bound.value);result->kind=hir::ExprKind::sequence_group;result->type=sequence_type(CompoundKind::sequence,contract);result->local=static_cast<std::size_t>(owner);return std::move(result);
+        if(comparer)result->arguments.push_back(convert(expression(*source.arguments[1]),comparison_type(CompoundKind::equality_comparer_interface,signature.result)));
+        result->left=convert(std::move(result->left),sequence_type(CompoundKind::sequence,element));result->right=std::move(bound.value);result->kind=hir::ExprKind::sequence_group;result->type=sequence_type(CompoundKind::sequence,contract);result->local=static_cast<std::size_t>(owner)|(comparer ? grouping_comparer_flag : 0U);return std::move(result);
     }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_projection(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
         const auto& name=source.token.text;const bool where=name=="wh",flatten=name=="selm";

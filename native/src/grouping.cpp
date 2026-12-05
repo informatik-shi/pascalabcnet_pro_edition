@@ -45,19 +45,20 @@ std::optional<GroupingMetadata> grouping_metadata(const Program& p,const Reflect
 }
 bool grouping_signature(const Program& p,Type output,std::size_t operand){
     if((operand>>16U)>65535U)return false;
-    const auto owner=static_cast<Type>(operand&65535U),callback=static_cast<Type>(operand>>16U);
+    const auto owner=static_cast<Type>(operand&65535U),callback=grouping_callback(operand);
     if(!valid(p,output) || !valid(p,owner) || !valid(p,callback))return false;
     const auto& result=type_info(p,output);const auto& group=type_info(p,owner);const auto& function=type_info(p,callback);
     if(result.kind!=CompoundKind::sequence || !valid(p,result.element) || group.kind!=CompoundKind::object_class || group.name!=grouping_class_name || group.fields.size()!=2)return false;
     const auto& contract=type_info(p,result.element);if(!grouping_interface_type(contract))return false;
     const auto key=grouping_key_type(contract),element=grouping_element_type(p.types,contract);
+    if((operand&grouping_comparer_flag) && equality_contract(p.types,key)==Type::invalid)return false;
     if(group.fields[0].type!=key || !valid(p,group.fields[1].type) || !grouped_values_signature(p,find(p,CompoundKind::sequence,element),group.fields[1].type) || !interface_compatible(p.types,owner,result.element))return false;
     return function.kind==CompoundKind::callable && function.element==key && function.parameters.size()==1 && function.parameters[0].type==element && !function.parameters[0].by_reference && !function.parameters[0].variadic && find(p,CompoundKind::enumerator,element)!=Type::invalid && find(p,CompoundKind::array,result.element)!=Type::invalid;
 }
-std::shared_ptr<Aggregate> grouping_sequence(Values& values,Type output,Type owner,const std::shared_ptr<Aggregate>& input,const std::shared_ptr<Aggregate>& selector,const ExecutionOptions& options){
+std::shared_ptr<Aggregate> grouping_sequence(Values& values,Type output,Type owner,const std::shared_ptr<Aggregate>& input,const std::shared_ptr<Aggregate>& selector,const std::shared_ptr<Aggregate>& comparer,const ExecutionOptions& options){
     if(!input || input->nil)throw Error("E_ARGUMENT",values.location,"GroupBy source cannot be nil","Источник GroupBy не может быть nil");
     if(!selector || selector->nil)throw Error("E_ARGUMENT",values.location,"GroupBy selector cannot be nil","Селектор GroupBy не может быть nil");
-    auto result=sequence_composed(values,output,input,SequenceProvider::grouping,options);result->sequence->callable=selector;result->sequence->callback=static_cast<std::size_t>(owner);return result;
+    auto result=sequence_composed(values,output,input,SequenceProvider::grouping,options);result->sequence->callable=selector;result->sequence->second_source=comparer;result->sequence->callback=static_cast<std::size_t>(owner);return result;
 }
 std::shared_ptr<Aggregate> grouping_begin(Values& values,const std::shared_ptr<Aggregate>& sequence,const ExecutionOptions& options){
     SequenceDepthGuard depth(values,options);const auto& state=*sequence->sequence;
@@ -71,9 +72,9 @@ std::shared_ptr<Aggregate> grouping_begin(Values& values,const std::shared_ptr<A
         while(std::get<bool>(enumerator_invoke(values,protocol,Type::invalid,EnumeratorMethod::move,iterator,options))){
             work.step();const auto item=enumerator_invoke(values,protocol,Type::invalid,EnumeratorMethod::current,iterator,options);
             const std::array<Value,1> arguments{item};const auto key=values.invoke_value(state.callable,arguments);
-            const auto hash=equality_nil(key) ? 0 : equality_policy_hash(values,key_type,{},key,options)&0x7fffffff;
+            const auto hash=equality_nil(key) ? 0 : equality_policy_hash(values,key_type,state.second_source,key,options)&0x7fffffff;
             auto bucket=static_cast<std::size_t>(hash)%buckets.size();std::shared_ptr<Aggregate> group;
-            for(auto n=buckets[bucket];n>=0;n=entries[static_cast<std::size_t>(n)].next){work.step();const auto& entry=entries[static_cast<std::size_t>(n)];if(entry.hash==hash && equality_policy_value(values,key_type,{},entry.group->items[0]->value,key,options)){group=entry.group;break;}}
+            for(auto n=buckets[bucket];n>=0;n=entries[static_cast<std::size_t>(n)].next){work.step();const auto& entry=entries[static_cast<std::size_t>(n)];if(entry.hash==hash && equality_policy_value(values,key_type,state.second_source,entry.group->items[0]->value,key,options)){group=entry.group;break;}}
             if(!group){
                 if(entries.size()==buckets.size()){
                     if(entries.size()>(static_cast<std::size_t>(INT32_MAX)-1)/2)throw runtime_error(RuntimeError::integer_overflow,values.location);

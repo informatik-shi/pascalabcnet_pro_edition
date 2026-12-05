@@ -568,7 +568,7 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
             auto fallback=pop(); const auto source=std::get<std::shared_ptr<Aggregate>>(pop());
             stack.emplace_back(sequence_default(values,instruction.type,source,std::move(fallback),options)); break;
         }
-        case Op::sequence_group:{const auto selector=std::get<std::shared_ptr<Aggregate>>(pop()),source=std::get<std::shared_ptr<Aggregate>>(pop());stack.emplace_back(grouping_sequence(values,instruction.type,static_cast<Type>(instruction.operand&65535U),source,selector,options));break;}
+        case Op::sequence_group:{const auto comparer=instruction.operand&grouping_comparer_flag ? std::get<std::shared_ptr<Aggregate>>(pop()) : std::shared_ptr<Aggregate>{};const auto selector=std::get<std::shared_ptr<Aggregate>>(pop()),source=std::get<std::shared_ptr<Aggregate>>(pop());stack.emplace_back(grouping_sequence(values,instruction.type,static_cast<Type>(instruction.operand&65535U),source,selector,comparer,options));break;}
         case Op::grouped_values:{auto result=sequence_create(values,instruction.type,std::get<std::shared_ptr<Aggregate>>(pop()),SequenceProvider::grouped_values);if(result->sequence)result->sequence->callback=instruction.operand>>16U;stack.emplace_back(std::move(result));break;}
         case Op::sequence_set: {
             const auto method=static_cast<SequenceSetMethod>(instruction.operand&255U);const auto policy=(instruction.operand>>8U) ? std::get<std::shared_ptr<Aggregate>>(pop()) : std::shared_ptr<Aggregate>{};

@@ -11,10 +11,13 @@ inline Type grouping_element_type(const std::vector<TypeInfo>& types,const TypeI
     const auto index=static_cast<unsigned>(parents[0])-64U;if(index>=types.size() || types[index].kind!=CompoundKind::sequence)return Type::invalid;return types[index].element;
 }
 bool grouping_signature(const Program&,Type,std::size_t);
+// Type IDs are bounded below 32768; bit 31 was outside every valid selector ID.
+inline constexpr std::size_t grouping_comparer_flag=std::size_t{1}<<31U;
+inline Type grouping_callback(std::size_t operand){return static_cast<Type>((operand>>16U)&32767U);}
 bool grouped_values_signature(const Program&,Type,Type,Type owner=Type::invalid);
 enum class GroupingMetadataKind { query,group,outer_cursor,inner_cursor };
 struct GroupingMetadata {GroupingMetadataKind kind;Type key,element;};
 std::optional<GroupingMetadata> grouping_metadata(const Program&,const ReflectedType&);
-std::shared_ptr<Aggregate> grouping_sequence(Values&,Type,Type,const std::shared_ptr<Aggregate>&,const std::shared_ptr<Aggregate>&,const ExecutionOptions&);
+std::shared_ptr<Aggregate> grouping_sequence(Values&,Type,Type,const std::shared_ptr<Aggregate>&,const std::shared_ptr<Aggregate>&,const std::shared_ptr<Aggregate>&,const ExecutionOptions&);
 std::shared_ptr<Aggregate> grouping_begin(Values&,const std::shared_ptr<Aggregate>&,const ExecutionOptions&);
 }

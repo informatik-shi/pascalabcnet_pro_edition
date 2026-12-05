@@ -572,6 +572,25 @@ int main(){
     error([]{run("begin var query:=Seq(1).GroupBy(x->1 div (x-1));query.GetEnumerator;end.");},"E_DIV_ZERO");
     error([]{run("begin var data:=new List<integer>;data.Add(1);var query:=data.GroupBy(x->begin data.Add(2);Result:=x;end);query.GetEnumerator;end.");},"E_MODIFIED");
     error([]{run("begin var cursor:=Seq(1).GroupBy(x->x).GetEnumerator;cursor.Reset;end.");},"E_NOT_SUPPORTED");
+    error([]{(void)abc::compile("begin Seq(1).GroupBy(x->x,42);end.");},"E_TYPE");
+    error([]{(void)abc::compile("uses SF;begin Seq(1).GrBy(x->x,nil);end.");},"E_TYPE");
+    {
+        const auto program=abc::compile("uses System.Collections.Generic;var data:array of integer;selector:integer->integer;function Source:array of integer;begin Write('S');Result:=data;end;function SelectorFactory:integer->integer;begin Write('F');Result:=selector;end;function ComparerFactory:IEqualityComparer<integer>;begin Write('C');Result:=nil;end;begin Source().GroupBy(SelectorFactory(),ComparerFactory());end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");check(output.str()=="SFC","GroupBy must evaluate the comparer factory before nil argument checks");
+    }
+    {
+        const auto program=abc::compile("uses System.Collections.Generic;type Policy=class(IEqualityComparer<integer>) public function GetHashCode(value:integer):integer;begin while True do begin end;end;function Equals(a,b:integer):boolean:=a=b;end;begin var groups:=Seq(1).GroupBy(x->x,new Policy);groups.GetEnumerator;end.");
+        abc::ExecutionOptions options;options.instruction_limit=200;std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"GroupBy comparer callbacks must retain execution limits");
+    }
+    for(unsigned change=0;change<2;++change){
+        auto program=abc::compile("begin var groups:=Seq(1).GroupBy(x->x,nil);end.");bool changed=false;
+        for(auto& instruction:program.code)if(instruction.op==abc::Op::sequence_group){
+            if(change==0)instruction.operand&=~abc::grouping_comparer_flag;
+            else instruction.operand=(instruction.operand&~(std::size_t{32767}<<16U))|(static_cast<std::size_t>(abc::Type::integer)<<16U);
+            changed=true;
+        }
+        check(changed,"Comparer grouping must retain a checked optional operand flag");error([&]{abc::verify(program);},"E_BYTECODE");
+    }
     error([]{(void)abc::compile("uses System.Linq;type Selector=integer->integer;Groups=sequence of IGrouping<integer,integer>;begin var data:=Arr(1);var callback:Selector->Groups:=data.GroupBy;end.");},"E_TYPE");
     {
         const auto program=abc::compile("function Source:sequence of integer;begin Write('S');Result:=nil;end;function Selector:integer->integer;begin Write('F');Result:=x->x;end;begin Source().GroupBy(Selector());end.");

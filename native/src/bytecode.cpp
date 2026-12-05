@@ -31,6 +31,7 @@
 #include "enumerator.hpp"
 #include "sequence_set.hpp"
 #include "grouping.hpp"
+#include "equality.hpp"
 #include "interfaces.hpp"
 #include "record_initialization.hpp"
 #include "ordinal_range.hpp"
@@ -599,7 +600,7 @@ private:
     ABC_BYTECODE_NOINLINE void expression_part_5(const hir::Expr& node) {
         switch(node.kind) {
         case hir::ExprKind::sequence_group:
-            expression(*node.left);expression(*node.right);emit(Op::sequence_group,node.type,node.local|(static_cast<std::size_t>(node.right->type)<<16U),node.location);break;
+            expression(*node.left);expression(*node.right);for(const auto& argument:node.arguments)expression(*argument);emit(Op::sequence_group,node.type,node.local|(static_cast<std::size_t>(node.right->type)<<16U),node.location);break;
         case hir::ExprKind::grouped_values:
             expression(*node.left);emit(Op::grouped_values,node.type,static_cast<std::size_t>(node.left->type)|(node.operation_type==Type::invalid ? 0U : static_cast<std::size_t>(node.operation_type)<<16U),node.location);break;
         case hir::ExprKind::require_target:
@@ -2044,7 +2045,7 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
         case Op::sequence_select_value: case Op::sequence_where_value: case Op::sequence_flatmap_value: case Op::sequence_takewhile_value: case Op::sequence_skipwhile_value:
             require(static_cast<Type>(instruction.operand&65535U)); require(instruction.type); stack.push_back(static_cast<Type>(instruction.operand>>16)); break;
         case Op::sequence_select: case Op::sequence_where: case Op::sequence_flatmap: case Op::sequence_takewhile: case Op::sequence_skipwhile: require(instruction.type); stack.push_back(static_cast<Type>(instruction.operand>>8)); break;
-        case Op::sequence_group:{const auto callback=static_cast<Type>(instruction.operand>>16U);require(callback);const auto element=type_info(program,callback).parameters[0].type;const auto input=pop();if(!compound(input) || type_info(program,input).kind!=CompoundKind::sequence || type_info(program,input).element!=element)invalid(instruction,"Grouping input element mismatch");stack.push_back(instruction.type);break;}
+        case Op::sequence_group:{const auto callback=grouping_callback(instruction.operand);if(instruction.operand&grouping_comparer_flag)require(equality_contract(program.types,type_info(program,callback).element));require(callback);const auto element=type_info(program,callback).parameters[0].type;const auto input=pop();if(!compound(input) || type_info(program,input).kind!=CompoundKind::sequence || type_info(program,input).element!=element)invalid(instruction,"Grouping input element mismatch");stack.push_back(instruction.type);break;}
         case Op::grouped_values:require(static_cast<Type>(instruction.operand&65535U));stack.push_back(instruction.type);break;
         case Op::sequence_set: if(instruction.operand>>8U)require(static_cast<Type>(instruction.operand>>8U));if(sequence_set_binary(static_cast<SequenceSetMethod>(instruction.operand&255U)))require(instruction.type);require(instruction.type);stack.push_back(instruction.type);break;
         case Op::sequence_equal: if(instruction.operand)require(static_cast<Type>(instruction.operand));require(instruction.type); require(instruction.type); stack.push_back(Type::boolean); break;
