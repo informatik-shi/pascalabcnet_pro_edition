@@ -567,6 +567,23 @@ int main(){
     try{run("begin\nWrite(Arr(Object(1)));var missing:array of Object;\nWrite(missing);end.");check(false,"Expected reused console helper nil failure");}
     catch(const abc::Error& failure){check(failure.code=="E_NIL" && failure.location.line==3 && !failure.russian.empty(),"Cached console output helpers must retain the current external source site");}
     error([]{run("uses SF;begin var missing:sequence of integer;missing.GrBy(x->x);end.");},"E_ARGUMENT");
+    error([]{run("begin var missing:sequence of integer;missing.GroupBy(x->x);end.");},"E_ARGUMENT");
+    error([]{run("begin var selector:integer->integer;Seq(1).GroupBy(selector);end.");},"E_ARGUMENT");
+    error([]{run("begin var query:=Seq(1).GroupBy(x->1 div (x-1));query.GetEnumerator;end.");},"E_DIV_ZERO");
+    error([]{run("begin var data:=new List<integer>;data.Add(1);var query:=data.GroupBy(x->begin data.Add(2);Result:=x;end);query.GetEnumerator;end.");},"E_MODIFIED");
+    error([]{run("begin var cursor:=Seq(1).GroupBy(x->x).GetEnumerator;cursor.Reset;end.");},"E_NOT_SUPPORTED");
+    error([]{(void)abc::compile("uses System.Linq;type Selector=integer->integer;Groups=sequence of IGrouping<integer,integer>;begin var data:=Arr(1);var callback:Selector->Groups:=data.GroupBy;end.");},"E_TYPE");
+    {
+        const auto program=abc::compile("function Source:sequence of integer;begin Write('S');Result:=nil;end;function Selector:integer->integer;begin Write('F');Result:=x->x;end;begin Source().GroupBy(Selector());end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");check(output.str()=="SF","GroupBy must evaluate both argument factories before nil validation");
+    }
+    for(unsigned mode=0;mode<3;++mode){
+        const auto program=abc::compile("begin var query:=SeqGen(100000,x->x).GroupBy(x->x);query.GetEnumerator;end.");abc::ExecutionOptions options;
+        if(mode==0)options.instruction_limit=200;
+        if(mode==1)options.allocation_limit=64;
+        unsigned polls=0;if(mode==2)options.cancelled=[&]{return ++polls>100;};
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output,options);},mode==2 ? "E_CANCELLED" : "E_LIMIT");check(output.str().empty(),"GroupBy must materialize under execution limits before yielding");
+    }
     error([]{run("uses SF;begin var selector:integer->integer;Seq(1).GrBy(selector);end.");},"E_ARGUMENT");
     error([]{run("uses SF;begin var query:=Seq(1).GrBy(x->1 div (x-1));query.GetEnumerator;end.");},"E_DIV_ZERO");
     error([]{run("uses SF;begin var data:=new List<integer>;data.Add(1);var query:=data.GrBy(x->begin data.Add(2);Result:=x;end);query.GetEnumerator;end.");},"E_MODIFIED");

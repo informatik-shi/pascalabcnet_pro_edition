@@ -8316,23 +8316,23 @@ private:
     bool ml_namespace(const Token& token)const{
         return token.text=="mlexceptions" && imported_units_.contains(token.text) && !lookup(token) && !routine_names_.contains(token.text) && !aliases_.contains(token.text) && (current_owner_==Type::invalid || !declared_member(current_owner_,token.text));
     }
-    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_grouping(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
-        if(!imported_units_.contains("sf") || source.token.text!="grby")return {};
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_grouping(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
+        if(source.token.text!="groupby" && (source.token.text!="grby" || !imported_units_.contains("sf")))return {};
         for(auto owner=result->left->type;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,source.token.text))return {};
-        if(source.arguments.size()!=1)throw Error("E_TYPE",result->location,"SF.GrBy requires one typed selector","Для SF.GrBy нужен один типизированный селектор");
+        if(source.arguments.size()!=1)throw Error("E_TYPE",result->location,"Grouping requires one typed selector","Для группировки нужен один типизированный селектор");
         if(fixed(result->left->type))result->left=fixed_view(std::move(result->left));
         if(short_string(result->left->type))result->left=convert(std::move(result->left),Type::string);
         adapt_enumerable_member(*result,"toarray");const auto location=result->location;const auto element=sequence_source(result->left->type,location).element;
         Type expected_callback=Type::invalid;
         if(!source.type_arguments.empty()){
-            if(source.type_arguments.size()!=2 || resolve_type(*source.type_arguments[0])!=element)throw Error("E_TYPE",location,"SF.GrBy requires matching element and key type arguments","Для SF.GrBy нужны подходящие аргументы типов элемента и ключа");
+            if(source.type_arguments.size()!=2 || resolve_type(*source.type_arguments[0])!=element)throw Error("E_TYPE",location,"Grouping requires matching element and key type arguments","Для группировки нужны подходящие аргументы типов элемента и ключа");
             const auto key=resolve_type(*source.type_arguments[1]);tuple_generic_argument(key,location);expected_callback=function_type(key,{{element,false,false}},location);
         }
         auto value=source.arguments[0]->kind==SyntaxExprKind::lambda ? bind_lambda(*source.arguments[0],expected_callback,{element}) : expression(*source.arguments[0],expected_callback);
         if(value->type==Type::nil && expected_callback!=Type::invalid)value=convert(std::move(value),expected_callback);
         auto bound=library_callback_value(std::move(value));const auto signature=bound.signature;
-        if(signature.parameters.size()!=1 || signature.parameters[0].type!=element || signature.parameters[0].by_reference || signature.parameters[0].variadic || signature.result==Type::unit || signature.result==Type::nil)throw Error("E_TYPE",location,"SF.GrBy selector requires the exact input element and a known key result","Селектор SF.GrBy требует точный тип элемента и известный тип ключа");
-        if(!source.type_arguments.empty() && (source.type_arguments.size()!=2 || resolve_type(*source.type_arguments[0])!=element || resolve_type(*source.type_arguments[1])!=signature.result))throw Error("E_TYPE",location,"SF.GrBy explicit types must match its element and key","Явные типы SF.GrBy должны совпадать с типами элемента и ключа");
+        if(signature.parameters.size()!=1 || signature.parameters[0].type!=element || signature.parameters[0].by_reference || signature.parameters[0].variadic || signature.result==Type::unit || signature.result==Type::nil)throw Error("E_TYPE",location,"Grouping selector requires the exact input element and a known key result","Селектор группировки требует точный тип элемента и известный тип ключа");
+        if(!source.type_arguments.empty() && (source.type_arguments.size()!=2 || resolve_type(*source.type_arguments[0])!=element || resolve_type(*source.type_arguments[1])!=signature.result))throw Error("E_TYPE",location,"Grouping explicit types must match its element and key","Явные типы группировки должны совпадать с типами элемента и ключа");
         const auto contract=grouping_type(signature.result,element,location),owner=grouping_class(contract,location);(void)sequence_type(CompoundKind::array,contract);(void)enumerator_type(contract);
         result->left=convert(std::move(result->left),sequence_type(CompoundKind::sequence,element));result->right=std::move(bound.value);result->kind=hir::ExprKind::sequence_group;result->type=sequence_type(CompoundKind::sequence,contract);result->local=static_cast<std::size_t>(owner);return std::move(result);
     }
@@ -8735,7 +8735,7 @@ private:
             if(auto combinatorics=bind_sf_combinatorics(source,result))return combinatorics;
             if(auto dictionary=bind_sf_dictionary(source,result))return dictionary;
             if(auto operation=bind_sf_array_member(source,result))return operation;
-            if(auto grouping=bind_sf_grouping(source,result))return grouping;
+            if(auto grouping=bind_grouping(source,result))return grouping;
             if(auto projection=bind_sf_projection(source,result))return projection;
             if(auto member=bind_sf_member(source,result))return member;
             if(imported_units_.contains("sf") && source.token.text=="len" && fixed(result->left->type))
@@ -11819,7 +11819,7 @@ private:
         const auto& name=source.token.text;
         const bool qualified_unit=qualified && source.left && source.left->kind==SyntaxExprKind::name && source.left->token.text=="pabcsystem" && !lookup(source.left->token);
         const bool standard_call=(source.kind==SyntaxExprKind::call && !lookup(source.token) && !routine_names_.contains(name)) || qualified_unit;
-        if(qualified && name=="grby" && imported_units_.contains("sf") && !(source.left->kind==SyntaxExprKind::name && imported_units_.contains(source.left->token.text) && !lookup(source.left->token))){auto result=std::make_unique<hir::Expr>();result->location=source.token.location;result->left=expression(*source.left);if(auto grouping=bind_sf_grouping(source,result))return grouping;}
+        if(qualified && (name=="groupby" || (name=="grby" && imported_units_.contains("sf"))) && !(source.left->kind==SyntaxExprKind::name && imported_units_.contains(source.left->token.text) && !lookup(source.left->token))){auto result=std::make_unique<hir::Expr>();result->location=source.token.location;result->left=expression(*source.left);if(auto grouping=bind_grouping(source,result))return grouping;}
         if(qualified && !qualified_unit && (name=="order" || name=="orderdescending" || (imported_units_.contains("sf") && (name=="ord" || name=="ordd")))
             && !(source.left->kind==SyntaxExprKind::name && imported_units_.contains(source.left->token.text) && !lookup(source.left->token))){
             auto result=std::make_unique<hir::Expr>();result->location=source.token.location;result->left=expression(*source.left);

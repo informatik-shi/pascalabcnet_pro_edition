@@ -1,0 +1,6 @@
+SF|ArgumentNullException
+ArgumentNullException
+created
+DivideByZeroException
+InvalidOperationException
+NotSupportedException
