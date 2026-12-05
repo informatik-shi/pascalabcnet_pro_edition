@@ -514,6 +514,18 @@ int main(){
         abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Array Min must retain user CompareTo instruction limits");
     }
+    for(const auto name:{"Min","Max"}){
+        error([&]{run("begin var missing:array of Object;Writeln(missing."+std::string(name)+");end.");},"E_ARGUMENT");
+        error([&]{run("type Choice=(A,B);begin var empty:=new Choice[0];Writeln(empty."+std::string(name)+");end.");},"E_EMPTY");
+        error([&]{run("type Plain=record value:integer;end;begin var empty:=new Plain[0];Writeln(empty."+std::string(name)+".value);end.");},"E_EMPTY");
+        error([&]{run("type Plain=record value:integer;end;begin var a,b:Plain;var values:=Arr(a,b);Writeln(values."+std::string(name)+".value);end.");},"E_COMPARE");
+        error([&]{run("type Plain=class end;begin var values:=Arr(new Plain,new Plain);Writeln(values."+std::string(name)+");end.");},"E_COMPARE");
+    }
+    {
+        const auto program=abc::compile("uses System;type Item=class(IComparable) public function CompareTo(other:Object):integer;begin while True do begin end;end;end;begin var first:=new Item;var second:=new Item;var values:=Arr(first,second);Writeln(values.Min);end.");
+        abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"LINQ array Min must retain nongeneric CompareTo instruction limits");
+    }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

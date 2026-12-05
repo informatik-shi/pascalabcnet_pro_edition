@@ -1,0 +1,10 @@
+nilMin:ArgumentNullException
+nilMax:ArgumentNullException
+emptyEnumMin:InvalidOperationException
+emptyEnumMax:InvalidOperationException
+emptyRecordMin:InvalidOperationException
+emptyRecordMax:InvalidOperationException
+recordMin:ArgumentException
+recordMax:ArgumentException
+classMin:ArgumentException
+classMax:ArgumentException
