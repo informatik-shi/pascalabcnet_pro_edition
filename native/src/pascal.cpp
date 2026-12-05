@@ -8172,11 +8172,21 @@ private:
         const auto& name=source.token.text;
         const bool conversion=name=="toa" || name=="tol" || name=="tohs" || name=="toss" || name=="dst";
         const bool average=name=="av";
+        const bool print=name=="pr" || name=="prln";
         const bool count=name=="cnt",high=name=="h",equal=name=="eq";
-        if(!imported_units_.contains("sf") || (!conversion && !average && !count && !high && !equal && name!="tos" && name!="jts" && name!="str" && name!="concat"))return {};
+        if(!imported_units_.contains("sf") || (!conversion && !average && !print && !count && !high && !equal && name!="tos" && name!="jts" && name!="str" && name!="concat"))return {};
         const auto receiver=result->left->type;
         for(auto owner=receiver;compound(owner);owner=class_parent(module_.types,owner))
             if(declared_member(owner,name))return {};
+        if(print){
+            if(short_string(result->left->type))result->left=convert(std::move(result->left),Type::string);
+            const auto self=result->left->type;
+            if((self!=Type::integer && self!=Type::int64 && self!=Type::real && self!=Type::big_integer
+                && self!=Type::character && self!=Type::boolean && self!=Type::string) || !source.arguments.empty())
+                throw Error("E_TYPE",result->location,"SF scalar Pr/Prln require a supported receiver and no arguments","Скалярные SF.Pr/Prln требуют поддерживаемый тип и не принимают аргументы");
+            SyntaxExpr forwarded;forwarded.token=source.token;forwarded.token.text=name=="pr" ? "print" : "println";
+            (void)bind_print_extension(*result,forwarded,true);return std::move(result);
+        }
         if(high || equal){
             if(!compound(receiver) || info(receiver,result->location).kind!=CompoundKind::array || info(receiver,result->location).rank!=1)
                 throw Error("E_TYPE",result->location,"SF array operation requires a rank-one dynamic array","Операция массива SF требует одномерный динамический массив");

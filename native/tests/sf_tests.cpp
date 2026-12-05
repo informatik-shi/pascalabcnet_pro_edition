@@ -397,6 +397,12 @@ int main(){
     }
     check(run("uses SF;begin Writeln(Iterate(1,x->x+1).DefIfE(0).Take(0).Count);end.")=="0\n","DefIfE must keep nonempty sources lazy");
     error([&]{run("uses SF;begin var values:=new List<integer>(Arr(1));foreach var x in values.DefIfE(7) do values.Add(2);end.");},"E_MODIFIED");
+    for(const auto name:{"Pr","Prln"}){
+        for(const auto type:{"byte","shortint","smallint","word","longword","uint64","single"})
+            error([&]{abc::compile("uses SF;begin var value:"+std::string(type)+";var result:=value."+name+";end.");},"E_TYPE");
+        error([&]{abc::compile("uses SF;begin var value:=1;var result:=value."+std::string(name)+"(2);end.");},"E_TYPE");
+        error([&]{abc::compile("begin var value:=1;var result:=value."+std::string(name)+";end.");});
+    }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

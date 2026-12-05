@@ -504,50 +504,57 @@
       "line": 82,
       "kind": "function",
       "declaration": "function Pr(Self: integer): integer; extensionmethod := Self.Print;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument Integer/Int64/Real/BigInteger/Char/Boolean/String member print and println aliases; same typed result, short-string conversion, one-time receiver evaluation, configurable delimiter, nil string rendering and own member priority",
+      "pending": "complete source-unit/overload interoperability; sequence, matrix, tuple and free output declarations are inventoried separately"
     },
     {
       "line": 83,
       "kind": "function",
       "declaration": "function Pr(Self: int64): int64; extensionmethod := Self.Print;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument Integer/Int64/Real/BigInteger/Char/Boolean/String member print and println aliases; same typed result, short-string conversion, one-time receiver evaluation, configurable delimiter, nil string rendering and own member priority",
+      "pending": "complete source-unit/overload interoperability; sequence, matrix, tuple and free output declarations are inventoried separately"
     },
     {
       "line": 84,
       "kind": "function",
       "declaration": "function Pr(Self: real): real; extensionmethod := Self.Print;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument Integer/Int64/Real/BigInteger/Char/Boolean/String member print and println aliases; same typed result, short-string conversion, one-time receiver evaluation, configurable delimiter, nil string rendering and own member priority",
+      "pending": "complete source-unit/overload interoperability; sequence, matrix, tuple and free output declarations are inventoried separately"
     },
     {
       "line": 85,
       "kind": "function",
       "declaration": "function Pr(Self: Biginteger): Biginteger; extensionmethod := Self.Print;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument Integer/Int64/Real/BigInteger/Char/Boolean/String member print and println aliases; same typed result, short-string conversion, one-time receiver evaluation, configurable delimiter, nil string rendering and own member priority",
+      "pending": "complete source-unit/overload interoperability; sequence, matrix, tuple and free output declarations are inventoried separately"
     },
     {
       "line": 86,
       "kind": "function",
       "declaration": "function Pr(Self: char): char; extensionmethod := Self.Print;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument Integer/Int64/Real/BigInteger/Char/Boolean/String member print and println aliases; same typed result, short-string conversion, one-time receiver evaluation, configurable delimiter, nil string rendering and own member priority",
+      "pending": "complete source-unit/overload interoperability; sequence, matrix, tuple and free output declarations are inventoried separately"
     },
     {
       "line": 87,
       "kind": "function",
       "declaration": "function Pr(Self: boolean): boolean; extensionmethod := Self.Print;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument Integer/Int64/Real/BigInteger/Char/Boolean/String member print and println aliases; same typed result, short-string conversion, one-time receiver evaluation, configurable delimiter, nil string rendering and own member priority",
+      "pending": "complete source-unit/overload interoperability; sequence, matrix, tuple and free output declarations are inventoried separately"
     },
     {
       "line": 88,
       "kind": "function",
       "declaration": "function Pr(Self: string): string; extensionmethod := Self.Print;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument Integer/Int64/Real/BigInteger/Char/Boolean/String member print and println aliases; same typed result, short-string conversion, one-time receiver evaluation, configurable delimiter, nil string rendering and own member priority",
+      "pending": "complete source-unit/overload interoperability; sequence, matrix, tuple and free output declarations are inventoried separately"
     },
     {
       "line": 90,
@@ -560,50 +567,57 @@
       "line": 92,
       "kind": "function",
       "declaration": "function Prln(Self: integer): integer; extensionmethod := Self.Println;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument Integer/Int64/Real/BigInteger/Char/Boolean/String member print and println aliases; same typed result, short-string conversion, one-time receiver evaluation, configurable delimiter, nil string rendering and own member priority",
+      "pending": "complete source-unit/overload interoperability; sequence, matrix, tuple and free output declarations are inventoried separately"
     },
     {
       "line": 93,
       "kind": "function",
       "declaration": "function Prln(Self: int64): int64; extensionmethod := Self.Println;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument Integer/Int64/Real/BigInteger/Char/Boolean/String member print and println aliases; same typed result, short-string conversion, one-time receiver evaluation, configurable delimiter, nil string rendering and own member priority",
+      "pending": "complete source-unit/overload interoperability; sequence, matrix, tuple and free output declarations are inventoried separately"
     },
     {
       "line": 94,
       "kind": "function",
       "declaration": "function Prln(Self: real): real; extensionmethod := Self.Println;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument Integer/Int64/Real/BigInteger/Char/Boolean/String member print and println aliases; same typed result, short-string conversion, one-time receiver evaluation, configurable delimiter, nil string rendering and own member priority",
+      "pending": "complete source-unit/overload interoperability; sequence, matrix, tuple and free output declarations are inventoried separately"
     },
     {
       "line": 95,
       "kind": "function",
       "declaration": "function Prln(Self: Biginteger): Biginteger; extensionmethod := Self.Println;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument Integer/Int64/Real/BigInteger/Char/Boolean/String member print and println aliases; same typed result, short-string conversion, one-time receiver evaluation, configurable delimiter, nil string rendering and own member priority",
+      "pending": "complete source-unit/overload interoperability; sequence, matrix, tuple and free output declarations are inventoried separately"
     },
     {
       "line": 96,
       "kind": "function",
       "declaration": "function Prln(Self: char): char; extensionmethod := Self.Println;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument Integer/Int64/Real/BigInteger/Char/Boolean/String member print and println aliases; same typed result, short-string conversion, one-time receiver evaluation, configurable delimiter, nil string rendering and own member priority",
+      "pending": "complete source-unit/overload interoperability; sequence, matrix, tuple and free output declarations are inventoried separately"
     },
     {
       "line": 97,
       "kind": "function",
       "declaration": "function Prln(Self: boolean): boolean; extensionmethod := Self.Println;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument Integer/Int64/Real/BigInteger/Char/Boolean/String member print and println aliases; same typed result, short-string conversion, one-time receiver evaluation, configurable delimiter, nil string rendering and own member priority",
+      "pending": "complete source-unit/overload interoperability; sequence, matrix, tuple and free output declarations are inventoried separately"
     },
     {
       "line": 98,
       "kind": "function",
       "declaration": "function Prln(Self: string): string; extensionmethod := Self.Println;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument Integer/Int64/Real/BigInteger/Char/Boolean/String member print and println aliases; same typed result, short-string conversion, one-time receiver evaluation, configurable delimiter, nil string rendering and own member priority",
+      "pending": "complete source-unit/overload interoperability; sequence, matrix, tuple and free output declarations are inventoried separately"
     },
     {
       "line": 101,
