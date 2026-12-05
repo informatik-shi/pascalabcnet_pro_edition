@@ -651,8 +651,9 @@
       "line": 133,
       "kind": "function",
       "declaration": "function Cmb<T>(Self: array of T; m: integer): sequence of array of T; extensionmethod",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "member permutation/combination/power and two-source Cartesian forms with known element/result types; source-checked ordering, live dynamic arrays, eager sequence/fixed snapshots, deferred pair enumeration and nil/error timing",
+      "pending": "explicit generic/static extension invocation, full overloaded/variant callable inference and complete source-unit interoperability"
     },
     {
       "line": 137,
@@ -1034,92 +1035,105 @@
       "line": 282,
       "kind": "function",
       "declaration": "function Prm<T>(Self: array of T): sequence of array of T; extensionmethod",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "member permutation/combination/power and two-source Cartesian forms with known element/result types; source-checked ordering, live dynamic arrays, eager sequence/fixed snapshots, deferred pair enumeration and nil/error timing",
+      "pending": "explicit generic/static extension invocation, full overloaded/variant callable inference and complete source-unit interoperability"
     },
     {
       "line": 286,
       "kind": "function",
       "declaration": "function Prm<T>(Self: sequence of T): sequence of array of T; extensionmethod",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "member permutation/combination/power and two-source Cartesian forms with known element/result types; source-checked ordering, live dynamic arrays, eager sequence/fixed snapshots, deferred pair enumeration and nil/error timing",
+      "pending": "explicit generic/static extension invocation, full overloaded/variant callable inference and complete source-unit interoperability"
     },
     {
       "line": 290,
       "kind": "function",
       "declaration": "function Prm<T>(Self: array of T; m: integer): sequence of array of T; extensionmethod",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "member permutation/combination/power and two-source Cartesian forms with known element/result types; source-checked ordering, live dynamic arrays, eager sequence/fixed snapshots, deferred pair enumeration and nil/error timing",
+      "pending": "explicit generic/static extension invocation, full overloaded/variant callable inference and complete source-unit interoperability"
     },
     {
       "line": 294,
       "kind": "function",
       "declaration": "function Prm<T>(Self: sequence of T; m: integer): sequence of array of T; extensionmethod",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "member permutation/combination/power and two-source Cartesian forms with known element/result types; source-checked ordering, live dynamic arrays, eager sequence/fixed snapshots, deferred pair enumeration and nil/error timing",
+      "pending": "explicit generic/static extension invocation, full overloaded/variant callable inference and complete source-unit interoperability"
     },
     {
       "line": 298,
       "kind": "function",
       "declaration": "function Prm(Self: string): sequence of string; extensionmethod",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "member permutation/combination/power and two-source Cartesian forms with known element/result types; source-checked ordering, live dynamic arrays, eager sequence/fixed snapshots, deferred pair enumeration and nil/error timing",
+      "pending": "explicit generic/static extension invocation, full overloaded/variant callable inference and complete source-unit interoperability"
     },
     {
       "line": 302,
       "kind": "function",
       "declaration": "function Prm(Self: string; m: integer): sequence of string; extensionmethod",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "member permutation/combination/power and two-source Cartesian forms with known element/result types; source-checked ordering, live dynamic arrays, eager sequence/fixed snapshots, deferred pair enumeration and nil/error timing",
+      "pending": "explicit generic/static extension invocation, full overloaded/variant callable inference and complete source-unit interoperability"
     },
     {
       "line": 306,
       "kind": "function",
       "declaration": "function Cart<T>(Self: array of T; n: integer): sequence of array of T; extensionmethod",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "member permutation/combination/power and two-source Cartesian forms with known element/result types; source-checked ordering, live dynamic arrays, eager sequence/fixed snapshots, deferred pair enumeration and nil/error timing",
+      "pending": "explicit generic/static extension invocation, full overloaded/variant callable inference and complete source-unit interoperability"
     },
     {
       "line": 310,
       "kind": "function",
       "declaration": "function Cart<T>(Self: sequence of T; n: integer): sequence of array of T; extensionmethod",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "member permutation/combination/power and two-source Cartesian forms with known element/result types; source-checked ordering, live dynamic arrays, eager sequence/fixed snapshots, deferred pair enumeration and nil/error timing",
+      "pending": "explicit generic/static extension invocation, full overloaded/variant callable inference and complete source-unit interoperability"
     },
     {
       "line": 314,
       "kind": "function",
       "declaration": "function Cart(Self: string; n: integer): sequence of string; extensionmethod",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "member permutation/combination/power and two-source Cartesian forms with known element/result types; source-checked ordering, live dynamic arrays, eager sequence/fixed snapshots, deferred pair enumeration and nil/error timing",
+      "pending": "explicit generic/static extension invocation, full overloaded/variant callable inference and complete source-unit interoperability"
     },
     {
       "line": 318,
       "kind": "function",
       "declaration": "function Cart<T, T1>(Self: sequence of T; b: sequence of T1): sequence of (T, T1); extensionmethod",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "member permutation/combination/power and two-source Cartesian forms with known element/result types; source-checked ordering, live dynamic arrays, eager sequence/fixed snapshots, deferred pair enumeration and nil/error timing",
+      "pending": "explicit generic/static extension invocation, full overloaded/variant callable inference and complete source-unit interoperability"
     },
     {
       "line": 322,
       "kind": "function",
       "declaration": "function Cart<T, T1, T2>(Self: sequence of T; b: sequence of T1; func: (T,T1)->T2): sequence of T2; extensionmethod",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "member permutation/combination/power and two-source Cartesian forms with known element/result types; source-checked ordering, live dynamic arrays, eager sequence/fixed snapshots, deferred pair enumeration and nil/error timing",
+      "pending": "explicit generic/static extension invocation, full overloaded/variant callable inference and complete source-unit interoperability"
     },
     {
       "line": 326,
       "kind": "function",
       "declaration": "function Cmb<T>(Self: sequence of T; m: integer): sequence of array of T; extensionmethod",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "member permutation/combination/power and two-source Cartesian forms with known element/result types; source-checked ordering, live dynamic arrays, eager sequence/fixed snapshots, deferred pair enumeration and nil/error timing",
+      "pending": "explicit generic/static extension invocation, full overloaded/variant callable inference and complete source-unit interoperability"
     },
     {
       "line": 330,
       "kind": "function",
       "declaration": "function Cmb(Self: string; m: integer): sequence of string; extensionmethod",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "member permutation/combination/power and two-source Cartesian forms with known element/result types; source-checked ordering, live dynamic arrays, eager sequence/fixed snapshots, deferred pair enumeration and nil/error timing",
+      "pending": "explicit generic/static extension invocation, full overloaded/variant callable inference and complete source-unit interoperability"
     },
     {
       "line": 335,

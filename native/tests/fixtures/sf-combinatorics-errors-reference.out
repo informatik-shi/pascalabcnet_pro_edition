@@ -1,0 +1,9 @@
+arrayPrm:created
+arrayCmb:created
+seqPrm:ArgumentNullException
+seqCmb:ArgumentNullException
+string:NullReferenceException
+power:created
+powerFirst:ArgumentException
+1
+emptyPrm:IndexOutOfRangeException

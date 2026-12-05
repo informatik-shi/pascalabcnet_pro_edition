@@ -36,7 +36,10 @@ bool sequence_cartesian_resume(Values& values,const std::shared_ptr<Aggregate>& 
     if (positioned(cursor,index,values.location)) return cursor.available;
     if (!cursor.initialized) {
         // The source iterator checks its function before opening the outer source.
-        if (state.callable) (void)values.callable_target(state.callable);
+        if (state.callable) {
+            if(state.callable->nil)throw Error("E_ARGUMENT",values.location,"Cartesian function cannot be nil","Функция декартова произведения не может быть nil");
+            (void)values.callable_target(state.callable);
+        }
         cursor.initialized=true;
     }
     const auto count=state.sources.size();

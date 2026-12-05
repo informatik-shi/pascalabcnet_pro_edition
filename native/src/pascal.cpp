@@ -7978,6 +7978,56 @@ private:
         result->arguments.push_back(convert(std::move(result->left),sequence));if(selected)result->arguments.push_back(std::move(seed));result->arguments.push_back(std::move(bound.value));if(selected)result->arguments.push_back(std::move(selection));
         result->kind=hir::ExprKind::user_call;result->type=output;result->local=found->second;return std::move(result);
     }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_combinatorics(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
+        const auto& name=source.token.text;const bool permutation=name=="prm",combination=name=="cmb",cartesian=name=="cart";
+        if(!imported_units_.contains("sf") || (!permutation && !combination && !cartesian))return {};
+        for(auto owner=result->left->type;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,name))return {};
+        if((permutation && source.arguments.size()>1) || (combination && source.arguments.size()!=1) || (cartesian && (source.arguments.empty() || source.arguments.size()>2)))
+            throw Error("E_TYPE",result->location,"Wrong SF combinatorics argument count","Неверное число аргументов комбинаторики SF");
+        const bool fixed_input=fixed(result->left->type);
+        if(fixed_input)result->left=fixed_view(std::move(result->left));
+        if(short_string(result->left->type))result->left=convert(std::move(result->left),Type::string);
+        adapt_enumerable_member(*result,"toarray");
+        const auto location=result->location;const auto input=result->left->type;const auto element=sequence_source(input,location).element;tuple_generic_argument(element,location);
+        std::vector<std::unique_ptr<hir::Expr>> prefixes;
+        prefixes.push_back(cache_argument(std::move(result->left)));const auto self=prefixes.back()->local;
+        std::unique_ptr<hir::Expr> second;if(!source.arguments.empty())second=expression(*source.arguments.front());
+        const bool power=cartesian && source.arguments.size()==1 && integer_type(second->type);
+        if(!cartesian || power){
+            auto receiver=cached_read(self,location);
+            if(fixed_input || (input!=Type::string && (!compound(input) || info(input,location).kind!=CompoundKind::array)))
+                receiver=checked_sequence_source(convert(std::move(receiver),sequence_type(CompoundKind::sequence,element)));
+            std::unique_ptr<hir::Expr> width;
+            if(second){prefixes.push_back(cache_argument(convert(std::move(second),Type::integer)));width=cached_read(prefixes.back()->local,location);}
+            else{width=std::make_unique<hir::Expr>();width->kind=hir::ExprKind::literal;width->type=Type::integer;width->value=std::int32_t{0};width->location=location;}
+            bind_cartesian_power(*result,std::move(receiver),std::move(width));
+            if(!power){result->kind=hir::ExprKind::combinatorics;result->local=static_cast<unsigned>(combination ? CombinatorMethod::combinations : source.arguments.empty() ? CombinatorMethod::permutations : CombinatorMethod::partial_permutations);}
+        }else{
+            if(fixed(second->type))second=fixed_view(std::move(second));
+            if(short_string(second->type))second=convert(std::move(second),Type::string);
+            std::optional<LibraryCallback> prepared;Type other=Type::invalid;
+            if(second->type==Type::nil && source.arguments.size()==2){
+                const auto& syntax=*source.arguments.back();prepared=library_callback_value(syntax.kind==SyntaxExprKind::lambda ? bind_lambda(syntax,Type::invalid,{element,Type::invalid}) : expression(syntax));
+                if(prepared->signature.parameters.size()!=2)throw Error("E_TYPE",location,"SF.Cart function requires two elements","Функция SF.Cart требует два элемента");
+                other=prepared->signature.parameters[1].type;tuple_generic_argument(other,location);second=convert(std::move(second),sequence_type(CompoundKind::sequence,other));
+            }else other=sequence_source(second->type,location).element;
+            tuple_generic_argument(other,location);
+            prefixes.push_back(cache_argument(std::move(second)));const auto second_slot=prefixes.back()->local;
+            Type output=Type::invalid;
+            if(source.arguments.size()==2){
+                const auto& syntax=*source.arguments.back();auto bound=prepared ? std::move(*prepared) : library_callback_value(syntax.kind==SyntaxExprKind::lambda ? bind_lambda(syntax,Type::invalid,{element,other}) : expression(syntax));
+                if(bound.signature.parameters.size()!=2 || bound.signature.parameters[0].type!=element || bound.signature.parameters[1].type!=other
+                    || std::any_of(bound.signature.parameters.begin(),bound.signature.parameters.end(),[](const auto& parameter){return parameter.by_reference || parameter.variadic;}))
+                    throw Error("E_TYPE",location,"SF.Cart function requires two exact elements by value","Функция SF.Cart требует два элемента точных типов по значению");
+                output=bound.signature.result;tuple_generic_argument(output,location);prefixes.push_back(cache_argument(std::move(bound.value)));result->right=cached_read(prefixes.back()->local,location);
+            }else output=tuple_type({element,other},location);
+            result->arguments.push_back(convert(cached_read(self,location),sequence_type(CompoundKind::sequence,element)));
+            result->arguments.push_back(convert(cached_read(second_slot,location),sequence_type(CompoundKind::sequence,other)));
+            result->kind=hir::ExprKind::sequence_zip;result->operation="cartesian";result->local=0;result->type=sequence_type(CompoundKind::sequence,output);
+        }
+        for(std::size_t n=prefixes.size();n>0;--n){auto output=std::make_unique<hir::Expr>();output->kind=hir::ExprKind::evaluate_then;output->type=result->type;output->location=location;output->left=std::move(prefixes[n-1]);output->right=std::move(result);result=std::move(output);}
+        return std::move(result);
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_dictionary(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
         if(!imported_units_.contains("sf") || source.token.text!="tod")return {};
         for(auto owner=result->left->type;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,source.token.text))return {};
@@ -8398,6 +8448,7 @@ private:
             if(auto extrema=bind_array_extrema(source,result))return extrema;
             if(auto count=bind_count_member(source,result))return count;
             if(auto aggregate=bind_seeded_aggregate(source,result))return aggregate;
+            if(auto combinatorics=bind_sf_combinatorics(source,result))return combinatorics;
             if(auto dictionary=bind_sf_dictionary(source,result))return dictionary;
             if(auto operation=bind_sf_array_member(source,result))return operation;
             if(auto projection=bind_sf_projection(source,result))return projection;

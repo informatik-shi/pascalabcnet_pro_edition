@@ -356,6 +356,28 @@ int main(){
         abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Aggregate result selector limits must apply even on empty input");
     }
+    for(const auto operation:{"Prm","Cmb(2)","Cart(2)"})
+        check(run("uses SF;begin var values:array of integer;var q:=values."+std::string(operation)+";Writeln(q.Take(0).Count);end.")=="0\n","Array combinatorics must defer nil source validation");
+    for(const auto operation:{"Prm","Cmb(2)","Cart(2)"})
+        error([&]{run("uses SF;begin var values:sequence of integer;var q:=values."+std::string(operation)+";end.");},"E_ARGUMENT");
+    error([&]{run("uses SF;begin var value:string:=nil;var q:=value.Prm;end.");},"E_NIL");
+    error([&]{run("uses SF;begin var values:array of integer;var q:=values.Cart(-1);Writeln(q.First);end.");},"E_RANGE");
+    error([&]{run("uses SF;begin var empty:=new integer[0];Writeln(empty.Prm.ToArray);end.");},"E_BOUNDS");
+    check(run("uses SF;begin var empty:=new integer[0];Writeln(empty.Prm.Take(1).Count);end.")=="1\n","Empty full permutation must yield before its later bounds failure");
+    check(run("uses SF;begin var missing:sequence of integer;var empty:=new integer[0];Writeln(empty.Cart(missing).Any);Writeln(Arr(1).Cart(nil,(x,y:integer)->x+y).Take(0).Count);end.")=="False\n0\n","Cartesian must defer inner nil and support statically inferred nil sequence types");
+    error([&]{run("uses SF;begin var missing:sequence of integer;Writeln(Arr(1).Cart(missing).Any);end.");},"E_NIL");
+    for(const auto outer:{"Arr(1)","new integer[0]"})
+        error([&]{run("uses SF;begin var func:(integer,integer)->integer;var q:="+std::string(outer)+".Cart(Arr(1),func);Writeln(q.Any);end.");},"E_ARGUMENT");
+    {
+        const auto program=abc::compile("uses SF;function Source:sequence of integer;begin Write('S');Result:=nil;end;function Width:integer;begin Write('W');Result:=2;end;begin var q:=Source.Prm(Width);end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");
+        check(output.str()=="SW","SF combinatorics must evaluate width before eager sequence validation");
+    }
+    {
+        const auto program=abc::compile("uses SF;begin Writeln(Iterate(1,x->x+1).Prm.Take(0).Count);end.");
+        abc::ExecutionOptions options;options.instruction_limit=150;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"SF sequence combinatorics must materialize even before Take(0)");
+    }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

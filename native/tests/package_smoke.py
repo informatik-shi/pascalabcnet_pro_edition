@@ -1437,9 +1437,9 @@ def main():
             cartesian_error.write_text("begin\n var f:(integer,integer)->integer;\n Cartesian(SeqFill(0,1),Seq(2),f).Any;\nend.", encoding="utf-8")
             invalid = subprocess.run([runner, "run", str(cartesian_error)], text=True, encoding="utf-8",
                                      capture_output=True, cwd=folder, env=env, timeout=10)
-            if (invalid.returncode != 1 or "E_NIL" not in invalid.stderr
-                    or "EN: Cannot access a nil reference" not in invalid.stderr
-                    or "RU: Нельзя обратиться к пустой ссылке nil" not in invalid.stderr
+            if (invalid.returncode != 1 or "E_ARGUMENT" not in invalid.stderr
+                    or "EN: Cartesian function cannot be nil" not in invalid.stderr
+                    or "RU: Функция декартова произведения не может быть nil" not in invalid.stderr
                     or f"{cartesian_error}:3:" not in invalid.stderr):
                 raise RuntimeError(f"{name} deferred Cartesian function error failed: {invalid.stderr!r}")
             cartesian_error.write_text("begin Writeln('must never run'); Cartesian(Seq(1),Seq(2),x->x); end.", encoding="utf-8")

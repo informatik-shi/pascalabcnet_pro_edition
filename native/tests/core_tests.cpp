@@ -1783,7 +1783,6 @@ void cartesian_library() {
     for (const auto source:{
         "begin var s:sequence of integer; Cartesian(s,Seq(1)).Any; end.",
         "begin var s:sequence of integer; Cartesian(Seq(1),s).Any; end.",
-        "begin var f:(integer,integer)->integer; Cartesian(SeqFill(0,1),Seq(1),f).Any; end.",
         "begin var a:array of integer; a.CartesianPower(0).Any; end.",
         "begin var s:sequence of integer; s.CartesianPower(-1).Take(0).Count; end.",
         "begin var s:string:=nil; s.CartesianPower(-1).Take(0).Count; end."}) runtime_error(source,"E_NIL");
@@ -1806,7 +1805,8 @@ void cartesian_library() {
         const auto p=abc::compile(source); std::istringstream in; std::ostringstream out;
         error([&]{abc::execute(p,in,out);},code,source); require(out.str()==output,"Cartesian source errors preserve callback timing");
     };
-    failed("begin var s:=SeqGen(1,i->begin Write('source'); Result:=i; end); var f:(integer,integer)->integer; Cartesian(s,s,f).Any; end.","E_NIL","");
+    runtime_error("begin var f:(integer,integer)->integer; Cartesian(SeqFill(0,1),Seq(1),f).Any; end.","E_ARGUMENT");
+    failed("begin var s:=SeqGen(1,i->begin Write('source'); Result:=i; end); var f:(integer,integer)->integer; Cartesian(s,s,f).Any; end.","E_ARGUMENT","");
     failed("begin var s:=SeqGen(1,i->begin Write('source'); Result:=i; end); s.CartesianPower(-1).Any; end.","E_RANGE","source");
     failed("begin Cartesian(Seq(1),Iterate(MaxInt,x->x+1)).Count; end.","E_OVERFLOW","");
     try { (void)run("begin\n Arr(1).CartesianPower(-1).Any;\nend."); require(false,"Expected bilingual CartesianPower range error"); }
