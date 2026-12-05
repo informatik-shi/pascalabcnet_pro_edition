@@ -5912,7 +5912,7 @@ private:
             throw Error("E_UNSUPPORTED",syntax.token.location,"Unknown or unsupported type '"+syntax.kind+"'");
         if(syntax.kind=="enum_or_tuple") {
             const bool all_types=std::all_of(syntax.fields.begin(),syntax.fields.end(),[&](const auto& field) {
-                return aliases_.contains(field.second->kind) || find_type(field.second->kind).has_value()
+                return field.second->kind=="object" || aliases_.contains(field.second->kind) || find_type(field.second->kind).has_value()
                     || (field.second->kind=="tinifile" && imported_units_.contains("inifile"));
             });
             if(!all_types)return resolve_enumeration(syntax);
@@ -8234,6 +8234,15 @@ private:
         if(print){
             if(short_string(result->left->type))result->left=convert(std::move(result->left),Type::string);
             const auto self=result->left->type;
+            if(compound(self) && info(self,result->location).kind==CompoundKind::tuple){
+                const auto arity=info(self,result->location).fields.size();const auto location=result->location;
+                if(arity<2 || arity>5 || !source.arguments.empty())throw Error("E_TYPE",location,
+                    "SF tuple Pr/Prln require two to five fields and no arguments","SF.Pr/Prln требуют кортеж из двух–пяти полей и не принимают аргументы");
+                auto input=cache_argument(std::move(result->left));const auto slot=input->local;result->left=cached_read(slot,location);
+                (void)bind_print_extension(*result,source,true,Type::invalid,Type::invalid,name=="pr" ? "print" : "println");
+                auto output=std::make_unique<hir::Expr>();output->kind=hir::ExprKind::evaluate_then;output->type=self;output->location=location;output->left=std::move(result);output->right=cached_read(slot,location);
+                auto wrapped=std::make_unique<hir::Expr>();wrapped->kind=hir::ExprKind::evaluate_then;wrapped->type=self;wrapped->location=location;wrapped->left=std::move(input);wrapped->right=std::move(output);return wrapped;
+            }
             const bool scalar=self==Type::integer || self==Type::int64 || self==Type::real || self==Type::big_integer
                 || self==Type::character || self==Type::boolean || self==Type::string;
             if(!scalar){

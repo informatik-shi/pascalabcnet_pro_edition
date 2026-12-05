@@ -1170,57 +1170,65 @@
       "line": 338,
       "kind": "function",
       "declaration": "function Pr<T1,T2>(Self: (T1,T2)): (T1,T2); extensionmethod;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument print/println for typed tuples of arity 2–5; return the original cached tuple after output, preserving nil and one-time evaluation even if ToString rebinds the source variable",
+      "pending": "explicit generic/static extension invocation, complete field-output families and source-unit/overload interoperability"
     },
     {
       "line": 345,
       "kind": "function",
       "declaration": "function Pr<T1,T2,T3>(Self: (T1,T2,T3)): (T1,T2,T3); extensionmethod;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument print/println for typed tuples of arity 2–5; return the original cached tuple after output, preserving nil and one-time evaluation even if ToString rebinds the source variable",
+      "pending": "explicit generic/static extension invocation, complete field-output families and source-unit/overload interoperability"
     },
     {
       "line": 352,
       "kind": "function",
       "declaration": "function Pr<T1,T2,T3,T4>(Self: (T1,T2,T3,T4)): (T1,T2,T3,T4); extensionmethod;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument print/println for typed tuples of arity 2–5; return the original cached tuple after output, preserving nil and one-time evaluation even if ToString rebinds the source variable",
+      "pending": "explicit generic/static extension invocation, complete field-output families and source-unit/overload interoperability"
     },
     {
       "line": 359,
       "kind": "function",
       "declaration": "function Pr<T1,T2,T3,T4,T5>(Self: (T1,T2,T3,T4,T5)): (T1,T2,T3,T4,T5); extensionmethod;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument print/println for typed tuples of arity 2–5; return the original cached tuple after output, preserving nil and one-time evaluation even if ToString rebinds the source variable",
+      "pending": "explicit generic/static extension invocation, complete field-output families and source-unit/overload interoperability"
     },
     {
       "line": 366,
       "kind": "function",
       "declaration": "function Prln<T1,T2>(Self: (T1,T2)): (T1,T2); extensionmethod;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument print/println for typed tuples of arity 2–5; return the original cached tuple after output, preserving nil and one-time evaluation even if ToString rebinds the source variable",
+      "pending": "explicit generic/static extension invocation, complete field-output families and source-unit/overload interoperability"
     },
     {
       "line": 373,
       "kind": "function",
       "declaration": "function Prln<T1,T2,T3>(Self: (T1,T2,T3)): (T1,T2,T3); extensionmethod;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument print/println for typed tuples of arity 2–5; return the original cached tuple after output, preserving nil and one-time evaluation even if ToString rebinds the source variable",
+      "pending": "explicit generic/static extension invocation, complete field-output families and source-unit/overload interoperability"
     },
     {
       "line": 380,
       "kind": "function",
       "declaration": "function Prln<T1,T2,T3,T4>(Self: (T1,T2,T3,T4)): (T1,T2,T3,T4); extensionmethod;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument print/println for typed tuples of arity 2–5; return the original cached tuple after output, preserving nil and one-time evaluation even if ToString rebinds the source variable",
+      "pending": "explicit generic/static extension invocation, complete field-output families and source-unit/overload interoperability"
     },
     {
       "line": 387,
       "kind": "function",
       "declaration": "function Prln<T1,T2,T3,T4,T5>(Self: (T1,T2,T3,T4,T5)): (T1,T2,T3,T4,T5); extensionmethod;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument print/println for typed tuples of arity 2–5; return the original cached tuple after output, preserving nil and one-time evaluation even if ToString rebinds the source variable",
+      "pending": "explicit generic/static extension invocation, complete field-output families and source-unit/overload interoperability"
     },
     {
       "line": 394,

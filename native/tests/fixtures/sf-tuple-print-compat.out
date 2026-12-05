@@ -1,0 +1,11 @@
+(1,hi) |hi
+(1,hi,True) |True
+(1,hi,True,2.5) |2.5
+(1,hi,True,2.5,7) |7
+(1,hi)
+(1,hi,True)
+(1,hi,True,2.5)
+(1,hi,True,2.5,7)
+nil True
+nil
+True

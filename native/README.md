@@ -8333,3 +8333,11 @@ Free/qualified SF.Pr and Prln use closed native HIR procedures with known unit r
 SF.Pr saves with exact Object, String, array or params-array procedure signatures; SF.Prln saves with array/params-array signatures. Params delegates retain method equality. Conversion to an ordinary or var-array delegate creates a distinct adapter at each conversion, matching the original unequal repeated conversions. Integer and var-Object signatures, String procedures bound to Prln, and using free procedures as value expressions are rejected.
 
 Required rank-one Object[] boxing/unboxing now preserves the array reference, nil, runtime type metadata and Object-key identity. The primitive serialization whitelist stays separate. Six original positive fixtures (23 rows) and an eleven-row reference containing two nil-array failures check these cases. Native tests cover invalid forms, cached helper call sites and virtual ToString instruction limits. Complete overload merging, delegate reflection/alias metadata, other reference arrays/covariance, cyclic array text and source-unit interoperability remain pending. SF and PABCSystem remain partial.
+
+### SF: fluent tuple printing
+
+SF.Pr and Prln for tuples with two through five fields cache the receiver once, use the existing native printer and return that original typed tuple. A nil tuple prints nil and remains a valid nil result. The cached result stays unchanged if a user ToString callback rebinds the source variable while formatting. PrintDelimDefault still controls trailing scalar-style separation.
+
+Two source-compiler fixtures (14 rows) cover all eight declaration headers, returned fields, nil, receiver factories, delimiter changes and source rebinding during output. Original compile probes reject one/six-field tuples and extra arguments; native checks cover these bounds, both names and virtual ToString limits. No VM opcode or public metadata field is added. Explicit generic/static extension invocation, complete field-output families and source-unit/overload interoperability remain pending. SF and PABCSystem remain partial.
+
+Object is now recognized as a builtin type when disambiguating tuple and enumeration declarations. The original source-rebinding fixture exposed the prior misclassification of (Object, Integer); its original program now exercises the corrected typed tuple path.
