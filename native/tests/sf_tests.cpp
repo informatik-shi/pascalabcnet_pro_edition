@@ -148,6 +148,25 @@ int main(){
         abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Eq callback limits must precede output");
     }
+    for(const auto name:{"IMin","IMax","IndexMin","IndexMax"}){
+        error([&]{run("uses SF;begin var values:array of integer;Writeln(values."+std::string(name)+");end.");},"E_NIL");
+        error([&]{run("uses SF;begin var values:=new integer[0];Writeln(values."+std::string(name)+");end.");},"E_ARGUMENT");
+    }
+    for(const auto name:{"IndexMin","IndexMax"})for(int index:{-1,2})
+        error([&]{run("begin var values:=Arr(1,2);Writeln(values."+std::string(name)+"("+std::to_string(index)+"));end.");},"E_RANGE");
+    for(const auto source:{
+        "uses SF;begin var values:=Arr(1,2);Writeln(values.IMin(1));end.",
+        "uses SF;begin var values:=new Object[2];Writeln(values.IMax);end.",
+        "uses SF;type E=(First,Second);begin var values:=Arr(E.First,E.Second);Writeln(values.IMin);end.",
+        "uses SF;begin var values:=Arr(Rec(1,2),Rec(2,3));Writeln(values.IMax);end."})error([&]{abc::compile(source);},"E_TYPE");
+    {
+        const auto program=abc::compile("uses SF,System;type C=class(IComparable<C>) public function CompareTo(other:C):integer;begin while True do begin end;end;end;begin var first:=new C;var second:=new C;Writeln(Arr(first,second).IMin);end.");
+        abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Index comparison callback limits must precede output");
+    }
+    error([&]{run("uses SF,System;type C=class(IComparable<C>) public function CompareTo(other:C):integer:=0;end;begin var values:=new C[2];values[0]:=new C;Writeln(values.IMin);end.");},"E_NIL");
+    try{run("uses SF;begin\nvar values:=Arr(1);var first:=values.IMin;\nvalues:=new integer[0];Writeln(values.IMin);end.");check(false,"Expected reused extrema helper failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && failure.location.line==3 && !failure.russian.empty(),"Cached extrema helpers must retain the current external source location");}
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

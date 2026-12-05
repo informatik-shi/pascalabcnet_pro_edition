@@ -966,15 +966,17 @@
       "line": 255,
       "kind": "function",
       "declaration": "function IMin<T>(Self: array of T): integer; extensionmethod; where T: IComparable<T>;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "rank-one arrays with exact IComparable<T> contract; closed IndexMin/IndexMax helper, first suffix extremum, mutable record receiver by reference and saved best value; native builtins and user public/explicit contracts",
+      "pending": "interface variance, explicit generic invocation and complete source-unit interoperability"
     },
     {
       "line": 261,
       "kind": "function",
       "declaration": "function IMax<T>(Self: array of T): integer; extensionmethod; where T: IComparable<T>;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "rank-one arrays with exact IComparable<T> contract; closed IndexMin/IndexMax helper, first suffix extremum, mutable record receiver by reference and saved best value; native builtins and user public/explicit contracts",
+      "pending": "interface variance, explicit generic invocation and complete source-unit interoperability"
     },
     {
       "line": 267,

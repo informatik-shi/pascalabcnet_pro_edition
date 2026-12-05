@@ -360,6 +360,7 @@ std::span<const Signature> signatures() {
             for (auto source:{Type::word,Type::byte,Type::shortint,Type::smallint,Type::integer,Type::int64,Type::longword,Type::uint64})
                 add("$subrange_integer_cast",{source},target,Function::subrange_integer_cast);
         }
+        add("$array_extrema_bounds",{Type::integer,Type::integer},Type::unit,Function::array_extrema_bounds);
         return entries;
     }();
     return catalog;
@@ -460,6 +461,12 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::array_extrema_bounds){
+        const auto length=std::get<std::int32_t>(arguments[0]),index=std::get<std::int32_t>(arguments[1]);
+        if(!length)throw Error("E_ARGUMENT",location,"Array cannot be empty","Массив не может быть пустым");
+        if(index<0 || index>=length)throw runtime_error(RuntimeError::array_search_index,location);
+        return false;
+    }
     if(function==Function::sf_remin || function==Function::sf_remax){
         const auto& target=std::get<std::shared_ptr<Cell>>(arguments[0]);
         const auto replace=[&]<class T>(){

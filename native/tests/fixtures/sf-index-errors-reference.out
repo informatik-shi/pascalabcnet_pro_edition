@@ -1,0 +1,6 @@
+nil:NullReferenceException
+empty:ArgumentException
+emptyFirst:ArgumentException
+indexLow:ArgumentOutOfRangeException
+indexHigh:ArgumentOutOfRangeException
+1
