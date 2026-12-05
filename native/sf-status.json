@@ -674,8 +674,9 @@
       "line": 143,
       "kind": "function",
       "declaration": "function Dst<T>(Self: sequence of T): sequence of T; extensionmethod := Self.Distinct;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "inferred closed native sequence conversions and lazy Distinct; one-time receiver and eager ArgumentNull-style guard, copied record values/shared reference fields, fixed-array source views and live deferred sources",
+      "pending": "complete explicit generic, mixed overload, element-policy and nongeneric enumeration interoperability"
     },
     {
       "line": 146,
@@ -923,29 +924,33 @@
       "line": 240,
       "kind": "function",
       "declaration": "function ToA<T>(Self: sequence of T): array of T; extensionmethod := Self.ToArray;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "inferred closed native sequence conversions and lazy Distinct; one-time receiver and eager ArgumentNull-style guard, copied record values/shared reference fields, fixed-array source views and live deferred sources",
+      "pending": "complete explicit generic, mixed overload, element-policy and nongeneric enumeration interoperability"
     },
     {
       "line": 243,
       "kind": "function",
       "declaration": "function ToL<T>(Self: sequence of T): List<T>; extensionmethod := Self.ToList;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "inferred closed native sequence conversions and lazy Distinct; one-time receiver and eager ArgumentNull-style guard, copied record values/shared reference fields, fixed-array source views and live deferred sources",
+      "pending": "complete explicit generic, mixed overload, element-policy and nongeneric enumeration interoperability"
     },
     {
       "line": 246,
       "kind": "function",
       "declaration": "function ToHS<T>(Self: sequence of T): HashSet<T>; extensionmethod := Self.ToHashSet;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "inferred closed native sequence conversions and lazy Distinct; one-time receiver and eager ArgumentNull-style guard, copied record values/shared reference fields, fixed-array source views and live deferred sources",
+      "pending": "complete explicit generic, mixed overload, element-policy and nongeneric enumeration interoperability"
     },
     {
       "line": 248,
       "kind": "function",
       "declaration": "function ToSS<T>(Self: sequence of T): SortedSet<T>; extensionmethod := Self.ToSortedSet;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "inferred closed native sequence conversions and lazy Distinct; one-time receiver and eager ArgumentNull-style guard, copied record values/shared reference fields, fixed-array source views and live deferred sources",
+      "pending": "complete explicit generic, mixed overload, element-policy and nongeneric enumeration interoperability"
     },
     {
       "line": 252,

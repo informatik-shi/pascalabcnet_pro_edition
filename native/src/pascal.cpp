@@ -7734,12 +7734,35 @@ private:
         ini_expression(*result,ini,IniMethod::initialize);
         return result;
     }
-    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_text(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result) {
+    std::unique_ptr<hir::Expr> checked_sequence_source(std::unique_ptr<hir::Expr> input) {
+        const auto type=input->type;const auto location=input->location;
+        auto cached=cache_argument(std::move(input));const auto slot=cached->local;
+        const auto nil=[&]{auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::default_value;value->type=type;value->operation="default";value->location=location;return value;};
+        auto test=std::make_unique<hir::Expr>();test->kind=hir::ExprKind::binary;test->type=Type::boolean;test->operation="<>";test->left=std::move(cached);test->right=nil();test->location=location;
+        auto failure=std::make_unique<hir::Expr>();failure->kind=hir::ExprKind::evaluate_then;failure->type=type;failure->location=location;
+        failure->left=std::make_unique<hir::Expr>();failure->left->kind=hir::ExprKind::call;failure->left->location=location;bind_builtin(*failure->left,"$nil_sequence_source","pabcsystem");failure->right=nil();
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::conditional;result->type=type;result->location=location;result->left=std::move(test);result->right=cached_read(slot,location);result->arguments.push_back(std::move(failure));return result;
+    }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_member(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result) {
         const auto& name=source.token.text;
-        if(!imported_units_.contains("sf") || (name!="tos" && name!="jts" && name!="str" && name!="concat"))return {};
+        const bool conversion=name=="toa" || name=="tol" || name=="tohs" || name=="toss" || name=="dst";
+        if(!imported_units_.contains("sf") || (!conversion && name!="tos" && name!="jts" && name!="str" && name!="concat"))return {};
         const auto receiver=result->left->type;
         for(auto owner=receiver;compound(owner);owner=class_parent(module_.types,owner))
             if(declared_member(owner,name))return {};
+        if(conversion){
+            if(!source.arguments.empty())throw Error("E_TYPE",result->location,"SF sequence conversion takes no arguments","Преобразование последовательности SF не принимает аргументов");
+            if(fixed(receiver))result->left=fixed_view(std::move(result->left));
+            if(short_string(receiver))result->left=convert(std::move(result->left),Type::string);
+            adapt_enumerable_member(*result,"toarray");
+            const auto element=sequence_source(result->left->type,result->location).element;tuple_generic_argument(element,result->location);
+            const auto sequence=sequence_type(CompoundKind::sequence,element);
+            result->arguments.push_back(checked_sequence_source(convert(std::move(result->left),sequence)));
+            if(name=="toss")return sorted_set_expression(sequence_type(CompoundKind::sorted_set,element),SortedSetMethod::construct_source,std::move(result->arguments),result->location);
+            if(name=="dst")(void)bind_sequence_set(*result,"distinct","pabcsystem");
+            else (void)bind_sequence_conversion(*result,name=="toa" ? "toarray" : name=="tol" ? "tolist" : "tohashset","pabcsystem");
+            return std::move(result);
+        }
         if(name=="tos" && source.arguments.empty()){
             if(!boxed_object(receiver,result->location) && !object_payload_type(receiver))throw Error("E_UNSUPPORTED",result->location,
                 "SF.ToS Object conversion is not implemented for this type","Преобразование в Object для SF.ToS этого типа ещё не перенесено");
@@ -7752,7 +7775,7 @@ private:
         if((name=="tos" && source.arguments.size()!=1) || (name=="jts" && source.arguments.size()>1)
             || (name=="str" && !source.arguments.empty()))throw Error("E_TYPE",result->location,
                 "Wrong SF sequence-text argument count","Неверное число аргументов строковой обёртки последовательности SF");
-        if(fixed(receiver))throw Error("E_TYPE",result->location,"SF sequence text requires a dynamic source","Для строковой обёртки SF нужен динамический источник");
+        if(fixed(receiver))result->left=fixed_view(std::move(result->left));
         if(short_string(receiver))result->left=convert(std::move(result->left),Type::string);
         adapt_enumerable_member(*result,"jointostring");
         const auto element=sequence_source(result->left->type,result->location).element;
@@ -7994,7 +8017,7 @@ private:
             }
             if(enum_static_member(*result,source))break;
             if(!result->left)result->left=expression(*source.left);
-            if(auto text=bind_sf_text(source,result))return text;
+            if(auto member=bind_sf_member(source,result))return member;
             if(imported_units_.contains("sf") && source.token.text=="len" && fixed(result->left->type))
                 throw Error("E_TYPE",result->location,"SF.Len requires a dynamic array or String","Для SF.Len нужен динамический массив или String");
             if(fixed(result->left->type)&&source.token.text=="clone"){if(!source.arguments.empty())throw Error("E_TYPE",result->location,"Fixed array Clone takes no arguments");const auto owner=result->left->type;std::vector<std::unique_ptr<hir::Expr>> args;args.push_back(std::move(result->left));return fixed_expression(owner,FixedMethod::copy_value,std::move(args),result->location);}

@@ -110,6 +110,16 @@ int main(){
         abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"ToS callback limits must precede output");
     }
+    for(const auto name:{"ToA","ToL","ToHS","ToSS","Dst"}){
+        error([&]{run("uses SF;begin var values:array of integer;var result:=values."+std::string(name)+";end.");},"E_ARGUMENT");
+        error([&]{abc::compile("uses SF;begin var values:=Arr(1,2);var result:=values."+std::string(name)+"(nil);end.");},"E_TYPE");
+        error([&]{abc::compile("uses SF;begin var values:array of ^integer;var result:=values."+std::string(name)+";end.");},"E_TYPE");
+    }
+    {
+        const auto program=abc::compile("uses SF;begin var result:=Range(1,1000).ToA;end.");
+        abc::ExecutionOptions options;options.instruction_limit=40;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");
+    }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }
