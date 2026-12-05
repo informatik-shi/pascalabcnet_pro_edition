@@ -88,6 +88,7 @@ int comparison_impl(Values& values,Type type,const Value& a,const Value& b,bool 
  if(type==Type::string){if(ordinal_strings)return compare_strings(a,b);if(an)throw runtime_error(RuntimeError::nil_reference,values.location);if(bn)return 1;return ordinal_strings ? compare_strings(a,b) : compare_culture_strings(string_text(a),string_text(b),values.location,options);}
  if(compound(type) && !enumeration(values.program,type)){
   const auto& shape=type_info(values.program,type);
+  if(shape.kind==CompoundKind::new_set)unsupported(values.location);
   if(shape.kind==CompoundKind::boxed_object){
    if(an)throw runtime_error(RuntimeError::nil_reference,values.location);if(bn)return 1;
    if(values.equal(a,b))return 0;

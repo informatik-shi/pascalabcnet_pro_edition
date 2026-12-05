@@ -30,6 +30,7 @@
 #include "optional_attribute.hpp"
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <type_traits>
 #include <algorithm>
 #include <limits>
@@ -440,18 +441,23 @@ std::u16string format_field(const Value& value, std::int32_t width, std::optiona
         if (*digits==INT32_MIN) throw runtime_error(RuntimeError::integer_overflow,location);
         const auto precision=*digits<0 ? -*digits : *digits;
         if (static_cast<std::size_t>(precision)>limit-2) throw runtime_error(RuntimeError::string_limit,location);
-        std::string bytes(static_cast<std::size_t>(precision)+512,'\0');
-        const auto converted=std::to_chars(bytes.data(),bytes.data()+bytes.size(),(std::holds_alternative<float>(value) ? static_cast<double>(std::get<float>(value)) : std::get<double>(value)),std::chars_format::fixed,precision);
-        if (converted.ec!=std::errc{}) throw runtime_error(RuntimeError::number_format,location);
-        text=from_utf8(std::string_view(bytes.data(),static_cast<std::size_t>(converted.ptr-bytes.data())));
+        const auto number=std::holds_alternative<float>(value) ? static_cast<double>(std::get<float>(value)) : std::get<double>(value);
+        if(!std::isfinite(number)){
+            const std::array<Value,1> arguments{value};text=std::get<std::u16string>(*stdlib::invoke_text(stdlib::Function::float_to_str,arguments,location));
+        }else{
+            std::string bytes(static_cast<std::size_t>(precision)+512,'\0');
+            const auto converted=std::to_chars(bytes.data(),bytes.data()+bytes.size(),number,std::chars_format::fixed,precision);
+            if (converted.ec!=std::errc{}) throw runtime_error(RuntimeError::number_format,location);
+            text=from_utf8(std::string_view(bytes.data(),static_cast<std::size_t>(converted.ptr-bytes.data())));
+            if(text.size()>1 && text.front()==u'-' && std::all_of(text.begin()+1,text.end(),[](char16_t ch){return ch==u'0' || ch==u'.';}))text.erase(text.begin());
+        }
     } else if (const auto* big=std::get_if<BigInteger>(&value)) text=checked_big(location,[&]{return from_utf8(big->text());});
     else if (const auto* string=std::get_if<std::u16string>(&value)) text=*string;
     else if (std::holds_alternative<NilString>(value)) text=u"nil";
     else if (const auto* ch=std::get_if<char16_t>(&value)) text+=*ch;
     else if (const auto* flag=std::get_if<bool>(&value)) text=*flag ? u"True" : u"False";
     else if (std::holds_alternative<double>(value) || std::holds_alternative<float>(value)) {
-        const std::array<Value,1> arguments{value};
-        text=std::get<std::u16string>(*stdlib::invoke_text(stdlib::Function::float_to_str,arguments,location));
+        text=format_scalar(value,location);
     } else text=std::visit([&](const auto& n)->std::u16string {
         using T=std::decay_t<decltype(n)>;
         if constexpr (std::is_integral_v<T> && !std::is_same_v<T,bool> && !std::is_same_v<T,char16_t>) {

@@ -29,7 +29,7 @@ enum class Function {
     socket_server, socket_client, socket_accept, socket_connect, socket_send, socket_receive, socket_close,
     send_command, request_command, eval_int, eval_real, eval_boolean, eval_string, show_message,
     translate_message, slice_from, slice_to, slice_validate, slice_count, nil_sequence_source, contains_reference_types, string_slice_assignment, string_slice,
-    framework_float_parse, framework_float_try_parse, sf_remin, sf_remax, array_extrema_bounds, empty_sequence
+    framework_float_parse, framework_float_try_parse, sf_remin, sf_remax, array_extrema_bounds, empty_sequence, minmax_params_count
 };
 inline bool typed_utils_eval(Function function) {
     return function>=Function::eval_int && function<=Function::eval_string;

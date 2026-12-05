@@ -1,0 +1,4 @@
+NaN|NaN|Infinity|-Infinity
+NaN|Infinity|-Infinity
+     NaN|  Infinity| -Infinity
+not-number|plus-inf|minus-inf

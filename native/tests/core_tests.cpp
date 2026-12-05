@@ -5044,8 +5044,9 @@ void print_extensions_library() {
     const std::string nl="\n";
 #endif
     result("begin var a:=1.Print;var b:=2.Println;Writeln(a,' ',b);PrintDelimDefault:='|';'abc'.Print;True.Println;var s:string:=nil;Writeln(s.Print=nil);s.Println;end.","1 2\n1 2\nabc|True\nnil|True\nnil\n");
-    result("begin var b:byte:=255;var w:longword:=4294967295;var u:uint64:=18446744073709551615;var x:=b.Print;var y:=w.Print;var z:=u.Print;Writeln;Writeln(x,' ',y,' ',z);Writeln(int64(9223372036854775807).Print);end.","255 -1 -1 \n255 -1 -1\n9223372036854775807 9223372036854775807\n");
-    {const auto p=abc::compile("begin var w:longword;var x:=w.Print;var u:uint64;var y:=u.Println;end.");require(p.locals[p.locals.size()-1].type==abc::Type::integer && p.locals[p.locals.size()-3].type==abc::Type::integer,"Unsigned Print uses the source integer overload and has a known integer result");}
+    result("begin Writeln(int64(9223372036854775807).Print);end.","9223372036854775807 9223372036854775807\n");
+    for(const auto scalar:{"byte","shortint","smallint","word","longword","uint64","single"})for(const auto name:{"Print","Println"})
+        compile_error("begin var value:"+std::string(scalar)+";var result:=value."+name+";end.","E_TYPE");
     result("begin var s:=Seq(1,2,3);var same:=s.Print('|');Writeln;Writeln(same=s,' ',same.Sum);s.Println;Seq('a','b').Println;Arr('x','y').Print;Writeln;end.","1|2|3\nTrue 6\n1 2 3\nab\nxy\n");
     result("begin var s:=new HashSet<integer>(Arr(1,2,3));var q:=s.Println;Writeln(q.Count);var a:=[3,1,2];a.Println('|');a.PrintLines;Writeln(a);end.","1 2 3\n3\n3|1|2\n3"+nl+"1"+nl+"2\n{3,1,2}\n");
     result("begin Seq(1,2).Print(nil);Writeln;var empty:=new integer[0];empty.Print;empty.Println;empty.PrintLines;PrintDelimDefault:=nil;Seq(4,5).Println;6.Print;end.","1nil2\n\n\n4nil5\n6nil");
@@ -6167,8 +6168,8 @@ void text_library() {
     result("begin writeln(StrToReal('.5'),' ',StrToReal('5.'),' ',StrToReal('1e-999'),' ',StrToReal('3e-324')>0); end.", "0.5 5 0 True\n");
     result("begin writeln(StrToReal('0e999999999')=0,' ',StrToReal('-1e-999')=0); end.", "True True\n");
     result("begin writeln(FloatToStr(1.25),' ',FloatToStr(-0.5),' ',FloatToStr(1000000.0)); end.", "1.25 -0.5 1000000\n");
-    result("begin writeln(FloatToStr(0.0001),' ',FloatToStr(0.00001),' ',FloatToStr(1e16),' ',FloatToStr(1e17)); end.", "0.0001 1E-05 10000000000000000 1E+17\n");
-    result("begin writeln(FloatToStr(-0.0),' ',FloatToStr(1.2345678901234567)); end.", "-0 1.2345678901234567\n");
+    result("begin writeln(FloatToStr(0.0001),' ',FloatToStr(0.00001),' ',FloatToStr(1e16),' ',FloatToStr(1e17)); end.", "0.0001 1E-05 1E+16 1E+17\n");
+    result("begin writeln(FloatToStr(-0.0),' ',FloatToStr(1.2345678901234567)); end.", "0 1.23456789012346\n");
     result("begin writeln(StrToInt(IntToStr(MaxInt))=MaxInt,' ',StrToInt64(IntToStr(MaxInt64))=MaxInt64,' ',StrToReal(FloatToStr(MinReal))=MinReal); end.", "True True True\n");
     result("begin var s: string; Readln(s); Writeln(StrToInt64(s)); end.", "42\n", std::string("42 \0\0\n", 6));
     result("begin var s: string; Readln(s); Writeln(StrToReal(s)); end.", "1.5\n", std::string("1.5 \0\n", 6));

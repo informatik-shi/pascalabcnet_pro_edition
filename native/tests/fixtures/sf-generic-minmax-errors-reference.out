@@ -1,0 +1,6 @@
+empty:ArgumentException
+emptyText:ArgumentException
+missing:NullReferenceException
+missingText:NullReferenceException
+noArgs:ArgumentException
+literalText:True

@@ -7763,6 +7763,38 @@ private:
         ini_expression(*result,ini,IniMethod::initialize);
         return result;
     }
+    ABC_PASCAL_NOINLINE std::size_t generic_minmax_routine(Type element,bool maximum,SourceLocation location){
+        const auto key=std::pair{element,maximum};if(const auto found=generic_minmax_routines_.find(key);found!=generic_minmax_routines_.end())return found->second;
+        if(element==Type::unit || element==Type::nil || element==Type::invalid)throw Error("E_TYPE",location,
+            "Generic Min/Max require a known non-void type","Для обобщённых Min/Max нужен известный тип, отличный от void");
+        tuple_generic_argument(element,location);
+        if(module_.routines.size()>=256 || module_.locals.size()+9>4096)throw Error("E_LIMIT",location,"Generic Min/Max helper limit exceeded","Превышен лимит оболочек обобщённых Min/Max");
+        const auto array=sequence_type(CompoundKind::array,element),owner=comparison_type(CompoundKind::comparer,element),policy=comparison_type(CompoundKind::comparer_interface,element);
+        hir::RoutineBody helper;helper.signature.name=std::string("$stdlib.generic_")+(maximum ? "max_" : "min_")+std::to_string(static_cast<unsigned>(element));helper.signature.result=element;
+        const auto local=[&](Type type){const auto slot=module_.locals.size();module_.locals.push_back({"$generic_extrema",type,false});helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;};
+        const auto assign=[&](std::size_t slot,auto expression){hir::Stmt statement;statement.kind=hir::StmtKind::assign;statement.location=location;statement.local=slot;statement.expression=std::move(expression);return statement;};
+        const auto literal=[&](bool value){auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::literal;result->type=Type::boolean;result->value=value;result->location=location;return result;};
+        const auto binary=[&](std::string operation,auto left,auto right){auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::binary;value->operation=std::move(operation);value->location=location;value->left=std::move(left);value->right=std::move(right);return bind_binary(std::move(value));};
+        const auto self=local(array),best=local(element),have=local(Type::boolean),item=local(element),iterator=local(array),index=local(Type::integer),version=local(Type::int64),comparer=local(policy);
+        helper.signature.parameters={{self,array,false,true}};helper.signature.result_local=best;
+        hir::Stmt guard;guard.kind=hir::StmtKind::call;guard.location=location;guard.expression=std::make_unique<hir::Expr>();guard.expression->kind=hir::ExprKind::call;guard.expression->location=location;
+        auto length=std::make_unique<hir::Expr>();length->kind=hir::ExprKind::length;length->type=Type::integer;length->location=location;length->local=1;length->left=cached_read(self,location);guard.expression->arguments.push_back(std::move(length));bind_builtin(*guard.expression,maximum ? "$max_params_count" : "$min_params_count","pabcsystem");helper.body.statements.push_back(std::move(guard));
+        auto initial=std::make_unique<hir::Expr>();initial->kind=hir::ExprKind::default_value;initial->type=element;initial->operation="default";initial->location=location;helper.body.statements.push_back(assign(best,std::move(initial)));helper.body.statements.push_back(assign(have,literal(false)));
+        auto create=std::make_unique<hir::Expr>();create->kind=hir::ExprKind::comparer_create;create->type=owner;create->location=location;helper.body.statements.push_back(assign(comparer,convert(std::move(create),policy)));
+        auto comparison=std::make_unique<hir::Expr>();comparison->kind=hir::ExprKind::interface_call;comparison->type=Type::integer;comparison->operation_type=policy;comparison->location=location;comparison->left=cached_read(comparer,location);comparison->arguments.push_back(cached_read(item,location));comparison->arguments.push_back(cached_read(best,location));
+        auto zero=std::make_unique<hir::Expr>();zero->kind=hir::ExprKind::literal;zero->type=Type::integer;zero->value=std::int32_t{0};zero->location=location;
+        auto replace=std::make_unique<hir::Stmt>();replace->statements.push_back(assign(best,cached_read(item,location)));replace->statements.push_back(assign(have,literal(true)));
+        hir::Stmt choose;choose.kind=hir::StmtKind::conditional;choose.location=location;choose.expression=cached_read(have,location);choose.body=std::make_unique<hir::Stmt>();choose.body->kind=hir::StmtKind::conditional;choose.body->location=location;choose.body->expression=binary(maximum ? ">" : "<",std::move(comparison),std::move(zero));choose.body->body=std::move(replace);
+        choose.alternative=std::make_unique<hir::Stmt>();choose.alternative->statements.push_back(assign(best,cached_read(item,location)));choose.alternative->statements.push_back(assign(have,literal(true)));
+        const bool reference=element==Type::string || element==Type::text_file || element==Type::type_descriptor
+            || (compound(element) && info(element,location).kind!=CompoundKind::record
+                && info(element,location).kind!=CompoundKind::enumeration && info(element,location).kind!=CompoundKind::new_set);
+        hir::Stmt loop;loop.kind=hir::StmtKind::foreach_loop;loop.location=location;loop.expression=cached_read(self,location);loop.target=cached_read(item,location);loop.sequence_local=iterator;loop.index_local=index;loop.version_local=version;
+        if(reference){loop.body=std::make_unique<hir::Stmt>();loop.body->kind=hir::StmtKind::conditional;loop.body->location=location;auto empty=std::make_unique<hir::Expr>();empty->kind=hir::ExprKind::default_value;empty->type=element;empty->operation="default";empty->location=location;loop.body->expression=binary("<>",cached_read(item,location),std::move(empty));loop.body->body=std::make_unique<hir::Stmt>(std::move(choose));}
+        else loop.body=std::make_unique<hir::Stmt>(std::move(choose));helper.body.statements.push_back(std::move(loop));
+        hir::Stmt finish;finish.kind=hir::StmtKind::return_stmt;finish.location=location;finish.expression=cached_read(best,location);helper.body.statements.push_back(std::move(finish));
+        const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));generic_minmax_routines_.emplace(key,id);return id;
+    }
     ABC_PASCAL_NOINLINE std::size_t array_extrema_routine(Type array,bool maximum,bool reverse,bool default_start,SourceLocation location){
         const auto key=std::tuple{array,maximum,reverse,default_start};if(const auto found=array_extrema_routines_.find(key);found!=array_extrema_routines_.end())return found->second;
         const bool list=info(array,location).kind==CompoundKind::list;
@@ -11646,6 +11678,14 @@ private:
         }
         if(name=="arr" && standard_call)return explicit_array_factory(source);
         if(name=="seq" && standard_call)return explicit_sequence_factory(source);
+        if((name=="min" || name=="max") && standard_call){
+            if(source.type_arguments.size()!=1)throw Error("E_TYPE",source.token.location,"Generic Min/Max require one type argument","Обобщённым Min/Max нужен один аргумент типа");
+            const auto element=resolve_type(*source.type_arguments.front()),array=sequence_type(CompoundKind::array,element);const auto id=generic_minmax_routine(element,name=="max",source.token.location);
+            auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=element;result->local=id;result->location=source.token.location;
+            auto values=std::make_unique<hir::Expr>();values->kind=hir::ExprKind::array_literal;values->type=array;values->location=source.token.location;
+            for(const auto& syntax:source.arguments){auto value=expression(*syntax,element);if(source.arguments.size()==1 && value->type==array){result->arguments.push_back(std::move(value));return result;}values->arguments.push_back(convert(std::move(value),element));}
+            result->arguments.push_back(std::move(values));return result;
+        }
         if(qualified && source.left && array_type_name(*source.left) && (name=="indexof" || name=="lastindexof")){std::vector<Type> declared;for(const auto& type:source.type_arguments)declared.push_back(resolve_type(*type));auto result=std::make_unique<hir::Expr>();result->location=source.token.location;if(bind_system_array_search(*result,source,declared))return result;}
         if((name=="sort" || name=="sortdescending") && (standard_call || qualified)){
             const bool unit_call=qualified && source.left && source.left->kind==SyntaxExprKind::name && !lookup(source.left->token) && (source.left->token.text=="pabcsystem" || (source.left->token.text=="arrays" && imported_units_.contains("arrays")));
@@ -13011,7 +13051,8 @@ private:
             (void)print_matrix_format();(void)print_delimiter();result.arguments.push_back(std::move(result.left));result.arguments.push_back(extra ? convert(expression(argument(0)),Type::integer) : literal(Type::integer,std::int32_t{real ? 7 : 4}));if(real)result.arguments.push_back(extra>1 ? convert(expression(argument(1)),Type::integer) : literal(Type::integer,std::int32_t{2}));finish(real ? PrintMethod::matrix_real : PrintMethod::matrix,receiver);return true;
         }
         if(member && !extra && explicit_element==Type::invalid && name!="printlines" && (numeric(receiver) || receiver==Type::character || receiver==Type::boolean || receiver==Type::string)){
-            Type self=receiver;if(small_integer(self))self=Type::integer;else if(self==Type::single)self=Type::real;
+            if(receiver==Type::single || small_integer(receiver) || receiver==Type::longword || receiver==Type::uint64)throw Error("E_TYPE",result.location,"Print/Println do not define an extension for this scalar type");
+            const Type self=receiver;
             (void)print_delimiter();result.arguments.push_back(convert(std::move(result.left),self));finish(name=="print" ? PrintMethod::scalar_print : PrintMethod::scalar_println,self);return true;
         }
         if(receiver!=Type::string && (!compound(receiver) || (info(receiver,result.location).kind!=CompoundKind::sequence && !enumerable_collection(info(receiver,result.location)))))return false;
@@ -14312,6 +14353,7 @@ private:
     std::map<std::size_t,std::size_t> builtin_routines_;
     std::map<std::string,std::size_t> console_input_routines_;
     std::map<std::pair<Type,bool>,std::size_t> sf_output_routines_;
+    std::map<std::pair<Type,bool>,std::size_t> generic_minmax_routines_;
     std::map<std::tuple<Type,bool,bool,bool>,std::size_t> array_extrema_routines_;
     std::map<std::pair<Type,bool>,std::size_t> sf_array_procedures_;
     std::map<std::tuple<Type,Type,Type>,std::size_t> aggregate_routines_;

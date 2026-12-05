@@ -186,7 +186,7 @@ std::string format(const Value& value, const Instruction& instruction) {
     else if (const auto* small_value = std::get_if<std::int16_t>(&value)) result = std::to_chars(buffer, buffer + sizeof buffer, *small_value);
     else if (const auto* unsigned32 = std::get_if<std::uint32_t>(&value)) result = std::to_chars(buffer, buffer + sizeof buffer, *unsigned32);
     else if (const auto* unsigned64 = std::get_if<std::uint64_t>(&value)) result = std::to_chars(buffer, buffer + sizeof buffer, *unsigned64);
-    else if(std::holds_alternative<float>(value)){const std::array<Value,1> args{value};return to_utf8(std::get<std::u16string>(*stdlib::invoke_text(stdlib::Function::float_to_str,args,instruction.location)));}
+    else if(std::holds_alternative<float>(value) || std::holds_alternative<double>(value))return to_utf8(format_scalar(value,instruction.location));
     else result = std::to_chars(buffer, buffer + sizeof buffer, std::get<double>(value));
     if (result.ec != std::errc{}) trap(instruction, RuntimeError::number_format);
     return {buffer, result.ptr};

@@ -366,6 +366,8 @@ std::span<const Signature> signatures() {
         add("$nil_sequence_function",{},Type::unit,Function::nil_sequence_source);
         add("$nil_result_selector",{},Type::unit,Function::nil_sequence_source);
         add("$empty_sequence",{},Type::unit,Function::empty_sequence);
+        add("$min_params_count",{Type::integer},Type::unit,Function::minmax_params_count);
+        add("$max_params_count",{Type::integer},Type::unit,Function::minmax_params_count);
         return entries;
     }();
     return catalog;
@@ -467,6 +469,12 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
     if(function==Function::empty_sequence)throw runtime_error(RuntimeError::sequence_empty,location);
+    if(function==Function::minmax_params_count){
+        if(std::get<std::int32_t>(arguments[0])<=0){const bool maximum=signature.name=="$max_params_count";
+            throw Error("E_ARGUMENT",location,maximum ? "Max requires at least one value" : "Min requires at least one value",
+                maximum ? "Для Max нужно хотя бы одно значение" : "Для Min нужно хотя бы одно значение");}
+        return false;
+    }
     if(function==Function::array_extrema_bounds){
         const auto length=std::get<std::int32_t>(arguments[0]),index=std::get<std::int32_t>(arguments[1]);
         if(!length){
@@ -568,10 +576,10 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     }
     default:break;
     }
+    if(function==Function::float_to_str)
+        return localize_number(format_scalar(arguments[0],location),pabc_number_settings(context.values),location);
     if (context.values.pabc_number_format) {
         const auto& format=pabc_number_settings(context.values);
-        if (function==Function::float_to_str)
-            return localize_number(format_scalar(arguments[0],location),format,location);
         if (function==Function::str_to_real && arguments.size()==1)
             return parse_provider_real(arguments[0],format,location);
     }

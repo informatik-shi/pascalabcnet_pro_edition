@@ -462,6 +462,25 @@ int main(){
         error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().find("done")==std::string::npos,"SF tuple printing must retain virtual ToString instruction limits");
     }
     error([&]{abc::compile("uses SF;type Choice=(FunI=2,FunR=4);begin end.");},"E_TYPE");
+    for(const auto name:{"Min","Max"}){
+        error([&]{run("begin var result:="+std::string(name)+"&<integer>();end.");},"E_ARGUMENT");
+        for(const auto type:{"integer","string"}){
+            error([&]{run("begin var result:="+std::string(name)+"&<"+type+">(new "+type+"[0]);end.");},"E_ARGUMENT");
+            error([&]{run("begin var missing:array of "+std::string(type)+";var result:="+name+"&<"+type+">(missing);end.");},"E_NIL");
+        }
+        error([&]{abc::compile("begin var result:="+std::string(name)+"&<integer>(nil);end.");},"E_TYPE");
+        error([&]{abc::compile("begin var result:="+std::string(name)+"&<integer,integer>(1,2);end.");},"E_TYPE");
+    }
+    error([&]{run("type Plain=record value:integer;end;begin var a,b:Plain;var result:=Min&<Plain>(a,b);end.");},"E_COMPARE");
+    error([&]{run("type Values=set of integer;begin var first:Values:=[1];var second:Values:=[2];var result:=Min&<Values>(first,second);end.");},"E_COMPARE");
+    check(run("type Values=set of integer;begin var first:Values:=[1];var same:=Min&<Values>(first);Writeln(same=first);end.")=="True\n","Single-value generic Min must return a known noncomparable value without invoking comparison");
+    {
+        const auto program=abc::compile("type Item=class(IComparable<Item>) public function CompareTo(other:Item):integer;begin while True do begin end;end;end;begin var first:=new Item;var second:=new Item;Writeln(Min&<Item>(first,second));end.");
+        abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Generic Min must retain user CompareTo instruction limits");
+    }
+    try{run("begin\nWriteln(Min&<integer>(1,2));var missing:array of integer;\nWriteln(Min&<integer>(missing));end.");check(false,"Expected reused generic Min failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_NIL" && failure.location.line==3 && !failure.russian.empty(),"Cached generic Min helpers must retain the current external source site");}
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <limits>
 #include <type_traits>
 
@@ -133,6 +134,11 @@ template<class Float=double> Float parse_decimal(std::u16string_view source, std
 }
 
 std::u16string format_number(const Value& value, SourceLocation location) {
+    if(std::holds_alternative<double>(value) || std::holds_alternative<float>(value)){
+        const auto number=std::holds_alternative<double>(value) ? std::get<double>(value) : static_cast<double>(std::get<float>(value));
+        if(std::isnan(number))return u"NaN";
+        if(std::isinf(number))return number<0 ? u"-Infinity" : u"Infinity";
+    }
     char buffer[128];
     std::to_chars_result converted;
     if (const auto* n = std::get_if<std::int32_t>(&value)) converted = std::to_chars(buffer, buffer + sizeof buffer, *n);

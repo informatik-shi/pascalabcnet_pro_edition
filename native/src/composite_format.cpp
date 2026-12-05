@@ -372,7 +372,7 @@ std::u16string format_legacy_float(const Value& value,SourceLocation location) {
     return general_digits(decimal_digits(value,location,768),precision,u'E',{},location);
 }
 std::u16string format_scalar(const Value& value,SourceLocation location) {
-    if (floating(value)) return general_float(value,0,'E',location);
+    if (floating(value)) return format_legacy_float(value,location);
     return format_field(value,0,std::nullopt,location);
 }
 std::u16string localize_number(std::u16string_view input,const NumberFormatSettings& format,SourceLocation location) {
