@@ -379,6 +379,8 @@ std::span<const Signature> signatures() {
         add("$vector_integer_value",{Type::real,Type::integer},Type::integer,Function::vector_integer_value);
         add("$vector_slice_range",{Type::integer,Type::integer,Type::integer},Type::unit,Function::vector_slice_range);
         add("$vector_nonempty",{Type::integer},Type::unit,Function::vector_nonempty);
+        add("$vector_operator_lengths",{Type::integer,Type::integer},Type::unit,Function::vector_operator_lengths);
+        add("$vector_divisor",{Type::real},Type::unit,Function::vector_divisor);
         return entries;
     }();
     return catalog;
@@ -479,6 +481,12 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::vector_operator_lengths){
+        const auto a=std::get<std::int32_t>(arguments[0]),b=std::get<std::int32_t>(arguments[1]);
+        if(a!=b)throw Error("E_ARGUMENT",location,"Vector length mismatch: "+std::to_string(a)+" vs "+std::to_string(b),"Несоответствие длины векторов: "+std::to_string(a)+" и "+std::to_string(b));
+        return std::int32_t{0};
+    }
+    if(function==Function::vector_divisor){if(std::get<double>(arguments[0])==0.0)throw Error("E_DIV_ZERO",location,"Division by zero in Vector / scalar","Деление на ноль при делении вектора на скаляр");return std::int32_t{0};}
     if(function==Function::vector_nonempty){if(std::get<std::int32_t>(arguments[0])==0)throw Error("E_ARGUMENT",location,"Vector is empty","Вектор пуст");return std::int32_t{0};}
     if(function==Function::ml_label_integer || function==Function::vector_integer_value){
         const auto value=std::get<double>(arguments[0]);const auto integer=checked_integer(round_even(value),location);

@@ -8,6 +8,7 @@ struct VectorBinding {
     std::vector<std::size_t> constructors;
     std::map<std::string,std::size_t> methods;
     std::map<std::string,std::vector<std::size_t>> additional_overloads;
+    std::map<std::string,std::vector<std::size_t>> operators;
     std::vector<PropertyMetadata> properties,static_properties;
 };
 struct VectorLibraryTypes {Type transform,predicate,indexed_predicate,indices,values_sequence;};

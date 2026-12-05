@@ -1,0 +1,20 @@
+ArgumentException|Несоответствие длины векторов: 1 и 2
+ArgumentException|Несоответствие длины векторов: 1 и 2
+ArgumentException|Несоответствие длины векторов: 1 и 2
+ArgumentException|Несоответствие длины векторов: 1 и 2
+DivideByZeroException|Деление на ноль при делении вектора на скаляр
+DivideByZeroException|Деление на ноль при делении вектора на скаляр
+NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+ArgumentException|Vector length mismatch: 1 vs 2
+ArgumentException|Vector length mismatch: 1 vs 2
+ArgumentException|Vector length mismatch: 1 vs 2
+ArgumentException|Vector length mismatch: 1 vs 2
+DivideByZeroException|Division by zero in Vector / scalar
+DivideByZeroException|Division by zero in Vector / scalar
+NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.

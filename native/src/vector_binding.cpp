@@ -49,7 +49,7 @@ struct Builder {
 };
 }
 VectorBinding make_vector_binding(hir::Module& module,Type owner,Type reals,Type integers,Type builder,VectorLibraryTypes callbacks,SourceLocation at){
-    if(module.types.size()>=1024 || module.routines.size()+40>256 || module.locals.size()+160>4096)throw Error("E_LIMIT",at,"Vector binding resource limit exceeded","Превышен лимит ресурсов типа Vector");
+    if(module.types.size()>=1024 || module.routines.size()+50>256 || module.locals.size()+220>4096)throw Error("E_LIMIT",at,"Vector binding resource limit exceeded","Превышен лимит ресурсов типа Vector");
     VectorBinding result;result.owner=owner;
     const auto format=module.locals.size();module.locals.push_back({"$static_field_"+std::string(vector_class_name)+"_$defaultformat",Type::string,true});const auto state=module.locals.size();module.locals.push_back({"$static_state_"+std::to_string(static_cast<unsigned>(result.owner)),Type::boolean,true});Builder b{module,at,result.owner,reals,builder,format,state};
     auto initializer=b.routine("initialize",Type::unit,{},false);initializer.signature.name="$initialize_static_"+std::to_string(static_cast<unsigned>(result.owner));hir::Stmt initialize;initialize.kind=hir::StmtKind::conditional;initialize.location=at;initialize.expression=b.binary("=",b.read(state),b.literal(Type::boolean,false),Type::boolean);initialize.body=std::make_unique<hir::Stmt>();initialize.body->statements.push_back(b.assign(b.read(state),b.literal(Type::boolean,true)));initialize.body->statements.push_back(b.assign(b.read(format),b.text(u"smart")));initializer.body.statements.push_back(std::move(initialize));b.initialize=b.add(std::move(initializer));module.static_classes.push_back({result.owner,state,b.initialize,{{"$defaultformat",format,MemberAccess::private_member}}});
@@ -141,6 +141,29 @@ VectorBinding make_vector_binding(hir::Module& module,Type owner,Type reals,Type
     positive.body->statements.push_back(b.loop(normalize_index,b.length(b.data(normalize_self)),std::move(normalize_steps)));normalize.body.statements.push_back(std::move(positive));normalize.body.statements.push_back(b.returned(b.read(normalize_self)));result.methods["normalize"]=b.add(std::move(normalize));
     auto normalized=b.routine("normalized",result.owner,{});const auto copy=b.local(normalized,result.owner);auto cloned=b.node(hir::ExprKind::user_call,result.owner);cloned->local=result.methods.at("clone");cloned->arguments.push_back(b.read(normalized.signature.parameters[0].local));normalized.body.statements.push_back(b.assign(b.read(copy),std::move(cloned)));
     auto normalized_call=b.node(hir::ExprKind::user_call,result.owner);normalized_call->local=result.methods.at("normalize");normalized_call->arguments.push_back(b.read(copy));normalized.body.statements.push_back(b.call(std::move(normalized_call)));normalized.body.statements.push_back(b.returned(b.read(copy)));result.methods["normalized"]=b.add(std::move(normalized));
+    // Closed operator helpers leave operand evaluation in the caller and run
+    // element arithmetic in typed HIR under VM cancellation and budgets.
+    for(unsigned mode=0;mode<10;++mode){
+        const bool pair=mode<2 || mode==5 || mode==6,mutating=mode>=5 && mode<=7,scalar_first=mode==3 || mode==9;
+        const std::string op=mode==0 || mode==8 || mode==9 ? "+" : mode==1 ? "-" : mode==4 ? "/" : mode==5 ? "+=" : mode==6 ? "-=" : mode==7 ? "*=" : "*";
+        auto routine=b.routine("operator."+std::to_string(mode),result.owner,{{scalar_first ? Type::real : result.owner,"a"},{pair || scalar_first ? result.owner : Type::real,"b"}},false);
+        const auto first=routine.signature.parameters[0].local,second=routine.signature.parameters[1].local,source=scalar_first ? second : first,scalar=scalar_first ? first : second;
+        const auto destination=b.local(routine,result.owner),i=b.local(routine,Type::integer);
+        if(mode==4){std::vector<Expr> args;args.push_back(b.read(scalar));routine.body.statements.push_back(b.call(b.builtin("$vector_divisor",std::move(args))));}
+        if(pair){std::vector<Expr> lengths;lengths.push_back(b.length(b.data(first)));lengths.push_back(b.length(b.data(second)));routine.body.statements.push_back(b.call(b.builtin("$vector_operator_lengths",std::move(lengths))));}
+        if(mutating)routine.body.statements.push_back(b.assign(b.read(destination),b.read(source)));
+        else{auto value=b.node(hir::ExprKind::class_construct,result.owner);value->local=result.constructors[0];value->arguments.push_back(b.length(b.data(source)));routine.body.statements.push_back(b.assign(b.read(destination),std::move(value)));}
+        std::optional<std::size_t> inverse;
+        if(mode==4){inverse=b.local(routine,Type::real);routine.body.statements.push_back(b.assign(b.read(*inverse),b.binary("/",b.literal(Type::real,1.0),b.read(scalar),Type::real)));}
+        routine.body.statements.push_back(b.assign(b.read(i),b.integer(0)));
+        Expr value;
+        if(pair)value=b.binary(mode==1 || mode==6 ? "-" : "+",b.index(b.data(first),b.read(i)),b.index(b.data(second),b.read(i)),Type::real);
+        else if(mode==2 || mode==3)value=b.binary("*",b.read(scalar),b.index(b.data(source),b.read(i)),Type::real);
+        else if(mode==4)value=b.binary("*",b.index(b.data(source),b.read(i)),b.read(*inverse),Type::real);
+        else value=b.binary(mode==7 ? "*" : "+",b.index(b.data(source),b.read(i)),b.read(scalar),Type::real);
+        std::vector<hir::Stmt> steps;steps.push_back(b.assign(b.index(b.data(destination),b.read(i)),std::move(value)));steps.push_back(b.assign(b.read(i),b.binary("+",b.read(i),b.integer(1),Type::integer)));
+        routine.body.statements.push_back(b.loop(i,b.length(b.data(source)),std::move(steps)));routine.body.statements.push_back(b.returned(b.read(destination)));result.operators[op].push_back(b.add(std::move(routine)));
+    }
     for(bool newline:{false,true}){
         auto output=b.routine(newline ? "println" : "print",Type::unit,{});auto sequence=b.node(hir::ExprKind::sequence_wrap,callbacks.values_sequence);sequence->left=b.data(output.signature.parameters[0].local);
         auto call=b.node(hir::ExprKind::print_call,callbacks.values_sequence);call->operation_type=callbacks.values_sequence;call->local=static_cast<unsigned>(newline ? PrintMethod::sequence_println : PrintMethod::sequence_print);call->arguments.push_back(std::move(sequence));call->arguments.push_back(b.read(module.print_delimiter.value()));

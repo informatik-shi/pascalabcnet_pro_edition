@@ -2895,6 +2895,7 @@ private:
         class_constructors_[owner]=binding.constructors[0];class_constructor_overloads_[owner]=binding.constructors;
         for(const auto& [name,id]:binding.methods){class_methods_[owner][name]=id;class_method_overloads_[owner][name].push_back(id);}
         for(const auto& [name,ids]:binding.additional_overloads){auto& overloads=class_method_overloads_[owner][name];overloads.insert(overloads.end(),ids.begin(),ids.end());}
+        vector_operators_=std::move(binding.operators);
         for(const auto& property:binding.properties){class_properties_[owner][property.name]={property.type,property.getter,property.setter,property.indices,property.default_indexer};module_.instance_properties.push_back(property);}
         // The original compiler lowers this Pascal static property to methods;
         // System.Type.GetProperties does not expose a CLR property for it.
@@ -6399,6 +6400,27 @@ private:
         const auto& shape=info(type,location);
         return shape.element==Type::integer && (shape.kind==CompoundKind::new_set
             || (shape.kind==CompoundKind::array && shape.rank==1));
+    }
+    bool is_native_vector(Type type)const{return compound(type) && info(type,{}).name==vector_class_name;}
+    std::unique_ptr<hir::Expr> vector_operator(const std::string& operation,std::unique_ptr<hir::Expr> left,std::unique_ptr<hir::Expr> right,SourceLocation location){
+        // Field type inference precedes source routine signatures; helper
+        // emission must wait so that source routine indices remain stable.
+        if(!source_signatures_ready_){
+            const auto accepts=[&](Type a,Type b){return overload_conversion(left->type,a) && overload_conversion(right->type,b);};
+            const auto owner=*vector_type_;const bool valid=((operation=="+" || operation=="-") && accepts(owner,owner))
+                || ((operation=="+" || operation=="*" || operation=="/") && accepts(owner,Type::real))
+                || ((operation=="+" || operation=="*") && accepts(Type::real,owner));
+            if(valid){auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::default_value;result->type=owner;result->location=location;return result;}
+            throw Error("E_TYPE",location,"Unsupported Vector operator operands","Недопустимые операнды оператора Vector");
+        }
+        prepare_vector_binding(location);
+        if(const auto found=vector_operators_.find(operation);found!=vector_operators_.end())for(const auto id:found->second){
+            const auto& parameters=module_.routines[id].signature.parameters;
+            if(!overload_conversion(left->type,parameters[0].type) || !overload_conversion(right->type,parameters[1].type))continue;
+            auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=*vector_type_;result->location=location;result->local=id;
+            result->arguments.push_back(convert(std::move(left),parameters[0].type));result->arguments.push_back(convert(std::move(right),parameters[1].type));return result;
+        }
+        throw Error("E_TYPE",location,"Unsupported Vector operator operands","Недопустимые операнды оператора Vector");
     }
     bool vector_array_conversion(Type from,Type to)const{
         if(!compound(from) || !compound(to) || info(to,{}).name!=vector_class_name)return false;
@@ -10336,6 +10358,8 @@ private:
             auto left = result->left->type;
             auto right = result->right->type;
             const auto& op = result->operation;
+            if((op=="+" || op=="-" || op=="*" || op=="/") && (is_native_vector(left) || is_native_vector(right)))
+                return vector_operator(op,std::move(result->left),std::move(result->right),result->location);
             if(imported_units_.contains("sf") && op=="-" && left==Type::character && right==Type::character){
                 const auto ordinal=[&](std::unique_ptr<hir::Expr> value){auto call=std::make_unique<hir::Expr>();call->kind=hir::ExprKind::call;call->location=result->location;call->arguments.push_back(std::move(value));bind_builtin(*call,"integer","pabcsystem");return call;};
                 result->left=ordinal(std::move(result->left));result->right=ordinal(std::move(result->right));left=right=Type::integer;
@@ -11381,6 +11405,12 @@ private:
         }
         if(callable_type(type))throw Error("E_UNSUPPORTED",location,"Multicast compound operators are not ported yet");
         if(target->kind==hir::ExprKind::property_access && !target->getter)throw Error("E_TYPE",location,"Property is write-only");
+        if(is_native_vector(type) && !compound_property(*target)){
+            if(!lvalue(*target))throw Error("E_TYPE",location,"Vector compound operator requires a writable target","Составной оператор Vector требует доступную для записи переменную");
+            auto right=initial ? std::move(initial) : expression(*source.expression);
+            hir::Stmt statement;statement.kind=hir::StmtKind::call;statement.location=location;
+            statement.expression=vector_operator(source.assignment_operator.text,std::move(target),std::move(right),location);return statement;
+        }
         if(compound_property(*target)) {
             auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::binary;value->operation=op;value->location=location;
             value->left=clone_expression(*target);value->right=initial ? std::move(initial) : expression(*source.expression);
@@ -14798,6 +14828,7 @@ private:
     std::map<ArrayOperation,std::size_t> ml_label_routines_;
     std::map<std::string,std::size_t> ml_vector_routines_;
     std::optional<Type> vector_type_;
+    std::map<std::string,std::vector<std::size_t>> vector_operators_;
     bool source_signatures_ready_=false,vector_binding_ready_=false;
     std::map<TextOutput,std::size_t> console_params_routines_;
     std::map<std::tuple<Type,bool,bool>,std::size_t> generic_minmax_routines_;

@@ -590,6 +590,23 @@ int main(){
     error([]{(void)abc::compile("uses SF;begin var callback:()->integer:=SF.__InitModule__;end.");},"E_TYPE");
     error([]{(void)abc::compile("begin EncodeLabels(Arr('aa'));end.");},"E_NAME");
     error([]{(void)abc::compile("begin IntsToLabels(Arr(1));end.");},"E_NAME");
+    for(const auto operation:{"one+two","one-two"})error([&]{run("uses LinearAlgebraML;begin var one:=new Vector(1);var two:=new Vector(2);var result:="+std::string(operation)+";end.");},"E_ARGUMENT");
+    for(const auto operation:{"one+=two","one-=two"})error([&]{run("uses LinearAlgebraML;begin var one:=new Vector(1);var two:=new Vector(2);"+std::string(operation)+";end.");},"E_ARGUMENT");
+    for(const auto operation:{"one/0.0","missing/0.0"})error([&]{run("uses LinearAlgebraML;begin var one:=new Vector(1);var missing:Vector;var result:="+std::string(operation)+";end.");},"E_DIV_ZERO");
+    for(const auto operation:{"missing/1.0","one+missing","missing+1.0"})error([&]{run("uses LinearAlgebraML;begin var one:=new Vector(1);var missing:Vector;var result:="+std::string(operation)+";end.");},"E_NIL");
+    error([]{run("uses LinearAlgebraML;begin var missing:Vector;missing*=2;end.");},"E_NIL");
+    try{run("uses LinearAlgebraML;begin\nvar one:=new Vector(1);\nvar two:=new Vector(2);\nvar result:=one+two;end.");check(false,"Expected Vector operator length failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && failure.location.line==4 && std::string(failure.what())=="Vector length mismatch: 1 vs 2" && failure.russian=="Несоответствие длины векторов: 1 и 2","Vector operators must retain exact bilingual diagnostics and the external source location");}
+    try{run("uses LinearAlgebraML;begin var missing:Vector;var result:=missing/0;end.");check(false,"Expected Vector divisor failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_DIV_ZERO" && std::string(failure.what())=="Division by zero in Vector / scalar" && failure.russian=="Деление на ноль при делении вектора на скаляр","Vector division must validate zero before the nil receiver with exact bilingual messages");}
+    for(const auto statement:{"value+=1","value/=2","value-=1","value*=value","var x:=value*value","var x:=1-value","var x:=value-1","var x:=1/value"})
+        error([&]{(void)abc::compile("uses LinearAlgebraML;begin var value:=new Vector(1);"+std::string(statement)+";end.");},"E_TYPE");
+    for(const auto statement:{"var result:=value+value","var result:=value*2","var result:=value/2","value+=value","value-=value","value*=2"})for(bool cancelled:{false,true}){
+        const auto program=abc::compile("uses LinearAlgebraML;begin var value:=new Vector(100);Write('R');"+std::string(statement)+";end.");
+        abc::ExecutionOptions options;options.instruction_limit=cancelled ? 10000 : 400;std::istringstream input;std::ostringstream output;std::size_t polls=0;
+        if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=40;};
+        error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","Vector operators must retain limits inside native element loops");
+    }
     for(const auto name:{"Normalize","Normalized","Print","Println"}){
         error([&]{run("uses LinearAlgebraML;begin var missing:Vector;missing."+std::string(name)+";end.");},"E_NIL");
         error([&]{(void)abc::compile("uses LinearAlgebraML;begin var value:=new Vector(1);value."+std::string(name)+"(1);end.");},"E_TYPE");

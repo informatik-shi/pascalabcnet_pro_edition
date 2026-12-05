@@ -1,0 +1,8 @@
+value+=1 : Compile errors: [1,60] vector-operator-negative-reference.pas: Incompatible types: 'integer' and 'Vector'
+value/=2 : Compile errors: [1,53] vector-operator-negative-reference.pas: Operator '/=' can not be applied to types 'Vector' and 'integer'
+value-=1 : Compile errors: [1,60] vector-operator-negative-reference.pas: Incompatible types: 'integer' and 'Vector'
+value*=value : Compile errors: [1,60] vector-operator-negative-reference.pas: Incompatible types: 'Vector' and 'real'
+var x:=value*value : Compile errors: [1,60] vector-operator-negative-reference.pas: Operator '*' can not be applied to type 'Vector' 
+var x:=1-value : Compile errors: [1,60] vector-operator-negative-reference.pas: Operator '-' can not be applied to types 'integer' and 'Vector'
+var x:=value-1 : Compile errors: [1,60] vector-operator-negative-reference.pas: Operator '-' can not be applied to types 'Vector' and 'integer'
+var x:=1/value : Compile errors: [1,60] vector-operator-negative-reference.pas: Operator '/' can not be applied to types 'integer' and 'Vector'
