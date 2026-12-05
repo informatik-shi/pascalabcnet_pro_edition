@@ -320,183 +320,185 @@
       "line": 49,
       "kind": "function",
       "declaration": "function RI2 := ReadInteger2;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 50,
       "kind": "function",
       "declaration": "function RR2 := ReadReal2;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 51,
       "kind": "function",
       "declaration": "function RC2 := ReadChar2;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 52,
       "kind": "function",
       "declaration": "function RS2 := ReadString2;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 54,
       "kind": "function",
       "declaration": "function RlnI2 := ReadlnInteger2;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 55,
       "kind": "function",
       "declaration": "function RlnR2 := ReadlnReal2;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 56,
       "kind": "function",
       "declaration": "function RlnC2 := ReadlnChar2;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 57,
       "kind": "function",
       "declaration": "function RlnS2 := ReadlnString2;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 59,
       "kind": "function",
       "declaration": "function RI3 := ReadInteger3;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 60,
       "kind": "function",
       "declaration": "function RR3 := ReadReal3;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 61,
       "kind": "function",
       "declaration": "function RC3 := ReadChar3;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 62,
       "kind": "function",
       "declaration": "function RS3 := ReadString3;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 64,
       "kind": "function",
       "declaration": "function RlnI3 := ReadlnInteger3;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 65,
       "kind": "function",
       "declaration": "function RlnR3 := ReadlnReal3;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 66,
       "kind": "function",
       "declaration": "function RlnC3 := ReadlnChar3;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 67,
       "kind": "function",
       "declaration": "function RlnS3 := ReadlnString3;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 69,
       "kind": "function",
       "declaration": "function RI4 := ReadInteger4;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 70,
       "kind": "function",
       "declaration": "function RR4 := ReadReal4;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 71,
       "kind": "function",
       "declaration": "function RC4 := ReadChar4;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 72,
       "kind": "function",
       "declaration": "function RS4 := ReadString4;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 74,
       "kind": "function",
       "declaration": "function RlnI4 := ReadlnInteger4;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 75,
       "kind": "function",
       "declaration": "function RlnR4 := ReadlnReal4;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 76,
       "kind": "function",
       "declaration": "function RlnC4 := ReadlnChar4;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 77,
       "kind": "function",
       "declaration": "function RlnS4 := ReadlnString4;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved"
     },
     {
       "line": 79,
       "kind": "function",
       "declaration": "function RAI(n: integer) := ReadArrInteger(n);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved",
+      "pending": "mixed unqualified overload sets with user routines explicitly rejected; qualified calls supported"
     },
     {
       "line": 80,
       "kind": "function",
       "declaration": "function RAR(n: integer) := ReadArrReal(n);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument tuple reader or integer-length array reader; direct/qualified calls and exact saved functions; original input remainder preserved",
+      "pending": "mixed unqualified overload sets with user routines explicitly rejected; qualified calls supported"
     },
     {
       "line": 82,

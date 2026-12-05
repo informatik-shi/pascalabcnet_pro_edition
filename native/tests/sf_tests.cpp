@@ -29,6 +29,30 @@ int main(){
     }
     try{run("uses SF;begin\nvar f:SF.FunI:=SF.RI;\nWriteln(f());end.","bad");check(false,"Expected saved SF reader failure");}
     catch(const abc::Error& failure){check(failure.location.line==3 && !failure.russian.empty(),"Saved SF readers must report their external call site");}
+    for(const auto prefix:{"RI","RR","RC","RS","RlnI","RlnR","RlnC","RlnS"})for(int count=2;count<=4;++count){
+        const auto name=std::string(prefix)+std::to_string(count);
+        error([&]{abc::compile("uses SF;begin SF."+name+"('prompt');end.");},"E_TYPE");
+        error([&]{abc::compile("uses SF;begin var f:SF.FunI:=SF."+name+";end.");},"E_TYPE");
+    }
+    for(const auto name:{"RAI","RAR"}){
+        error([&]{abc::compile("uses SF;begin SF."+std::string(name)+"();end.");},"E_TYPE");
+        error([&]{abc::compile("uses SF;begin var f:real->array of integer:=SF."+std::string(name)+";end.");},"E_TYPE");
+        error([&]{run("uses SF;begin SF."+std::string(name)+"(-1);end.");},"E_RANGE");
+    }
+    error([&]{abc::compile("uses SF;function RAI(n:integer):string:='local';begin Writeln(RAI(2));end.");},"E_UNSUPPORTED");
+    try{run("uses SF;type F=()->(integer,integer);begin\nvar f:F:=SF.RI2;\nWriteln(f());end.","1 invalid");check(false,"Expected saved tuple input failure");}
+    catch(const abc::Error& failure){check(failure.location.line==3 && !failure.russian.empty(),"Saved tuple reader must report its external call site");}
+    for(bool cancel:{false,true}){
+        const auto program=abc::compile("uses SF;begin Writeln(SF.RAI(3));end.");
+        abc::ExecutionOptions options;options.instruction_limit=cancel ? 10000 : 1;options.cancelled=[cancel]{return cancel;};
+        std::istringstream input("1 2 3");std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},cancel ? "E_CANCELLED" : "E_LIMIT");
+    }
+    {
+        const auto program=abc::compile("uses SF;begin Writeln(SF.RAI(100));end.");
+        abc::ExecutionOptions options;options.allocation_limit=10;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(input.tellg()==0,"Allocation failure must precede input consumption");
+    }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

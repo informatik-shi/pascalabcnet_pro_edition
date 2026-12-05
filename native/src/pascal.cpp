@@ -2830,6 +2830,82 @@ private:
         }
         return routine_value(*routine,location,expected);
     }
+    std::unique_ptr<hir::Expr> bind_sf_input(const SyntaxExpr& source,Type expected) {
+        if(!source.type_arguments.empty())return {};
+        const bool bare=source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field;
+        std::string unit;
+        if(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::call){
+            if(lookup(source.token))return {};
+            if(routine_names_.contains(source.token.text)){
+                if(imported_units_.contains("sf") && (source.token.text=="rai" || source.token.text=="rar"))
+                    throw Error("E_UNSUPPORTED",source.token.location,"SF array-reader overloads mixed with user routines are not implemented",
+                        "Совместное разрешение перегрузок чтения массивов SF и пользовательских подпрограмм ещё не перенесено");
+                return {};
+            }
+        }else if((source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call)
+            && source.left && source.left->kind==SyntaxExprKind::name && !lookup(source.left->token)){
+            unit=source.left->token.text;
+        }else return {};
+        const bool sf=imported_units_.contains("sf") && (unit.empty() || unit=="sf");
+        const auto& name=source.token.text;
+        const bool array=sf && (name=="rai" || name=="rar");
+        std::string standard;
+        if(sf && name.size()>=3 && name.back()>='2' && name.back()<='4'){
+            const auto prefix=std::string_view(name).substr(0,name.size()-1);
+            for(const auto& [short_name,long_name]:{std::pair<std::string_view,std::string_view>{"ri","readinteger"},
+                {"rr","readreal"},{"rc","readchar"},{"rs","readstring"},{"rlni","readlninteger"},
+                {"rlnr","readlnreal"},{"rlnc","readlnchar"},{"rlns","readlnstring"}})
+                if(prefix==short_name){standard=std::string(long_name)+name.back();break;}
+        }
+        const bool short_name=!standard.empty() || array;
+        if(!short_name){
+            if(!bare || !callable_type(expected) || (!unit.empty() && unit!="pabcsystem"))return {};
+            standard=name;
+        }
+        const auto tuple=console_tuple_input(standard);
+        if(!array && !tuple)return {};
+        const auto location=source.token.location;
+        const auto result_type=array ? sequence_type(CompoundKind::array,name=="rai" ? Type::integer : Type::real)
+            : tuple_type(std::vector<Type>(tuple->count,tuple->element),location);
+        const auto key=(short_name ? "sf." : "pabcsystem.")+name;
+        auto found=console_input_routines_.find(key);
+        if(found==console_input_routines_.end()){
+            if(module_.routines.size()>=256 || module_.locals.size()+5>4096)
+                throw Error("E_LIMIT",location,"Console reader wrapper limit exceeded","Превышен лимит оболочек чтения");
+            hir::RoutineBody helper;helper.signature.name="$stdlib.console_reader."+key;helper.signature.result=result_type;
+            const auto local=[&](Type type){const auto slot=module_.locals.size();module_.locals.push_back({"$reader_value",type,false});helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;};
+            const auto read=[&](std::size_t slot){auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::local;value->type=module_.locals[slot].type;value->local=slot;value->location=location;return value;};
+            helper.signature.result_local=local(result_type);
+            if(array){
+                const auto count=local(Type::integer);helper.signature.parameters.push_back({count,Type::integer,false});
+                hir::Stmt allocate;allocate.kind=hir::StmtKind::assign;allocate.location=location;allocate.target=read(helper.signature.result_local);
+                allocate.expression=std::make_unique<hir::Expr>();allocate.expression->kind=hir::ExprKind::array_new;allocate.expression->type=result_type;allocate.expression->location=location;allocate.expression->arguments.push_back(read(count));
+                helper.body.statements.push_back(std::move(allocate));
+                const auto counter=local(Type::integer),bound=local(Type::integer);
+                const auto literal=[&](std::int32_t number){auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::literal;value->type=Type::integer;value->value=number;value->location=location;return value;};
+                hir::Stmt input;input.kind=hir::StmtKind::for_loop;input.location=location;input.local=bound;input.target=read(counter);
+                hir::Stmt start;start.kind=hir::StmtKind::assign;start.location=location;start.local=counter;start.expression=literal(0);input.statements.push_back(std::move(start));
+                hir::Stmt finish;finish.kind=hir::StmtKind::assign;finish.location=location;finish.local=bound;
+                finish.expression=std::make_unique<hir::Expr>();finish.expression->kind=hir::ExprKind::binary;finish.expression->type=Type::integer;finish.expression->operation="-";finish.expression->location=location;finish.expression->left=read(count);finish.expression->right=literal(1);input.statements.push_back(std::move(finish));
+                input.body=std::make_unique<hir::Stmt>();input.body->kind=hir::StmtKind::assign;input.body->location=location;
+                input.body->target=std::make_unique<hir::Expr>();input.body->target->kind=hir::ExprKind::index;input.body->target->type=name=="rai" ? Type::integer : Type::real;input.body->target->location=location;input.body->target->left=read(helper.signature.result_local);input.body->target->right=read(counter);
+                input.body->expression=std::make_unique<hir::Expr>();input.body->expression->kind=hir::ExprKind::call;input.body->expression->location=location;bind_builtin(*input.body->expression,name=="rai" ? "readinteger" : "readreal","pabcsystem");
+                helper.body.statements.push_back(std::move(input));
+                hir::Stmt result;result.kind=hir::StmtKind::return_stmt;result.location=location;result.expression=read(helper.signature.result_local);helper.body.statements.push_back(std::move(result));
+            }else{
+                helper.body.kind=hir::StmtKind::return_stmt;helper.body.location=location;
+                helper.body.expression=std::make_unique<hir::Expr>();helper.body.expression->location=location;
+                (void)bind_tuple(*helper.body.expression,standard,"pabcsystem");
+            }
+            const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));found=console_input_routines_.emplace(key,id).first;
+        }
+        if(bare && (array || callable_type(expected)))return routine_value(found->second,location,expected);
+        if(source.arguments.size()!=(array ? 1U : 0U))throw Error("E_TYPE",location,
+            "Wrong SF reader argument count","Неверное число аргументов функции чтения SF");
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=result_type;result->local=found->second;result->location=location;
+        for(const auto& argument:source.arguments)result->arguments.push_back(convert(expression(*argument),Type::integer));
+        return result;
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> builtin_function_value(const SyntaxExpr& source,Type expected=Type::invalid,const std::vector<Type>& hints={}) {
         std::string_view unit;
         if (source.kind==SyntaxExprKind::name) {
@@ -2839,6 +2915,7 @@ private:
             unit=source.left->token.text;
             if (lookup(source.left->token) || !imported_units_.contains(std::string(unit))) return {};
         } else return {};
+        if(callable_type(expected) && hints.empty())if(auto value=bind_sf_input(source,expected))return value;
         if(hints.empty() && (unit.empty() || unit=="oberon00system") && imported_units_.contains("oberon00system"))
             if(auto value=oberon_print_value(source,expected,!unit.empty()))return value;
         if(source.token.text=="runserver" && hints.empty() && module_.client_server && (unit.empty() || unit=="clientserver"))
@@ -8916,6 +8993,7 @@ private:
         }
 
         if (auto member=implicit_class_member(source,expected)) return member;
+        if(auto input=bind_sf_input(source,expected))return input;
         if (source.kind==SyntaxExprKind::lambda) return bind_lambda(source,expected);
         if (source.kind==SyntaxExprKind::name && source.token.text=="result" && !lambdas_.empty() && (current_result_==Type::invalid || current_result_==Type::unit)
             && !(current_result_==Type::unit&&named_nested_routines_.contains(lambdas_.back().routine)&&lookup(source.token)))
@@ -13599,6 +13677,7 @@ private:
     std::map<std::pair<Type,CountriesMethod>,std::size_t> country_method_routines_;
     std::set<const SyntaxExpr*> inherited_constructor_calls_;
     std::map<std::size_t,std::size_t> builtin_routines_;
+    std::map<std::string,std::size_t> console_input_routines_;
     std::map<std::pair<Type,std::string>,std::size_t> floating_predicate_routines_;
     std::map<Type,std::size_t> client_server_routines_;
     std::map<Type,std::size_t> benchmark_routines_;
