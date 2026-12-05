@@ -8316,11 +8316,38 @@ private:
     bool ml_namespace(const Token& token)const{
         return token.text=="mlexceptions" && imported_units_.contains(token.text) && !lookup(token) && !routine_names_.contains(token.text) && !aliases_.contains(token.text) && (current_owner_==Type::invalid || !declared_member(current_owner_,token.text));
     }
-    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_grouping(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
+    bool linq_enumerable_namespace(const SyntaxExpr& value)const{
+        const auto unshadowed=[&](const Token& token){
+            if(lookup(token) || aliases_.contains(token.text) || routine_names_.contains(token.text))return false;
+            for(auto owner=current_owner_;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,token.text))return false;
+            return true;
+        };
+        if(value.kind==SyntaxExprKind::name)return value.token.text=="enumerable" && imported_units_.contains("system.linq") && unshadowed(value.token);
+        return value.kind==SyntaxExprKind::field && value.token.text=="enumerable" && value.left
+            && value.left->kind==SyntaxExprKind::field && value.left->token.text=="linq" && value.left->left
+            && value.left->left->kind==SyntaxExprKind::name && value.left->left->token.text=="system" && unshadowed(value.left->left->token);
+    }
+    std::unique_ptr<hir::Expr> bind_static_grouping(const SyntaxExpr& source){
+        if(source.arguments.size()<2)throw Error("E_TYPE",source.token.location,"Enumerable.GroupBy requires a source and typed selector","Для Enumerable.GroupBy нужны источник и типизированный селектор");
+        auto result=std::make_unique<hir::Expr>();result->location=source.token.location;result->left=expression(*source.arguments[0]);
+        return bind_grouping(source,result,1);
+    }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_grouping(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result,std::size_t offset=0){
         if(source.token.text!="groupby" && (source.token.text!="grby" || !imported_units_.contains("sf")))return {};
-        for(auto owner=result->left->type;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,source.token.text))return {};
-        const bool comparer=source.token.text=="groupby" && source.arguments.size()==2;
-        if(source.arguments.size()!=1 && !comparer)throw Error("E_TYPE",result->location,"Grouping requires a typed selector and GroupBy permits an optional equality comparer","Для группировки нужен типизированный селектор; GroupBy допускает необязательный объект сравнения на равенство");
+        if(!offset)for(auto owner=result->left->type;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,source.token.text))return {};
+        const bool comparer=source.token.text=="groupby" && source.arguments.size()==offset+2;
+        if(source.arguments.size()!=offset+1 && !comparer)throw Error("E_TYPE",result->location,"Grouping requires a typed selector and GroupBy permits an optional equality comparer","Для группировки нужен типизированный селектор; GroupBy допускает необязательный объект сравнения на равенство");
+        const auto& selector=*source.arguments[offset];std::unique_ptr<hir::Expr> captured;
+        if(offset && result->left->type==Type::nil){
+            Type element=Type::invalid;
+            if(source.type_arguments.size()==2)element=resolve_type(*source.type_arguments[0]);
+            else if(source.type_arguments.empty() && selector.kind!=SyntaxExprKind::lambda){
+                captured=expression(selector);
+                if(callable_type(captured->type)){const auto& callback=info(captured->type,result->location);if(callback.parameters.size()==1 && !callback.parameters[0].by_reference && !callback.parameters[0].variadic)element=callback.parameters[0].type;}
+            }
+            if(element==Type::invalid)throw Error("E_TYPE",result->location,"A nil GroupBy source requires explicit types or a selector with known input type","Для источника nil в GroupBy нужны явные типы или селектор с известным типом аргумента");
+            tuple_generic_argument(element,result->location);result->left=convert(std::move(result->left),sequence_type(CompoundKind::sequence,element));
+        }
         if(fixed(result->left->type))result->left=fixed_view(std::move(result->left));
         if(short_string(result->left->type))result->left=convert(std::move(result->left),Type::string);
         adapt_enumerable_member(*result,"toarray");const auto location=result->location;const auto element=sequence_source(result->left->type,location).element;
@@ -8329,13 +8356,13 @@ private:
             if(source.type_arguments.size()!=2 || resolve_type(*source.type_arguments[0])!=element)throw Error("E_TYPE",location,"Grouping requires matching element and key type arguments","Для группировки нужны подходящие аргументы типов элемента и ключа");
             const auto key=resolve_type(*source.type_arguments[1]);tuple_generic_argument(key,location);expected_callback=function_type(key,{{element,false,false}},location);
         }
-        auto value=source.arguments[0]->kind==SyntaxExprKind::lambda ? bind_lambda(*source.arguments[0],expected_callback,{element}) : expression(*source.arguments[0],expected_callback);
+        auto value=captured ? std::move(captured) : selector.kind==SyntaxExprKind::lambda ? bind_lambda(selector,expected_callback,{element}) : expression(selector,expected_callback);
         if(value->type==Type::nil && expected_callback!=Type::invalid)value=convert(std::move(value),expected_callback);
         auto bound=library_callback_value(std::move(value));const auto signature=bound.signature;
         if(signature.parameters.size()!=1 || signature.parameters[0].type!=element || signature.parameters[0].by_reference || signature.parameters[0].variadic || signature.result==Type::unit || signature.result==Type::nil)throw Error("E_TYPE",location,"Grouping selector requires the exact input element and a known key result","Селектор группировки требует точный тип элемента и известный тип ключа");
         if(!source.type_arguments.empty() && (source.type_arguments.size()!=2 || resolve_type(*source.type_arguments[0])!=element || resolve_type(*source.type_arguments[1])!=signature.result))throw Error("E_TYPE",location,"Grouping explicit types must match its element and key","Явные типы группировки должны совпадать с типами элемента и ключа");
         const auto contract=grouping_type(signature.result,element,location),owner=grouping_class(contract,location);(void)sequence_type(CompoundKind::array,contract);(void)enumerator_type(contract);
-        if(comparer)result->arguments.push_back(convert(expression(*source.arguments[1]),comparison_type(CompoundKind::equality_comparer_interface,signature.result)));
+        if(comparer)result->arguments.push_back(convert(expression(*source.arguments[offset+1]),comparison_type(CompoundKind::equality_comparer_interface,signature.result)));
         result->left=convert(std::move(result->left),sequence_type(CompoundKind::sequence,element));result->right=std::move(bound.value);result->kind=hir::ExprKind::sequence_group;result->type=sequence_type(CompoundKind::sequence,contract);result->local=static_cast<std::size_t>(owner)|(comparer ? grouping_comparer_flag : 0U);return std::move(result);
     }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_projection(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
@@ -8495,6 +8522,7 @@ private:
         return std::move(result);
     }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_member_expression(const SyntaxExpr& source,Type expected,std::unique_ptr<hir::Expr> result) {
+        if(source.token.text=="groupby" && linq_enumerable_namespace(*source.left))return bind_static_grouping(source);
         if(!result->left && source.token.text=="equals" && object_static_owner(*source.left))
             return bind_static_object_equals(source,expected);
         if(source.left->kind==SyntaxExprKind::name && ml_namespace(source.left->token))if(const auto value=ml_message(source.token.text)){
@@ -11821,6 +11849,7 @@ private:
         const auto& name=source.token.text;
         const bool qualified_unit=qualified && source.left && source.left->kind==SyntaxExprKind::name && source.left->token.text=="pabcsystem" && !lookup(source.left->token);
         const bool standard_call=(source.kind==SyntaxExprKind::call && !lookup(source.token) && !routine_names_.contains(name)) || qualified_unit;
+        if(qualified && name=="groupby" && linq_enumerable_namespace(*source.left))return bind_static_grouping(source);
         if(qualified && (name=="groupby" || (name=="grby" && imported_units_.contains("sf"))) && !(source.left->kind==SyntaxExprKind::name && imported_units_.contains(source.left->token.text) && !lookup(source.left->token))){auto result=std::make_unique<hir::Expr>();result->location=source.token.location;result->left=expression(*source.left);if(auto grouping=bind_grouping(source,result))return grouping;}
         if(qualified && !qualified_unit && (name=="order" || name=="orderdescending" || (imported_units_.contains("sf") && (name=="ord" || name=="ordd")))
             && !(source.left->kind==SyntaxExprKind::name && imported_units_.contains(source.left->token.text) && !lookup(source.left->token))){

@@ -573,6 +573,14 @@ int main(){
     error([]{run("begin var data:=new List<integer>;data.Add(1);var query:=data.GroupBy(x->begin data.Add(2);Result:=x;end);query.GetEnumerator;end.");},"E_MODIFIED");
     error([]{run("begin var cursor:=Seq(1).GroupBy(x->x).GetEnumerator;cursor.Reset;end.");},"E_NOT_SUPPORTED");
     error([]{(void)abc::compile("begin Seq(1).GroupBy(x->x,42);end.");},"E_TYPE");
+    error([]{(void)abc::compile("begin Enumerable.GroupBy(Seq(1),x->x);end.");},"E_NAME");
+    error([]{(void)abc::compile("uses System.Linq;begin Enumerable.GroupBy(Seq(1));end.");},"E_TYPE");
+    for(const auto call:{"System.Linq.Enumerable.GroupBy&<integer,integer>(nil,selector)","System.Linq.Enumerable.GroupBy(nil,selector)","System.Linq.Enumerable.GroupBy&<integer,integer>(nil,selector,nil)"})
+        error([&]{run(std::string("begin var selector:integer->integer:=x->x;")+call+";end.");},"E_ARGUMENT");
+    {
+        const auto program=abc::compile("function Factory:integer->integer;begin Write('F');Result:=x->x;end;begin System.Linq.Enumerable.GroupBy(nil,Factory());end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");check(output.str()=="F","Static nil-source inference must retain one runtime selector factory evaluation");
+    }
     error([]{(void)abc::compile("uses SF;begin Seq(1).GrBy(x->x,nil);end.");},"E_TYPE");
     {
         const auto program=abc::compile("uses System.Collections.Generic;var data:array of integer;selector:integer->integer;function Source:array of integer;begin Write('S');Result:=data;end;function SelectorFactory:integer->integer;begin Write('F');Result:=selector;end;function ComparerFactory:IEqualityComparer<integer>;begin Write('C');Result:=nil;end;begin Source().GroupBy(SelectorFactory(),ComparerFactory());end.");
