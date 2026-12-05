@@ -15,6 +15,7 @@ void work(Values& values,std::uint64_t& used,const ExecutionOptions& options) {
 }
 }
 bool array_operation_signature_valid(const Program& program,Type array,Type result,ArrayOperation method) {
+    if(ml_label_operation(method))return ml_label_signature(program,array,result,method);
     if (static_cast<unsigned>(method)>static_cast<unsigned>(ArrayOperation::last_range) || !compound(array)) return false;
     const auto& input=type_info(program,array);
     const auto rank=method==ArrayOperation::fill_array || method==ArrayOperation::equal_array || method>=ArrayOperation::index ? 1U : 2U;
@@ -28,6 +29,7 @@ bool array_operation_signature_valid(const Program& program,Type array,Type resu
         && tuple.fields[0].type==Type::integer && tuple.fields[1].type==Type::integer;
 }
 Value array_operation(Values& values,Type array,Type result_type,ArrayOperation method,std::span<const Value> arguments,const ExecutionOptions& options) {
+    if(ml_label_operation(method))return ml_label_invoke(values,array,result_type,method,arguments,options);
     std::uint64_t used=0;
     if (method==ArrayOperation::fill_array || method==ArrayOperation::fill_matrix) {
         const bool matrix=method==ArrayOperation::fill_matrix;

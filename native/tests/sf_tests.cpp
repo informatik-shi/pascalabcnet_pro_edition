@@ -1,5 +1,7 @@
 #include "abc/core.hpp"
 #include "../src/grouping.hpp"
+#include "../src/ml_labels.hpp"
+#include "../src/runtime_values.hpp"
 #include <iostream>
 #include <sstream>
 #include <source_location>
@@ -586,6 +588,39 @@ int main(){
         error([&]{(void)abc::compile(std::string("uses SF;begin ")+call+";end.");},"E_TYPE");
     error([]{(void)abc::compile("begin SF.__InitModule__;end.");},"E_NAME");
     error([]{(void)abc::compile("uses SF;begin var callback:()->integer:=SF.__InitModule__;end.");},"E_TYPE");
+    error([]{(void)abc::compile("begin EncodeLabels(Arr('aa'));end.");},"E_NAME");
+    error([]{(void)abc::compile("uses MLUtilsABC;begin var classes:array of integer;EncodeLabels(Arr('aa'),classes);end.");},"E_TYPE");
+    error([]{(void)abc::compile("uses MLUtilsABC;begin EncodeLabels(Arr('aa'),nil);end.");},"E_TYPE");
+    for(const auto call:{"EncodeLabels(nil)","TransformLabelsInt(new integer[0],nil)","TransformLabels(nil,nil)"})
+        error([&]{run(std::string("uses MLUtilsABC;begin ")+call+";end.");},"E_ARGUMENT");
+    for(const auto call:{"TransformLabels(new string[0],nil)","DecodeLabels(nil,Arr('aa'))","DecodeLabels(Arr(-1),nil)","UniqueLabels(nil)"})
+        error([&]{run(std::string("uses MLUtilsABC;begin ")+call+";end.");},"E_NIL");
+    for(const auto call:{"TransformLabels(Arr('unknown'),Arr('aa'))","TransformLabelsInt(Arr(7),Arr(1))","DecodeLabels(Arr(-1),Arr('aa'))"})
+        error([&]{run(std::string("uses MLUtilsABC;begin ")+call+";end.");},"E_ML");
+    check(run("uses MLUtilsABC;begin Writeln(DecodeLabels(new integer[0],nil).Length);end.")=="0\n","Empty label decoding must not access nil classes");
+    {
+        const auto program=abc::compile("uses MLUtilsABC;begin var classes:array of string;EncodeLabels(Arr('aa'),classes);end.");
+        abc::Instruction operation;bool found=false;for(const auto& routine:program.routines)for(const auto& instruction:routine.code)if(instruction.op==abc::Op::array_operation && (instruction.operand&255U)==static_cast<unsigned>(abc::ArrayOperation::ml_encode_labels_classes)){operation=instruction;found=true;}
+        check(found,"ML label wrappers must expose a checked array operation");
+        if(found){
+            abc::Values values{program,1000};const auto array=operation.type,output=static_cast<abc::Type>(operation.operand>>8U);
+            auto source=values.array(array,2);source->items[0]->value=std::u16string{u"aa"};source->items[1]->value=abc::NilString{};
+            auto before=values.array(array,1);before->items[0]->value=std::u16string{u"keep"};auto classes=values.cell(array,before);
+            const std::array<abc::Value,2> arguments{source,classes};abc::ExecutionOptions options;
+            error([&]{abc::ml_label_invoke(values,array,output,abc::ArrayOperation::ml_encode_labels_classes,arguments,options);},"E_ARGUMENT");
+            check(std::get<std::shared_ptr<abc::Aggregate>>(classes->value)==before,"Failed encoding must preserve the previous var classes array");
+            source->items[1]->value=std::u16string{u"bb"};values.remaining=0;
+            error([&]{abc::ml_label_invoke(values,array,output,abc::ArrayOperation::ml_encode_labels_classes,arguments,options);},"E_LIMIT");
+            values.remaining=1000;options.instruction_limit=1;
+            error([&]{abc::ml_label_invoke(values,array,output,abc::ArrayOperation::ml_encode_labels_classes,arguments,options);},"E_LIMIT");
+            options=abc::ExecutionOptions{};options.cancelled=[] {return true;};
+            error([&]{abc::ml_label_invoke(values,array,output,abc::ArrayOperation::ml_encode_labels_classes,arguments,options);},"E_CANCELLED");
+        }
+        for(unsigned change=0;change<2;++change){auto bad=program;for(auto& routine:bad.routines)for(auto& instruction:routine.code)if(instruction.op==abc::Op::array_operation && (instruction.operand&255U)==static_cast<unsigned>(abc::ArrayOperation::ml_encode_labels_classes)){
+            if(change==0)instruction.operand=(instruction.operand&255U)|(static_cast<std::size_t>(abc::Type::boolean)<<8U);
+            else instruction.operand=(instruction.operand&~std::size_t{255})|static_cast<unsigned>(abc::ArrayOperation::ml_transform_labels);
+        }error([&]{abc::verify(bad);},"E_BYTECODE");}
+    }
     {
         const auto program=abc::compile("uses SF;\nbegin SF.__InitModule__;\nwhile True do SF.__InitModule__;end.");abc::ExecutionOptions options;options.instruction_limit=200;
         std::istringstream input;std::ostringstream output;try{abc::execute(program,input,output,options);check(false,"Expected SF lifecycle loop instruction limit");}

@@ -1,0 +1,149 @@
+{
+  "schema": 1,
+  "module": "MLUtilsABC",
+  "source": "bin/Lib/MLUtilsABC.pas",
+  "status": "partial",
+  "policy": "Twelve public declaration headers plus four private error constants; a checked profile is not whole-module completion.",
+  "declarations": [
+    {
+      "line": 27,
+      "kind": "function",
+      "name": "ResolveRandomSeed",
+      "declaration": "function ResolveRandomSeed(seed: integer; var userProvided: boolean): integer;",
+      "visibility": "public",
+      "status": "pending",
+      "profile": "Vector/LinearAlgebraML dependency or seed/timer policy remains unported"
+    },
+    {
+      "line": 34,
+      "kind": "function",
+      "name": "LabelsToInts",
+      "declaration": "function LabelsToInts(y: Vector): array of integer;",
+      "visibility": "public",
+      "status": "pending",
+      "profile": "Vector/LinearAlgebraML dependency or seed/timer policy remains unported"
+    },
+    {
+      "line": 37,
+      "kind": "function",
+      "name": "IntsToLabels",
+      "declaration": "function IntsToLabels(a: array of integer): Vector;",
+      "visibility": "public",
+      "status": "pending",
+      "profile": "Vector/LinearAlgebraML dependency or seed/timer policy remains unported"
+    },
+    {
+      "line": 44,
+      "kind": "function",
+      "name": "EncodeLabels",
+      "declaration": "function EncodeLabels(labels: array of string): array of integer;",
+      "visibility": "public",
+      "status": "ported-profile",
+      "profile": "closed native String[]/Integer[] label-array function, exact imported/qualified saved signatures, original ordering/nil/var semantics and bilingual diagnostics"
+    },
+    {
+      "line": 52,
+      "kind": "function",
+      "name": "EncodeLabels",
+      "declaration": "function EncodeLabels(labels: array of string; var classes: array of string): array of integer;",
+      "visibility": "public",
+      "status": "ported-profile",
+      "profile": "closed native String[]/Integer[] label-array function, exact imported/qualified saved signatures, original ordering/nil/var semantics and bilingual diagnostics"
+    },
+    {
+      "line": 60,
+      "kind": "function",
+      "name": "EncodeLabelsInt",
+      "declaration": "function EncodeLabelsInt(labels: array of integer; var classes: array of integer): array of integer;",
+      "visibility": "public",
+      "status": "ported-profile",
+      "profile": "closed native String[]/Integer[] label-array function, exact imported/qualified saved signatures, original ordering/nil/var semantics and bilingual diagnostics"
+    },
+    {
+      "line": 68,
+      "kind": "function",
+      "name": "TransformLabels",
+      "declaration": "function TransformLabels(labels: array of string; classes: array of string): array of integer;",
+      "visibility": "public",
+      "status": "ported-profile",
+      "profile": "closed native String[]/Integer[] label-array function, exact imported/qualified saved signatures, original ordering/nil/var semantics and bilingual diagnostics"
+    },
+    {
+      "line": 76,
+      "kind": "function",
+      "name": "TransformLabelsInt",
+      "declaration": "function TransformLabelsInt(labels: array of integer; classes: array of integer): array of integer;",
+      "visibility": "public",
+      "status": "ported-profile",
+      "profile": "closed native String[]/Integer[] label-array function, exact imported/qualified saved signatures, original ordering/nil/var semantics and bilingual diagnostics"
+    },
+    {
+      "line": 82,
+      "kind": "function",
+      "name": "DecodeLabels",
+      "declaration": "function DecodeLabels(y: array of integer; classes: array of string): array of string;",
+      "visibility": "public",
+      "status": "ported-profile",
+      "profile": "closed native String[]/Integer[] label-array function, exact imported/qualified saved signatures, original ordering/nil/var semantics and bilingual diagnostics"
+    },
+    {
+      "line": 87,
+      "kind": "function",
+      "name": "UniqueLabels",
+      "declaration": "function UniqueLabels(labels: array of string): array of string;",
+      "visibility": "public",
+      "status": "ported-profile",
+      "profile": "closed native String[]/Integer[] label-array function, exact imported/qualified saved signatures, original ordering/nil/var semantics and bilingual diagnostics"
+    },
+    {
+      "line": 89,
+      "kind": "function",
+      "name": "CloneOrNil",
+      "declaration": "function CloneOrNil(v: Vector): Vector;",
+      "visibility": "public",
+      "status": "pending",
+      "profile": "Vector/LinearAlgebraML dependency or seed/timer policy remains unported"
+    },
+    {
+      "line": 91,
+      "kind": "procedure",
+      "name": "CheckSameLength",
+      "declaration": "procedure CheckSameLength(a, b: Vector);",
+      "visibility": "public",
+      "status": "pending",
+      "profile": "Vector/LinearAlgebraML dependency or seed/timer policy remains unported"
+    },
+    {
+      "line": 99,
+      "kind": "const",
+      "name": "ER_LABELS_NULL",
+      "visibility": "private",
+      "status": "pending",
+      "profile": "used by pending Vector conversion routines"
+    },
+    {
+      "line": 101,
+      "kind": "const",
+      "name": "ER_LABELS_ARRAY_NULL",
+      "visibility": "private",
+      "status": "pending",
+      "profile": "used by pending Vector conversion routines"
+    },
+    {
+      "line": 103,
+      "kind": "const",
+      "name": "ER_UNKNOWN_CLASS_IN_TRANSFORM",
+      "visibility": "private",
+      "status": "ported-profile",
+      "profile": "source bilingual template integrated into native array-label diagnostics; not exported as a public name"
+    },
+    {
+      "line": 105,
+      "kind": "const",
+      "name": "ER_LABEL_INDEX_OUT_OF_RANGE",
+      "visibility": "private",
+      "status": "ported-profile",
+      "profile": "source bilingual template integrated into native array-label diagnostics; not exported as a public name"
+    }
+  ]
+}

@@ -384,7 +384,7 @@ private:
             expression(*node.left); expression(*node.right);
             emit(Op::collection_operation,node.left->type,(static_cast<std::size_t>(node.type)<<16)|((node.operation_type==Type::invalid ? 0U : static_cast<std::size_t>(node.operation_type))<<3)|node.local,node.location); break;
         case hir::ExprKind::array_operation:
-            for (const auto& argument:node.arguments) expression(*argument);
+            for(std::size_t n=0;n<node.arguments.size();++n){if(ml_label_reference(static_cast<ArrayOperation>(node.local),n))reference(*node.arguments[n]);else expression(*node.arguments[n]);}
             emit(Op::array_operation,node.operation_type,(static_cast<std::size_t>(node.type)<<8)|node.local,node.location); break;
         case hir::ExprKind::matrix_operation:
             expression(*node.left); for (const auto& argument:node.arguments) expression(*argument);
@@ -1218,7 +1218,7 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
         case Op::array_operation: {
             const auto output=instruction.operand>>8,method=instruction.operand&255U;
             if ((output!=static_cast<std::size_t>(Type::boolean) && output!=static_cast<std::size_t>(Type::integer) && (output<64 || output>=64+program.types.size()))
-                || method>static_cast<std::size_t>(ArrayOperation::last_range)
+                || method>static_cast<std::size_t>(ArrayOperation::ml_unique_labels)
                 || !array_operation_signature_valid(program,type,static_cast<Type>(output),static_cast<ArrayOperation>(method)))
                 invalid(instruction,"Invalid array operation signature");
             break;

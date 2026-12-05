@@ -46,6 +46,7 @@
 #include "sequence_set.hpp"
 #include "grouping.hpp"
 #include "ml_exceptions.hpp"
+#include "ml_labels.hpp"
 #include "interfaces.hpp"
 #include "ordinal_range.hpp"
 #include "real_interval.hpp"
@@ -413,7 +414,7 @@ public:
             do {
                 auto module = name();while(accept("."))module.text+="."+name().text;
                 if (module.text != "pabcsystem" && module.text != "pabcextensions" && module.text != "arrays" && module.text != "collections" && module.text != "system.collections.generic"
-                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "system.linq" && module.text != "sf" && module.text != "mlexceptions"
+                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "system.linq" && module.text != "sf" && module.text != "mlexceptions" && module.text != "mlutilsabc"
                     && module.text != "filesoperations" && module.text != "events" && module.text != "pointrect" && module.text != "school" && module.text != "system" && module.text != "system.text" && module.text != "system.numerics" && module.text != "system.data.sqltypes" && module.text != "inifile" && module.text != "oberon00system" && module.text != "sockets" && module.text != "clientserver" && module.text != "utils" && module.text != "countries")
                     throw Error("E_UNSUPPORTED", module.location, "Unit is not ported yet: '" + module.text + "'");
                 if (module.text == "collections") root.collections_imported = true;
@@ -2849,6 +2850,45 @@ private:
             module_.routines.push_back(std::move(body));
         }
         return routine_value(*routine,location,expected);
+    }
+    std::unique_ptr<hir::Expr> bind_ml_labels(const SyntaxExpr& source,Type expected){
+        if(!imported_units_.contains("mlutilsabc"))return {};
+        const auto& name=source.token.text;using M=ArrayOperation;
+        static const std::map<std::string,M> methods{{"encodelabels",M::ml_encode_labels},{"encodelabelsint",M::ml_encode_labels_int},{"transformlabels",M::ml_transform_labels},{"transformlabelsint",M::ml_transform_labels_int},{"decodelabels",M::ml_decode_labels},{"uniquelabels",M::ml_unique_labels}};
+        const auto method=methods.find(name);if(method==methods.end())return {};
+        const auto shadowed=[&](const Token& token){if(lookup(token) || routine_names_.contains(token.text) || aliases_.contains(token.text))return true;for(auto owner=current_owner_;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,token.text))return true;return false;};
+        if(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::call){if(shadowed(source.token))return {};}
+        else if((source.kind!=SyntaxExprKind::field && source.kind!=SyntaxExprKind::member_call) || !source.left || source.left->kind!=SyntaxExprKind::name || source.left->token.text!="mlutilsabc" || shadowed(source.left->token))return {};
+        const auto location=source.token.location;
+        if(!source.type_arguments.empty())throw Error("E_TYPE",location,"ML label functions have no generic type arguments","Функции меток ML не принимают аргументы generic-типов");
+        const auto integers=sequence_type(CompoundKind::array,Type::integer),strings=sequence_type(CompoundKind::array,Type::string);
+        const bool bare=source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field;
+        auto operation=method->second;
+        if(name=="encodelabels"){
+            if(bare && !callable_type(expected))throw Error("E_TYPE",location,"Overloaded EncodeLabels requires a known function signature","Для перегруженной EncodeLabels нужна известная сигнатура функции");
+            const auto count=bare ? info(expected,location).parameters.size() : source.arguments.size();
+            if(count==2)operation=M::ml_encode_labels_classes;
+            else if(count!=1)throw Error("E_TYPE",location,"EncodeLabels requires labels and optional var classes","Для EncodeLabels нужны метки и необязательный var-параметр классов");
+        }
+        const bool integer_input=operation==M::ml_encode_labels_int || operation==M::ml_transform_labels_int || operation==M::ml_decode_labels;
+        const auto input=integer_input ? integers : strings,output=operation==M::ml_decode_labels || operation==M::ml_unique_labels ? strings : integers;
+        std::vector<Type> parameters{input};
+        if(operation==M::ml_decode_labels)parameters.push_back(strings);
+        else if(operation!=M::ml_encode_labels && operation!=M::ml_unique_labels)parameters.push_back(input);
+        auto found=ml_label_routines_.find(operation);
+        if(found==ml_label_routines_.end()){
+            if(module_.routines.size()>=256 || module_.locals.size()+parameters.size()+1>4096)throw Error("E_LIMIT",location,"ML label helper limit exceeded","Превышен лимит оболочек функций меток ML");
+            hir::RoutineBody helper;helper.signature.name="$stdlib.ml_utils."+name+"."+std::to_string(static_cast<unsigned>(operation));helper.signature.result=output;
+            const auto local=[&](Type type){const auto slot=module_.locals.size();module_.locals.push_back({"$ml_labels",type,false});helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;};
+            helper.body.kind=hir::StmtKind::return_stmt;helper.body.location=location;helper.body.expression=std::make_unique<hir::Expr>();auto& call=*helper.body.expression;call.kind=hir::ExprKind::array_operation;call.type=output;call.operation_type=input;call.local=static_cast<unsigned>(operation);call.location=location;
+            for(std::size_t n=0;n<parameters.size();++n){const auto slot=local(parameters[n]);helper.signature.parameters.push_back({slot,parameters[n],ml_label_reference(operation,n)});call.arguments.push_back(cached_read(slot,location));}
+            helper.signature.result_local=local(output);const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));found=ml_label_routines_.emplace(operation,id).first;
+        }
+        if(bare)return routine_value(found->second,location,expected);
+        if(source.arguments.size()!=parameters.size())throw Error("E_TYPE",location,"Wrong ML label function argument count","Неверное число аргументов функции меток ML");
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=output;result->local=found->second;result->location=location;
+        for(std::size_t n=0;n<parameters.size();++n){auto value=expression(*source.arguments[n],parameters[n]);if(ml_label_reference(operation,n)){if(value->type!=parameters[n] || !lvalue(*value))throw Error("E_TYPE",location,"ML classes var argument requires an assignable array of the exact type","Var-параметр классов ML требует изменяемый массив точного типа");}else value=convert(std::move(value),parameters[n]);result->arguments.push_back(std::move(value));}
+        return result;
     }
     std::unique_ptr<hir::Expr> bind_sf_lifecycle(const SyntaxExpr& source,Type expected){
         const auto& name=source.token.text;if(!imported_units_.contains("sf") || (name!="__initmodule__" && name!="__finalizemodule__"))return {};
@@ -9841,6 +9881,7 @@ private:
         if((source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call))
             if(auto tuple=bind_tuple_factory(source,expected))return tuple;
         if (!source.type_arguments.empty()) {
+            if(auto labels=bind_ml_labels(source,expected))return labels;
             if(auto lifecycle=bind_sf_lifecycle(source,expected))return lifecycle;
             if(auto procedure=bind_sf_array_procedure(source,expected))return procedure;
             if(auto result=explicit_array_library(source,expected))return result;
@@ -9857,6 +9898,7 @@ private:
         }
 
         if (auto member=implicit_class_member(source,expected)) return member;
+        if(auto labels=bind_ml_labels(source,expected))return labels;
         if(auto lifecycle=bind_sf_lifecycle(source,expected))return lifecycle;
         if(auto procedure=bind_sf_array_procedure(source,expected))return procedure;
         if(auto input=bind_sf_input(source,expected))return input;
@@ -14598,6 +14640,7 @@ private:
     std::map<std::string,std::size_t> console_input_routines_;
     std::map<std::pair<Type,bool>,std::size_t> sf_output_routines_;
     std::map<std::string,std::size_t> sf_lifecycle_routines_;
+    std::map<ArrayOperation,std::size_t> ml_label_routines_;
     std::map<TextOutput,std::size_t> console_params_routines_;
     std::map<std::tuple<Type,bool,bool>,std::size_t> generic_minmax_routines_;
     std::map<std::tuple<Type,bool,bool,bool,bool,bool>,std::size_t> array_extrema_routines_;
