@@ -967,7 +967,8 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
             return std::int64_t(*n < 0 ? -*n : *n);
         }
         const auto n = std::get<double>(value);
-        return checked_real(function == Function::abs ? std::abs(n) : n * n, location);
+        if(function==Function::abs)return std::abs(n);
+        return checked_real(n*n,location);
     }
     if (function == Function::isqrt) {
         const auto n = std::get<std::int64_t>(value);
@@ -1019,7 +1020,7 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
             : static_cast<std::int32_t>(found + (last ? 0 : start) + 1);
     }
     const auto x = std::get<double>(value);
-    if (((function == Function::ln || function == Function::log2 || function == Function::log10) && x <= 0)
+    if (((function == Function::log2 || function == Function::log10) && x <= 0)
         || (function == Function::logn && (x <= 0 || x == 1 || std::get<double>(arguments[1]) <= 0)))
         throw runtime_error(RuntimeError::math_domain, location);
     double result = 0;
@@ -1074,6 +1075,7 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     case Function::rad_to_deg: result = x * 180.0 / std::numbers::pi; break;
     default: throw runtime_error(RuntimeError::invalid_bytecode, location);
     }
+    if(function==Function::sqrt || function==Function::exp || function==Function::ln)return result;
     return checked_real(result, location);
 }
 } // namespace abc::stdlib

@@ -18,7 +18,7 @@ struct Builder {
     Expr length(Expr array){auto value=node(hir::ExprKind::length,Type::integer);value->left=std::move(array);value->local=1;return value;}
     Expr binary(std::string operation,Expr left,Expr right,Type type){auto value=node(hir::ExprKind::binary,type);value->operation=std::move(operation);value->left=std::move(left);value->right=std::move(right);return value;}
     Expr builtin(std::string_view name,std::vector<Expr> arguments={}){
-        const auto catalog=stdlib::signatures();const auto found=std::find_if(catalog.begin(),catalog.end(),[&](const auto& entry){return entry.name==name;});
+        const auto catalog=stdlib::signatures();const auto found=std::find_if(catalog.begin(),catalog.end(),[&](const auto& entry){return entry.name==name && entry.parameters.size()==arguments.size() && std::equal(entry.parameters.begin(),entry.parameters.end(),arguments.begin(),[](Type parameter,const auto& argument){return parameter==argument->type;});});
         if(found==catalog.end())throw Error("E_HIR",at,"Missing native vector helper","Отсутствует нативный помощник вектора");
         auto value=node(hir::ExprKind::call,found->result);value->local=static_cast<std::size_t>(found-catalog.begin());value->arguments=std::move(arguments);return value;
     }
@@ -48,7 +48,7 @@ struct Builder {
 };
 }
 VectorBinding make_vector_binding(hir::Module& module,Type owner,Type reals,Type integers,Type builder,VectorCallbackTypes callbacks,SourceLocation at){
-    if(module.types.size()>=1024 || module.routines.size()+20>256 || module.locals.size()+70>4096)throw Error("E_LIMIT",at,"Vector binding resource limit exceeded","Превышен лимит ресурсов типа Vector");
+    if(module.types.size()>=1024 || module.routines.size()+28>256 || module.locals.size()+100>4096)throw Error("E_LIMIT",at,"Vector binding resource limit exceeded","Превышен лимит ресурсов типа Vector");
     VectorBinding result;result.owner=owner;
     const auto format=module.locals.size();module.locals.push_back({"$static_field_"+std::string(vector_class_name)+"_$defaultformat",Type::string,true});const auto state=module.locals.size();module.locals.push_back({"$static_state_"+std::to_string(static_cast<unsigned>(result.owner)),Type::boolean,true});Builder b{module,at,result.owner,reals,builder,format,state};
     auto initializer=b.routine("initialize",Type::unit,{},false);initializer.signature.name="$initialize_static_"+std::to_string(static_cast<unsigned>(result.owner));hir::Stmt initialize;initialize.kind=hir::StmtKind::conditional;initialize.location=at;initialize.expression=b.binary("=",b.read(state),b.literal(Type::boolean,false),Type::boolean);initialize.body=std::make_unique<hir::Stmt>();initialize.body->statements.push_back(b.assign(b.read(state),b.literal(Type::boolean,true)));initialize.body->statements.push_back(b.assign(b.read(format),b.text(u"smart")));initializer.body.statements.push_back(std::move(initialize));b.initialize=b.add(std::move(initializer));module.static_classes.push_back({result.owner,state,b.initialize,{{"$defaultformat",format,MemberAccess::private_member}}});
@@ -102,6 +102,12 @@ VectorBinding make_vector_binding(hir::Module& module,Type owner,Type reals,Type
         auto matching=b.routine(indexed ? "indices.indexed" : "indices",callbacks.indices,{{indexed ? callbacks.indexed_predicate : callbacks.predicate,"cond"}});
         auto query=b.node(hir::ExprKind::array_view,callbacks.indices);query->local=static_cast<unsigned>(ArrayViewMethod::matching_indices);query->left=b.data(matching.signature.parameters[0].local);query->right=b.read(matching.signature.parameters[1].local);
         matching.body.statements.push_back(b.returned(std::move(query)));const auto id=b.add(std::move(matching));if(indexed)result.additional_overloads["indices"].push_back(id);else result.methods["indices"]=id;
+    }
+    for(const auto name:{"sqrt","exp","ln","abs"}){
+        auto function=b.routine(std::string("math.")+name,Type::real,{{Type::real,"value"}},false);
+        std::vector<Expr> args;args.push_back(b.read(function.signature.parameters[0].local));function.body.statements.push_back(b.returned(b.builtin(name,std::move(args))));const auto callback=b.add(std::move(function));
+        auto method=b.routine(name,result.owner,{});auto call=b.node(hir::ExprKind::user_call,result.owner);call->local=result.methods.at("apply");call->arguments.push_back(b.read(method.signature.parameters[0].local));
+        auto value=b.node(hir::ExprKind::routine_value,callbacks.transform);value->local=callback;call->arguments.push_back(std::move(value));method.body.statements.push_back(b.returned(std::move(call)));result.methods[name]=b.add(std::move(method));
     }
     auto getter=b.routine("defaultformat.get",Type::string,{},false);getter.body.statements.push_back(b.initialize_call());getter.body.statements.push_back(b.returned(b.read(format)));getter.signature.name=std::string(vector_class_name)+".$static.defaultformat.get";const auto get_format=b.add(std::move(getter));module.static_methods.push_back({result.owner,"defaultformat.get",get_format,MemberAccess::private_member});
     auto format_setter=b.routine("defaultformat.set",Type::unit,{{Type::string,"value"}},false);format_setter.body.statements.push_back(b.initialize_call());format_setter.body.statements.push_back(b.assign(b.read(format),b.read(format_setter.signature.parameters[0].local)));format_setter.signature.name=std::string(vector_class_name)+".$static.defaultformat.set";const auto set_format=b.add(std::move(format_setter));module.static_methods.push_back({result.owner,"defaultformat.set",set_format,MemberAccess::private_member});result.static_properties.push_back({result.owner,"defaultstringformat",Type::string,get_format,set_format,{},MemberAccess::public_member,false,"DefaultStringFormat"});

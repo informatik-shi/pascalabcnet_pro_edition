@@ -986,7 +986,7 @@ def main():
                     or "RU: Деление на ноль" not in failed.stderr or f"{zero}:3:" not in failed.stderr):
                 raise RuntimeError(f"{name} bilingual runtime diagnostic failed: {failed.stderr!r}")
             domain = folder / "Область определения.pas"
-            domain.write_text("begin\n  Writeln(Sqrt(-1));\nend.", encoding="utf-8")
+            domain.write_text("begin\n  Writeln(ISqrt(-1));\nend.", encoding="utf-8")
             invalid = subprocess.run([runner, "run", str(domain)], text=True, encoding="utf-8",
                                      capture_output=True, cwd=folder, env=env, timeout=10)
             if (invalid.returncode != 1 or "E_DOMAIN" not in invalid.stderr

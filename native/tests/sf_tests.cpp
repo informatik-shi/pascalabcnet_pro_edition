@@ -590,6 +590,12 @@ int main(){
     error([]{(void)abc::compile("uses SF;begin var callback:()->integer:=SF.__InitModule__;end.");},"E_TYPE");
     error([]{(void)abc::compile("begin EncodeLabels(Arr('aa'));end.");},"E_NAME");
     error([]{(void)abc::compile("begin IntsToLabels(Arr(1));end.");},"E_NAME");
+    for(const auto name:{"Sqrt","Exp","Ln","Abs"}){
+        error([&]{run("uses LinearAlgebraML;begin var missing:Vector;missing."+std::string(name)+";end.");},"E_NIL");
+        error([&]{(void)abc::compile("uses LinearAlgebraML;begin var value:=new Vector(1);value."+std::string(name)+"(1);end.");},"E_TYPE");
+    }
+    error([]{run("begin Writeln(Round(Sqrt(-1)));end.");},"E_OVERFLOW");
+    error([]{run("begin Writeln(Trunc(Exp(1000)));end.");},"E_OVERFLOW");
     for(const auto call:{"value.Apply(nil)","value.SubvectorBy(nil)"})
         error([&]{run("uses LinearAlgebraML;begin var value:=new Vector(Arr(1,2));"+std::string(call)+";end.");},"E_NIL");
     error([]{run("uses LinearAlgebraML;begin var value:=new Vector(Arr(1,2));value.SubvectorBy(Arr(-1));end.");},"E_BOUNDS");

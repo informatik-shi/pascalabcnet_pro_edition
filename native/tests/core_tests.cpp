@@ -6128,18 +6128,17 @@ void standard_library() {
         "begin writeln(Floor(-2147483648.1)); end.", "begin writeln(Ceil(2147483647.1)); end.",
         "begin var i := MaxInt; Inc(i); end.", "begin var i := -2147483648; Dec(i); end.",
         "begin var i := MaxInt64; Inc(i); end."}) runtime_error(source, "E_OVERFLOW");
-    for (const auto& source : {"begin writeln(Sqrt(-1)); end.", "begin writeln(Ln(0)); end.",
-        "begin writeln(Log2(-1)); end.", "begin writeln(Log10(0)); end.", "begin writeln(ISqrt(-1)); end.",
+    for (const auto& source : {"begin writeln(Log2(-1)); end.", "begin writeln(Log10(0)); end.", "begin writeln(ISqrt(-1)); end.",
         "begin writeln(LogN(1, 2)); end.", "begin writeln(LogN(2, 0)); end.",
         "begin writeln(ArcSin(2)); end.", "begin writeln(ArcCos(-2)); end.",
         "begin writeln(Power(-2, 0.5)); end."}) runtime_error(source, "E_DOMAIN");
-    runtime_error("begin writeln(Exp(1000)); end.", "E_OVERFLOW");
+    require(run("begin Writeln(Sqrt(-1),'|',Ln(0),'|',Exp(1000),'|',Abs(real.NaN),'|',Abs(real.NegativeInfinity));end.")=="NaN|-Infinity|Infinity|NaN|Infinity\n","Elementary real functions preserve original IEEE results");
     runtime_error("begin writeln(Round(1.2,16)); end.", "E_RANGE");
     runtime_error("begin writeln(Round(1.2,-1)); end.", "E_RANGE");
     runtime_error("begin writeln(Pos('a','abc',0)); end.", "E_RANGE");
     runtime_error("begin writeln(LastPos('a','abc',0)); end.", "E_RANGE");
     runtime_error("begin var s:string := 'a'; var n := 0; while n < 21 do begin s := Concat(s,s); Inc(n); end; end.", "E_LIMIT");
-    try { (void)run("begin\n  Writeln(Sqrt(-1));\nend."); require(false, "Expected domain error"); }
+    try { (void)run("begin\n  Writeln(ISqrt(-1));\nend."); require(false, "Expected domain error"); }
     catch (const abc::Error& caught) {
         require(caught.location.line == 2 && caught.russian == "Аргумент находится вне области определения функции",
             "Standard library failures retain source location and Russian message");

@@ -1,0 +1,9 @@
+-1|NaN|0.367879441171442|NaN|1
+0|0|1|-Infinity|0
+0|0|1|-Infinity|0
+1|1|2.71828182845905|0|1
+1000|31.6227766016838|Infinity|6.90775527898214|1000
+NaN|NaN|NaN|NaN|NaN
+Infinity|Infinity|Infinity|Infinity|Infinity
+-Infinity|NaN|0|NaN|Infinity
+NaN|Infinity|-Infinity|NaN
