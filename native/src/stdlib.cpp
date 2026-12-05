@@ -370,6 +370,9 @@ std::span<const Signature> signatures() {
         add("$max_params_count",{Type::integer},Type::unit,Function::minmax_params_count);
         add("$system_tick_count",{},Type::integer,Function::system_tick_count);
         add("resolverandomseed",{Type::integer,Type::boolean},Type::integer,Function::resolve_random_seed,"mlutilsabc",1);
+        add("$vector_length",{Type::integer},Type::integer,Function::vector_length);
+        add("$vector_values_nil",{},Type::unit,Function::vector_values_nil);
+        add("$vector_format_value",{Type::real,Type::string},Type::string,Function::vector_format_value);
         return entries;
     }();
     return catalog;
@@ -470,6 +473,23 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::vector_length){const auto n=std::get<std::int32_t>(arguments[0]);if(n<0)throw Error("E_RANGE",location,"Vector length must be non-negative","Длина вектора не может быть отрицательной");return n;}
+    if(function==Function::vector_values_nil)throw Error("E_ARGUMENT",location,"values cannot be nil","values не может быть nil");
+    if(function==Function::vector_format_value){
+        auto format=std::holds_alternative<NilString>(arguments[1]) ? std::u16string{u"smart"} : std::get<std::u16string>(arguments[1]);if(format.empty())format=u"smart";
+        if(format==u"smart"){
+            const auto magnitude=std::abs(std::get<double>(arguments[0]));if(magnitude==0)return std::u16string{u"0"};
+            if(magnitude>=1e-6 && magnitude<1e12){
+                const auto& settings=number_settings(context.values);
+                auto result=format_number(arguments[0],Type::real,magnitude>=1 ? u"F2" : u"F6",settings,location);
+                while(result.ends_with(u"0"))result.pop_back();
+                if(result.ends_with(settings.decimal))result.resize(result.size()-settings.decimal.size());
+                return result;
+            }
+            format=u"G6";
+        }
+        return format_number(arguments[0],Type::real,format,number_settings(context.values),location);
+    }
     if(function==Function::system_tick_count)return abc::system_tick_count(location);
     if(function==Function::resolve_random_seed){
         const auto seed=std::get<std::int32_t>(arguments[0]);

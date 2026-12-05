@@ -589,6 +589,31 @@ int main(){
     error([]{(void)abc::compile("begin SF.__InitModule__;end.");},"E_NAME");
     error([]{(void)abc::compile("uses SF;begin var callback:()->integer:=SF.__InitModule__;end.");},"E_TYPE");
     error([]{(void)abc::compile("begin EncodeLabels(Arr('aa'));end.");},"E_NAME");
+    for(const auto source:{
+        "begin var v:Vector;end.",
+        "uses LinearAlgebraML;begin var v:=new Vector();end.",
+        "uses LinearAlgebraML;begin var v:=new Vector(1);v.Data:=Arr(1.0);end.",
+        "uses LinearAlgebraML;begin var v:=new Vector(1);v.Length:=2;end.",
+        "uses LinearAlgebraML;begin Vector.DefaultStringFormat();end.",
+        "uses LinearAlgebraML;begin var v:=new Vector(1);var f:()->integer:=v.ToArray;end."})
+        error([&]{(void)abc::compile(source);});
+    error([]{run("uses LinearAlgebraML;begin var v:=new Vector(-1);end.");},"E_RANGE");
+    for(const auto type:{"real","integer"})
+        error([&]{run("uses LinearAlgebraML;begin var missing:array of "+std::string(type)+";var v:=new Vector(missing);end.");},"E_ARGUMENT");
+    for(const auto statement:{"Writeln(v[-1])","v[1]:=7"})
+        error([&]{run("uses LinearAlgebraML;begin var v:=new Vector(1);"+std::string(statement)+";end.");},"E_BOUNDS");
+    error([]{run("uses LinearAlgebraML;begin var v:=new Vector(1);Vector.DefaultStringFormat:='Q3';Writeln(v);end.");},"E_FORMAT");
+    for(bool cancelled:{false,true}){
+        const auto program=abc::compile("uses LinearAlgebraML;begin var v:=new Vector(100);Writeln(v);end.");
+        abc::ExecutionOptions options;options.instruction_limit=cancelled ? 10000 : 100;
+        options.cancelled=[cancelled]{return cancelled;};std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");
+    }
+    {
+        const auto program=abc::compile("uses LinearAlgebraML;begin var v:=new Vector(100);end.");
+        abc::ExecutionOptions options;options.allocation_limit=10;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");
+    }
     error([]{(void)abc::compile("begin var provided:boolean;ResolveRandomSeed(7,provided);end.");},"E_NAME");
     error([]{(void)abc::compile("uses MLUtilsABC;begin ResolveRandomSeed(7,False);end.");},"E_TYPE");
     error([]{(void)abc::compile("begin Writeln(Environment.TickCount);end.");},"E_NAME");

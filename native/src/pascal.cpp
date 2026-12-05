@@ -47,6 +47,7 @@
 #include "grouping.hpp"
 #include "ml_exceptions.hpp"
 #include "ml_labels.hpp"
+#include "vector_binding.hpp"
 #include "interfaces.hpp"
 #include "ordinal_range.hpp"
 #include "real_interval.hpp"
@@ -414,7 +415,7 @@ public:
             do {
                 auto module = name();while(accept("."))module.text+="."+name().text;
                 if (module.text != "pabcsystem" && module.text != "pabcextensions" && module.text != "arrays" && module.text != "collections" && module.text != "system.collections.generic"
-                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "system.linq" && module.text != "sf" && module.text != "mlexceptions" && module.text != "mlutilsabc"
+                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "system.linq" && module.text != "sf" && module.text != "mlexceptions" && module.text != "mlutilsabc" && module.text != "linearalgebraml"
                     && module.text != "filesoperations" && module.text != "events" && module.text != "pointrect" && module.text != "school" && module.text != "system" && module.text != "system.text" && module.text != "system.numerics" && module.text != "system.data.sqltypes" && module.text != "inifile" && module.text != "oberon00system" && module.text != "sockets" && module.text != "clientserver" && module.text != "utils" && module.text != "countries")
                     throw Error("E_UNSUPPORTED", module.location, "Unit is not ported yet: '" + module.text + "'");
                 if (module.text == "collections") root.collections_imported = true;
@@ -721,6 +722,7 @@ private:
                 result->unit="sf";
                 result->kind=name().text;
             }
+            if(result->kind=="linearalgebraml" && accept(".")){result->unit="linearalgebraml";result->kind=name().text;}
             if (result->kind=="pabcsystem" && is(".") && [&]{
                 auto probe=lexer_;
                 const auto name=probe.next().text;
@@ -1686,8 +1688,10 @@ public:
             if(routine->static_member){const auto owner=aliases_.at(routine->owner);auto& overloads=static_methods_[owner][routine->name.text];for(auto previous:overloads){const auto& signature=module_.routines[previous].signature;if(signature.parameters.size()==body.signature.parameters.size()&&std::equal(signature.parameters.begin(),signature.parameters.end(),body.signature.parameters.begin(),[](const auto& a,const auto& b){return a.type==b.type&&a.by_reference==b.by_reference;}))throw Error("E_DUPLICATE",routine->name.location,"Duplicate static method signature");}overloads.push_back(module_.routines.size());module_.static_methods.push_back({owner,routine->name.text,module_.routines.size(),routine->access});}
             routine_names_.try_emplace(qualified,module_.routines.size());module_.routines.push_back(std::move(body));
         }
+        source_signatures_ready_=true;
+        if(vector_type_)prepare_vector_binding({});
         for(const auto& method:module_.static_methods)if(class_methods_.contains(method.owner)&&class_methods_.at(method.owner).contains(method.name))throw Error("E_UNSUPPORTED",{},"Mixed static and instance method overloads are not ported yet","Смешанные перегрузки статических и нестатических методов ещё не перенесены");
-        for(auto& type:module_.static_classes)type.initializer=routine_names_.at("$initialize_static_"+std::to_string(static_cast<unsigned>(type.owner)));
+        for(auto& type:module_.static_classes)if(const auto found=routine_names_.find("$initialize_static_"+std::to_string(static_cast<unsigned>(type.owner)));found!=routine_names_.end())type.initializer=found->second;
         register_virtual_methods(source);
         register_properties(source);
         register_interface_implementations(source);
@@ -2851,6 +2855,38 @@ private:
             module_.routines.push_back(std::move(body));
         }
         return routine_value(*routine,location,expected);
+    }
+    Type vector_type(SourceLocation location){
+        if(!vector_type_){
+            const auto reals=sequence_type(CompoundKind::array,Type::real);
+            if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+            vector_type_=static_cast<Type>(64+module_.types.size());
+            TypeInfo shape{std::string(vector_class_name),CompoundKind::object_class,Type::invalid,{{"$data",reals,false,MemberAccess::private_member}}};shape.display_name="Vector";module_.types.push_back(std::move(shape));
+        }
+        prepare_vector_binding(location);return *vector_type_;
+    }
+    void prepare_vector_binding(SourceLocation location){
+        if(!source_signatures_ready_ || vector_binding_ready_)return;
+        vector_binding_ready_=true;
+        const auto reals=sequence_type(CompoundKind::array,Type::real),integers=sequence_type(CompoundKind::array,Type::integer),builder=string_builder_type(location);(void)object_type(location);
+        const auto first=module_.locals.size();auto binding=make_vector_binding(module_,*vector_type_,reals,integers,builder,location);const auto owner=binding.owner;
+        static_class_indices_[owner]=module_.static_classes.size()-1;
+        for(auto n=first;n<module_.locals.size();++n)if(!module_.locals[n].global)lambda_locals_.insert(n);
+        class_constructors_[owner]=binding.constructors[0];class_constructor_overloads_[owner]=binding.constructors;
+        for(const auto& [name,id]:binding.methods){class_methods_[owner][name]=id;class_method_overloads_[owner][name].push_back(id);}
+        for(const auto& property:binding.properties){class_properties_[owner][property.name]={property.type,property.getter,property.setter,property.indices,property.default_indexer};module_.instance_properties.push_back(property);}
+        // The original compiler lowers this Pascal static property to methods;
+        // System.Type.GetProperties does not expose a CLR property for it.
+        for(const auto& property:binding.static_properties)static_properties_[owner][property.name]={property.type,property.getter,property.setter,property.indices,property.default_indexer};
+    }
+    Type vector_static_owner(const SyntaxExpr& value){
+        if(value.kind==SyntaxExprKind::type_reference){const auto owner=resolve_type(*value.constructed);return compound(owner)&&info(owner,value.token.location).name==vector_class_name ? owner : Type::invalid;}
+        if(value.kind==SyntaxExprKind::name && !lookup(value.token) && !routine_names_.contains(value.token.text)){
+            if(const auto alias=aliases_.find(value.token.text);alias!=aliases_.end())return compound(alias->second)&&info(alias->second,value.token.location).name==vector_class_name ? alias->second : Type::invalid;
+            if(value.token.text=="vector" && imported_units_.contains("linearalgebraml"))return vector_type(value.token.location);
+        }
+        if(value.kind==SyntaxExprKind::field && value.token.text=="vector" && value.left && value.left->kind==SyntaxExprKind::name && value.left->token.text=="linearalgebraml" && !lookup(value.left->token) && !aliases_.contains(value.left->token.text) && imported_units_.contains("linearalgebraml"))return vector_type(value.token.location);
+        return Type::invalid;
     }
     std::unique_ptr<hir::Expr> bind_ml_labels(const SyntaxExpr& source,Type expected){
         if(!imported_units_.contains("mlutilsabc"))return {};
@@ -5959,6 +5995,8 @@ private:
             if(syntax.unit=="sf")throw Error("E_TYPE",syntax.token.location,"Unknown SF type","Неизвестный тип модуля SF");
         }
         if (syntax.kind=="object" && syntax.named && syntax.unit.empty()) return object_type(syntax.token.location);
+        if(syntax.named && syntax.kind=="vector" && (syntax.unit.empty() || syntax.unit=="linearalgebraml") && imported_units_.contains("linearalgebraml"))return vector_type(syntax.token.location);
+        if(syntax.unit=="linearalgebraml")throw Error("E_UNSUPPORTED",syntax.token.location,"This LinearAlgebraML type is not ported","Этот тип LinearAlgebraML ещё не перенесён");
         if(syntax.named && !syntax.system_qualified && (syntax.unit=="countries" || syntax.unit.empty())){
             const bool imported=imported_units_.contains("countries");
             if(imported && syntax.kind=="country")return countries_type(country_class_name,syntax.token.location);
@@ -7528,6 +7566,8 @@ private:
                     ini_expression(*result,type,IniMethod::construct);break;
                 }
                 if(info(type,result->location).kind==CompoundKind::object_class){
+                    if(info(type,result->location).name==vector_class_name && source.arguments.empty())
+                        throw Error("E_TYPE",result->location,"Vector has no parameterless constructor","У Vector нет конструктора без параметров");
                     if(const auto constructor=find_user_constructor(type,source.arguments.size())){
                         bind_class_constructor(*result,source,type,*constructor);
                     }else if(!source.arguments.empty() && ini_ancestor(module_.types,type)!=Type::invalid
@@ -7645,6 +7685,7 @@ private:
         std::vector<const SyntaxExpr*> chain;const auto* base=&source;
         while((base->kind==SyntaxExprKind::field || base->kind==SyntaxExprKind::member_call) && base->left){
             if(!base->type_arguments.empty())break;
+            if(vector_static_owner(*base->left)!=Type::invalid)break;
             if(base->token.text=="tickcount" && environment_tick_owner(*base->left))break;
             if(base->token.text=="groupby" && linq_enumerable_namespace(*base->left))break;
             if(reflection_enum_name(*base->left) || (base->kind==SyntaxExprKind::member_call && reflection_enum_name(*base)))break;
@@ -8602,6 +8643,12 @@ private:
         return std::move(result);
     }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_member_expression(const SyntaxExpr& source,Type expected,std::unique_ptr<hir::Expr> result) {
+        if(const auto owner=vector_static_owner(*source.left);owner!=Type::invalid){
+            if(source.token.text=="create"){bind_class_constructor(*result,source,owner);return result;}
+            if(source.token.text!="defaultstringformat")throw Error("E_UNSUPPORTED",source.token.location,"This static Vector member is not ported","Этот статический член Vector ещё не перенесён");
+            if(source.kind!=SyntaxExprKind::field)throw Error("E_TYPE",source.token.location,"Vector.DefaultStringFormat is a property","Vector.DefaultStringFormat — свойство");
+            const auto& property=static_properties_.at(owner).at(source.token.text);result->kind=hir::ExprKind::property_access;result->type=Type::string;result->operation="static";result->operation_type=owner;result->getter=property.getter;result->setter=property.setter;return result;
+        }
         if(source.token.text=="tickcount" && environment_tick_owner(*source.left)){
             if(source.kind!=SyntaxExprKind::field)throw Error("E_TYPE",source.token.location,"Environment.TickCount is a property and cannot be called","Environment.TickCount — свойство, его нельзя вызвать как функцию");
             result->kind=hir::ExprKind::call;bind_builtin(*result,"$system_tick_count");return result;
@@ -14663,6 +14710,8 @@ private:
     std::map<std::pair<Type,bool>,std::size_t> sf_output_routines_;
     std::map<std::string,std::size_t> sf_lifecycle_routines_;
     std::map<ArrayOperation,std::size_t> ml_label_routines_;
+    std::optional<Type> vector_type_;
+    bool source_signatures_ready_=false,vector_binding_ready_=false;
     std::map<TextOutput,std::size_t> console_params_routines_;
     std::map<std::tuple<Type,bool,bool>,std::size_t> generic_minmax_routines_;
     std::map<std::tuple<Type,bool,bool,bool,bool,bool>,std::size_t> array_extrema_routines_;

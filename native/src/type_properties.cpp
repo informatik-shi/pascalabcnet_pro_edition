@@ -14,6 +14,7 @@
 #include "optional_attribute.hpp"
 #include "nongeneric_comparable.hpp"
 #include "grouping.hpp"
+#include "vector_binding.hpp"
 #include <new>
 
 namespace abc {
@@ -92,6 +93,7 @@ Definition definition(const Program& program,ReflectedType type,Work& work){
         result.suffix=(info.rank==2 ? u"[,]" : u"[]")+result.suffix;type.target=info.element;
     }
     if(type.implementation==1){result.name=u"RuntimeType";return result;}
+    if(!type.implementation && compound(type.target) && type_info(program,type.target).name==vector_class_name){result.name=u"Vector";result.name_space=u"LinearAlgebraML";result.source=true;return result;}
     if(const auto group=grouping_metadata(program,type)){
         result.name_space=u"System.Linq";result.assembly=u"System.Core";
         if(group->kind==GroupingMetadataKind::query){result.name=u"GroupedEnumerable`3";result.arguments={group->element,group->key,group->element};}

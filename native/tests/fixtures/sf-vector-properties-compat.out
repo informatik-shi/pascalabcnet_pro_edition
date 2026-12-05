@@ -1,0 +1,4 @@
+Item|Double|True|True
+Data|Double[]|True|False
+Length|Int32|True|False
+[2,3]

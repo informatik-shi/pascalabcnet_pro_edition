@@ -7,6 +7,7 @@
 #include "scalar_serialization.hpp"
 #include "type_names.hpp"
 #include "grouping.hpp"
+#include "vector_binding.hpp"
 #include "optional_attribute.hpp"
 #include "value_hash.hpp"
 #include "equality.hpp"
@@ -78,7 +79,7 @@ std::vector<ReflectedProperty> properties(Values& values,Type type) {
             }
             continue;
         }
-        if(shape.name.starts_with('$') && shape.name!=grouping_class_name)unsupported(values.location);
+        if(shape.name.starts_with('$') && shape.name!=grouping_class_name && shape.name!=vector_class_name)unsupported(values.location);
         std::vector<std::pair<const PropertyMetadata*,bool>> declared;
         for(const auto& metadata:values.program.instance_properties)
             if(metadata.owner==current)declared.push_back({&metadata,false});
