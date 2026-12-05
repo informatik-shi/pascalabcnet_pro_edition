@@ -71,7 +71,10 @@ bool supports(const std::vector<TypeInfo>& types,Type type,unsigned depth,const 
     if (school_ip_kind(info.kind) || info.kind==CompoundKind::enumeration) return true;
     if (info.kind==CompoundKind::record || info.kind==CompoundKind::tuple) {
         if(info.kind==CompoundKind::record && record_text && record_text(type))return true;
-        for (const auto& field:info.fields) if (!supports(types,field.type,depth+1,record_text)) return false;
+        for (const auto& field:info.fields){
+            if(info.kind==CompoundKind::record && info.native_record==NativeRecord::none && field.access!=MemberAccess::public_member)continue;
+            if (!supports(types,field.type,depth+1,record_text)) return false;
+        }
         return true;
     }
     return (info.kind==CompoundKind::array || info.kind==CompoundKind::list || info.kind==CompoundKind::hash_set || info.kind==CompoundKind::new_set || info.kind==CompoundKind::dictionary || info.kind==CompoundKind::dictionary_keys || info.kind==CompoundKind::dictionary_values) && supports(types,info.element,depth+1,record_text);
@@ -88,23 +91,8 @@ class ObjectWriter {
         if (part.size()>1'048'576-text.size()) throw runtime_error(RuntimeError::string_limit,location);
         text+=part;
     }
-    void class_contents(const std::shared_ptr<Aggregate>& object,const TypeInfo& shape) {
-        append(u"(");
-        bool has_value=false;
-        for(std::size_t i=0;i<shape.fields.size();++i) {
-            const auto& field=shape.fields[i];
-            if(field.access!=MemberAccess::public_member)continue;
-            if(has_value)append(u",");
-            has_value=true;
-            if(!object_text_supported(program,field.type))
-                throw Error("E_UNSUPPORTED",location,"Cannot format this public field type",
-                    "Форматирование типа этого открытого поля пока не поддерживается");
-            value(object->items[i]->value,field.type);
-        }
-        if(ini_ancestor(program.types,object->type)!=Type::invalid) {
-            if(has_value)append(u",");
-            value(ini_file_name(*object),Type::string);
-        }
+    void properties_contents(const std::shared_ptr<Aggregate>& object,bool& has_value,std::shared_ptr<Cell> record_receiver={}) {
+        const bool record=type_info(program,object->type).kind==CompoundKind::record;
         std::vector<Type> owners;
         for(auto owner=object->type;owner!=Type::invalid;owner=class_parent(program.types,owner))owners.push_back(owner);
         for(auto owner=owners.rbegin();owner!=owners.rend();++owner){
@@ -122,12 +110,32 @@ class ObjectWriter {
                 if(!values.invoke)throw runtime_error(RuntimeError::invalid_bytecode,location);
                 values.location=location;
                 const auto getter=virtual_method_target(program,*property->getter,object->type,location);
-                const std::array<Value,1> receiver{Value{object}};
+                if(record && !record_receiver)record_receiver=values.cell(object->type,object->boxed ? Value{object} : values.copy(Value{object}));
+                const std::array<Value,1> receiver{record ? Value{record_receiver} : Value{object}};
                 auto result=values.invoke(getter,receiver);values.location=location;
                 if(has_value)append(u",");has_value=true;
                 value(result,property->type);
             }
         }
+    }
+    void class_contents(const std::shared_ptr<Aggregate>& object,const TypeInfo& shape) {
+        append(u"(");
+        bool has_value=false;
+        for(std::size_t i=0;i<shape.fields.size();++i) {
+            const auto& field=shape.fields[i];
+            if(field.access!=MemberAccess::public_member)continue;
+            if(has_value)append(u",");
+            has_value=true;
+            if(!object_text_supported(program,field.type))
+                throw Error("E_UNSUPPORTED",location,"Cannot format this public field type",
+                    "Форматирование типа этого открытого поля пока не поддерживается");
+            value(object->items[i]->value,field.type);
+        }
+        if(ini_ancestor(program.types,object->type)!=Type::invalid) {
+            if(has_value)append(u",");
+            value(ini_file_name(*object),Type::string);has_value=true;
+        }
+        properties_contents(object,has_value);
         append(u")");
     }
     void check_collection_version(const Aggregate& source,std::uint64_t version,std::size_t seen,std::size_t size) {
@@ -169,7 +177,8 @@ class ObjectWriter {
         if(info.kind==CompoundKind::fixed_array){value(object->items[0]->value,info.key);return;}
         if(info.kind==CompoundKind::empty_collection){append(u"{}");return;}
         if (std::find(path.begin(),path.end(),object.get())!=path.end()) { append(u"(...)"); return; }
-        if((info.kind==CompoundKind::object_class || info.kind==CompoundKind::ini_file) && path.size()>=32)
+        if((info.kind==CompoundKind::object_class || info.kind==CompoundKind::ini_file
+            || (info.kind==CompoundKind::record && info.native_record==NativeRecord::none)) && path.size()>=32)
             throw runtime_error(RuntimeError::instruction_limit,location);
         path.push_back(object.get());
         if(collection_text_kind(info.kind))append(collections_text(values,data,type,options));
@@ -207,10 +216,14 @@ class ObjectWriter {
                 append(string_text(*rendered));path.pop_back();return;
             }
             append(u"(");
+            bool has_value=false;
             for (std::size_t i=0;i<info.fields.size();++i) {
-                if (i) append(u",");
+                if(info.kind==CompoundKind::record && info.fields[i].access!=MemberAccess::public_member)continue;
+                if(has_value)append(u",");has_value=true;
                 value(object->items[i]->value,info.fields[i].type);
             }
+            if(info.kind==CompoundKind::record && info.native_record==NativeRecord::none)
+                properties_contents(object,has_value,boxed_record);
             append(u")");
         } else if (info.kind==CompoundKind::array && info.rank==2) {
             if (object->items.empty()) append(u"[[]]");

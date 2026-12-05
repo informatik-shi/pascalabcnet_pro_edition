@@ -10,8 +10,8 @@ template<class F>void error(F action,std::string_view code){
 }
 }
 int main(){
-    for(const auto call:{"Writeln(owner)","Writeln(Object(owner))","Writeln(ObjectToString(owner))"}){
-        const auto looping=abc::compile("type C=class public function ReadValue:integer;begin while True do begin end;end;property Value:integer read ReadValue;end;begin var owner:=new C;"+std::string(call)+";end.");
+    for(const auto kind:{"class","record"})for(const auto call:{"Writeln(owner)","Writeln(Object(owner))","Writeln(ObjectToString(owner))"}){
+        const auto looping=abc::compile("type C="+std::string(kind)+" public function ReadValue:integer;begin while True do begin end;end;property Value:integer read ReadValue;end;begin var owner:=new C;"+std::string(call)+";end.");
         abc::ExecutionOptions options;options.instruction_limit=2000;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(looping,input,output,options);},"E_LIMIT");
         check(output.str().empty(),"An interrupted property formatter must not emit partial class text");
@@ -24,6 +24,12 @@ int main(){
         abc::ExecutionOptions options;options.instruction_limit=1000000;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(growing,input,output,options);},"E_LIMIT");
         check(output.str().empty(),"Fresh recursive property objects must hit a native depth bound");
+    }
+    {
+        const auto recursive=abc::compile("type R=record public function ReadNext:R;begin Result:=Self;end;property Next:R read ReadNext;end;begin var owner:R;Writeln(owner);end.");
+        abc::ExecutionOptions options;options.instruction_limit=1000000;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(recursive,input,output,options);},"E_LIMIT");
+        check(output.str().empty(),"Fresh recursive record copies must hit a native depth bound");
     }
     {
         const auto failing=abc::compile("type C=class public denominator:integer;function ReadValue:integer;begin Result:=1 div denominator;end;property Value:integer read ReadValue;end;begin Writeln(new C);end.");
