@@ -30,7 +30,8 @@ enum class Function {
     send_command, request_command, eval_int, eval_real, eval_boolean, eval_string, show_message,
     translate_message, slice_from, slice_to, slice_validate, slice_count, nil_sequence_source, contains_reference_types, string_slice_assignment, string_slice,
     framework_float_parse, framework_float_try_parse, sf_remin, sf_remax, array_extrema_bounds, empty_sequence, minmax_params_count,
-    system_tick_count,resolve_random_seed,vector_length,vector_values_nil,vector_format_value
+    system_tick_count,resolve_random_seed,vector_length,vector_values_nil,vector_format_value,
+    ml_label_integer,ml_vector_nil,ml_vector_lengths
 };
 inline bool typed_utils_eval(Function function) {
     return function>=Function::eval_int && function<=Function::eval_string;

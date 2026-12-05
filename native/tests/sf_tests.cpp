@@ -589,6 +589,28 @@ int main(){
     error([]{(void)abc::compile("begin SF.__InitModule__;end.");},"E_NAME");
     error([]{(void)abc::compile("uses SF;begin var callback:()->integer:=SF.__InitModule__;end.");},"E_TYPE");
     error([]{(void)abc::compile("begin EncodeLabels(Arr('aa'));end.");},"E_NAME");
+    error([]{(void)abc::compile("begin IntsToLabels(Arr(1));end.");},"E_NAME");
+    for(const auto call:{"LabelsToInts(nil)","IntsToLabels(nil)","LabelsToInts(new Vector(Arr(0.5)))","LabelsToInts(new Vector(Arr(1.0+2e-12)))"})
+        error([&]{run("uses MLUtilsABC,LinearAlgebraML;begin "+std::string(call)+";end.");},"E_ARGUMENT");
+    for(const auto value:{"2147483648.0","real.NaN","real.PositiveInfinity"})
+        error([&]{run("uses MLUtilsABC,LinearAlgebraML;begin LabelsToInts(new Vector(Arr("+std::string(value)+")));end.");},"E_OVERFLOW");
+    for(const auto call:{"CheckSameLength(nil,nil)","CheckSameLength(new Vector(0),nil)"})
+        error([&]{run("uses MLUtilsABC,LinearAlgebraML;begin "+std::string(call)+";end.");},"E_NIL");
+    error([]{run("uses MLUtilsABC,LinearAlgebraML;begin CheckSameLength(new Vector(1),new Vector(2));end.");},"E_ML_DIMENSION");
+    check(run("uses MLUtilsABC;begin Writeln(CloneOrNil(nil)=nil);end.")=="True\n","CloneOrNil must preserve nil without constructing a Vector");
+    for(const auto source:{
+        "uses MLUtilsABC;begin LabelsToInts(Arr(1));end.",
+        "uses MLUtilsABC;begin IntsToLabels(Arr(1.0));end.",
+        "uses MLUtilsABC;begin LabelsToInts&<integer>(nil);end.",
+        "uses MLUtilsABC;begin CheckSameLength(nil);end.",
+        "uses MLUtilsABC;begin var f:integer->integer:=LabelsToInts;end.",
+        "uses MLUtilsABC;begin var v:LinearAlgebraML.Vector;end."})error([&]{(void)abc::compile(source);});
+    for(bool cancelled:{false,true}){
+        const auto program=abc::compile("uses MLUtilsABC;begin var data:=new integer[100];Writeln(LabelsToInts(IntsToLabels(data)));end.");
+        abc::ExecutionOptions options;options.instruction_limit=cancelled ? 10000 : 100;
+        options.cancelled=[cancelled]{return cancelled;};std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");
+    }
     for(const auto source:{
         "begin var v:Vector;end.",
         "uses LinearAlgebraML;begin var v:=new Vector();end.",

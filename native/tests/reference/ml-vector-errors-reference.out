@@ -1,0 +1,12 @@
+ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: y не может быть nil
+ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: labels не может быть nil
+NullReferenceException
+NullReferenceException
+MLDimensionException|Размерности не совпадают: 1 и 2
+ArgumentException|Метки классов должны быть целыми числами
+ArgumentException|Метки классов должны быть целыми числами
+OverflowException|Значение было недопустимо малым или недопустимо большим для Int32.
+OverflowException|Значение было недопустимо малым или недопустимо большим для Int32.
+OverflowException|Значение было недопустимо малым или недопустимо большим для Int32.

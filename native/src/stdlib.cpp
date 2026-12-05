@@ -373,6 +373,9 @@ std::span<const Signature> signatures() {
         add("$vector_length",{Type::integer},Type::integer,Function::vector_length);
         add("$vector_values_nil",{},Type::unit,Function::vector_values_nil);
         add("$vector_format_value",{Type::real,Type::string},Type::string,Function::vector_format_value);
+        add("$ml_label_integer",{Type::real},Type::integer,Function::ml_label_integer);
+        add("$ml_vector_nil",{Type::string},Type::unit,Function::ml_vector_nil);
+        add("$ml_vector_lengths",{Type::integer,Type::integer},Type::unit,Function::ml_vector_lengths);
         return entries;
     }();
     return catalog;
@@ -473,6 +476,20 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::ml_label_integer){
+        const auto value=std::get<double>(arguments[0]);const auto integer=checked_integer(round_even(value),location);
+        if(std::abs(value-integer)>1e-12)throw Error("E_ARGUMENT",location,"Class labels must be integers","Метки классов должны быть целыми числами");
+        return integer;
+    }
+    if(function==Function::ml_vector_nil){
+        const auto name=to_utf8(std::get<std::u16string>(arguments[0]));
+        throw Error("E_ARGUMENT",location,name+" cannot be nil",name+" не может быть nil");
+    }
+    if(function==Function::ml_vector_lengths){
+        const auto a=std::get<std::int32_t>(arguments[0]),b=std::get<std::int32_t>(arguments[1]);
+        if(a!=b)throw Error("E_ML_DIMENSION",location,"Dimension mismatch: "+std::to_string(a)+" and "+std::to_string(b),"Размерности не совпадают: "+std::to_string(a)+" и "+std::to_string(b));
+        return std::int32_t{0};
+    }
     if(function==Function::vector_length){const auto n=std::get<std::int32_t>(arguments[0]);if(n<0)throw Error("E_RANGE",location,"Vector length must be non-negative","Длина вектора не может быть отрицательной");return n;}
     if(function==Function::vector_values_nil)throw Error("E_ARGUMENT",location,"values cannot be nil","values не может быть nil");
     if(function==Function::vector_format_value){

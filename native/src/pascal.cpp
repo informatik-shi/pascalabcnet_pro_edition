@@ -1921,6 +1921,19 @@ private:
         struct Leave{std::set<const SyntaxExpr*>& expressions;const SyntaxExpr* value;~Leave(){expressions.erase(value);}} leave{inferring_expressions_,&value};
         const auto& name=value.token.text;
         if(value.kind==SyntaxExprKind::field && name=="tickcount" && value.left && environment_tick_owner(*value.left,&owner))return Type::integer;
+        if(imported_units_.contains("mlutilsabc") && (value.kind==SyntaxExprKind::call || value.kind==SyntaxExprKind::member_call)
+            && (name=="intstolabels" || name=="cloneornil" || name=="labelstoints")){
+            const auto occupied=[&](std::string_view candidate){
+                return aliases_.contains(std::string(candidate)) || lookup(Token{TokenKind::name,std::string(candidate),value.token.location})
+                    || std::any_of(owner.methods.begin(),owner.methods.end(),[&](const auto& method){return method->name.text==candidate;})
+                    || std::any_of(owner.fields.begin(),owner.fields.end(),[&](const auto& field){return field.first.text==candidate;})
+                    || (syntax_root_ && std::any_of(syntax_root_->routines.begin(),syntax_root_->routines.end(),[&](const auto& method){return method->owner.empty() && method->name.text==candidate;}));
+            };
+            const bool imported=value.kind==SyntaxExprKind::call && !occupied(name);
+            const bool qualified=value.kind==SyntaxExprKind::member_call && value.left && value.left->kind==SyntaxExprKind::name
+                && value.left->token.text=="mlutilsabc" && !occupied("mlutilsabc");
+            if(imported || qualified)return name=="labelstoints" ? sequence_type(CompoundKind::array,Type::integer) : vector_type(value.token.location);
+        }
         if(value.kind==SyntaxExprKind::literal||value.kind==SyntaxExprKind::literal_group)return expression(value)->type;
         if(value.kind==SyntaxExprKind::typed_default)return resolve_type(*value.constructed);
         if(value.kind==SyntaxExprKind::type_literal)return Type::type_descriptor;
@@ -2925,6 +2938,33 @@ private:
         if(source.arguments.size()!=parameters.size())throw Error("E_TYPE",location,"Wrong ML label function argument count","Неверное число аргументов функции меток ML");
         auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=output;result->local=found->second;result->location=location;
         for(std::size_t n=0;n<parameters.size();++n){auto value=expression(*source.arguments[n],parameters[n]);if(ml_label_reference(operation,n)){if(value->type!=parameters[n] || !lvalue(*value))throw Error("E_TYPE",location,"ML classes var argument requires an assignable array of the exact type","Var-параметр классов ML требует изменяемый массив точного типа");}else value=convert(std::move(value),parameters[n]);result->arguments.push_back(std::move(value));}
+        return result;
+    }
+    std::unique_ptr<hir::Expr> bind_ml_vectors(const SyntaxExpr& source,Type expected){
+        if(!imported_units_.contains("mlutilsabc"))return {};
+        const auto& name=source.token.text;
+        if(name!="labelstoints" && name!="intstolabels" && name!="cloneornil" && name!="checksamelength")return {};
+        const auto shadowed=[&](const Token& token){
+            if(lookup(token) || routine_names_.contains(token.text) || aliases_.contains(token.text))return true;
+            for(auto owner=current_owner_;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,token.text))return true;
+            return false;
+        };
+        if(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::call){if(shadowed(source.token))return {};}
+        else if((source.kind!=SyntaxExprKind::field && source.kind!=SyntaxExprKind::member_call) || !source.left || source.left->kind!=SyntaxExprKind::name || source.left->token.text!="mlutilsabc" || shadowed(source.left->token))return {};
+        const auto location=source.token.location;
+        if(!source.type_arguments.empty())throw Error("E_TYPE",location,"ML vector functions have no generic type arguments","Функции векторов ML не принимают аргументы generic-типов");
+        const auto owner=vector_type(location);
+        if(ml_vector_routines_.empty()){
+            const auto integers=sequence_type(CompoundKind::array,Type::integer),reals=sequence_type(CompoundKind::array,Type::real);
+            const auto first=module_.locals.size();
+            ml_vector_routines_=make_ml_vector_binding(module_,owner,reals,integers,class_constructor_overloads_.at(owner)[2],class_methods_.at(owner).at("clone"),location);
+            for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+        }
+        const auto id=ml_vector_routines_.at(name);const auto signature=module_.routines[id].signature;
+        if(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field)return routine_value(id,location,expected);
+        if(source.arguments.size()!=signature.parameters.size())throw Error("E_TYPE",location,"Wrong ML vector function argument count","Неверное число аргументов функции векторов ML");
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=signature.result;result->local=id;result->location=location;
+        for(std::size_t n=0;n<source.arguments.size();++n)result->arguments.push_back(convert(expression(*source.arguments[n],signature.parameters[n].type),signature.parameters[n].type));
         return result;
     }
     std::unique_ptr<hir::Expr> bind_sf_lifecycle(const SyntaxExpr& source,Type expected){
@@ -9951,6 +9991,7 @@ private:
             if(auto tuple=bind_tuple_factory(source,expected))return tuple;
         if (!source.type_arguments.empty()) {
             if(auto labels=bind_ml_labels(source,expected))return labels;
+            if(auto vectors=bind_ml_vectors(source,expected))return vectors;
             if(auto lifecycle=bind_sf_lifecycle(source,expected))return lifecycle;
             if(auto procedure=bind_sf_array_procedure(source,expected))return procedure;
             if(auto result=explicit_array_library(source,expected))return result;
@@ -9968,6 +10009,7 @@ private:
 
         if (auto member=implicit_class_member(source,expected)) return member;
         if(auto labels=bind_ml_labels(source,expected))return labels;
+            if(auto vectors=bind_ml_vectors(source,expected))return vectors;
         if(auto lifecycle=bind_sf_lifecycle(source,expected))return lifecycle;
         if(auto procedure=bind_sf_array_procedure(source,expected))return procedure;
         if(auto input=bind_sf_input(source,expected))return input;
@@ -14710,6 +14752,7 @@ private:
     std::map<std::pair<Type,bool>,std::size_t> sf_output_routines_;
     std::map<std::string,std::size_t> sf_lifecycle_routines_;
     std::map<ArrayOperation,std::size_t> ml_label_routines_;
+    std::map<std::string,std::size_t> ml_vector_routines_;
     std::optional<Type> vector_type_;
     bool source_signatures_ready_=false,vector_binding_ready_=false;
     std::map<TextOutput,std::size_t> console_params_routines_;

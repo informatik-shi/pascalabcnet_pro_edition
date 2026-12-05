@@ -81,4 +81,38 @@ VectorBinding make_vector_binding(hir::Module& module,Type owner,Type reals,Type
     tostring.body.statements.push_back(b.initialize_call());tostring.body.statements.push_back(b.assign(b.read(fmt),b.read(format)));tostring.body.statements.push_back(b.assign(b.read(buffer),b.resource(StringBuilderMethod::create_empty)));tostring.body.statements.push_back(b.append(buffer,b.text(u"[")));tostring.body.statements.push_back(b.assign(b.read(index),b.integer(0)));
     std::vector<hir::Stmt> statements;hir::Stmt separator;separator.kind=hir::StmtKind::conditional;separator.location=at;separator.expression=b.binary(">",b.read(index),b.integer(0),Type::boolean);separator.body=std::make_unique<hir::Stmt>(b.append(buffer,b.text(u",")));statements.push_back(std::move(separator));std::vector<Expr> arguments;arguments.push_back(b.index(b.data(self),b.read(index)));arguments.push_back(b.read(fmt));statements.push_back(b.append(buffer,b.builtin("$vector_format_value",std::move(arguments))));statements.push_back(b.assign(b.read(index),b.binary("+",b.read(index),b.integer(1),Type::integer)));tostring.body.statements.push_back(b.loop(index,b.length(b.data(self)),std::move(statements)));tostring.body.statements.push_back(b.append(buffer,b.text(u"]")));std::vector<Expr> final;final.push_back(b.read(buffer));tostring.body.statements.push_back(b.returned(b.resource(StringBuilderMethod::text,std::move(final))));result.methods["tostring"]=b.add(std::move(tostring));return result;
 }
+std::map<std::string,std::size_t> make_ml_vector_binding(hir::Module& module,Type owner,Type reals,Type integers,
+    std::size_t integer_constructor,std::size_t clone,SourceLocation at){
+    if(module.routines.size()+4>256 || module.locals.size()+20>4096)
+        throw Error("E_LIMIT",at,"ML vector helper limit exceeded","Превышен лимит оболочек функций векторов ML");
+    Builder b{module,at,owner,reals,Type::invalid,0,0};std::map<std::string,std::size_t> result;
+    const auto nil_guard=[&](hir::RoutineBody& body,std::size_t slot,std::u16string name){
+        hir::Stmt guard;guard.kind=hir::StmtKind::conditional;guard.location=at;
+        guard.expression=b.binary("=",b.read(slot),b.node(hir::ExprKind::default_value,module.locals[slot].type),Type::boolean);
+        std::vector<Expr> args;args.push_back(b.text(std::move(name)));
+        guard.body=std::make_unique<hir::Stmt>(b.call(b.builtin("$ml_vector_nil",std::move(args))));
+        body.body.statements.push_back(std::move(guard));
+    };
+    auto labels=b.routine("labels.toints",integers,{{owner,"y"}},false);
+    const auto y=labels.signature.parameters[0].local,output=b.local(labels,integers),i=b.local(labels,Type::integer);
+    nil_guard(labels,y,u"y");auto array=b.node(hir::ExprKind::array_new,integers);array->arguments.push_back(b.length(b.data(y)));
+    labels.body.statements.push_back(b.assign(b.read(output),std::move(array)));
+    labels.body.statements.push_back(b.assign(b.read(i),b.integer(0)));
+    std::vector<hir::Stmt> statements;auto target=b.node(hir::ExprKind::index,Type::integer);target->left=b.read(output);target->right=b.read(i);
+    std::vector<Expr> args;args.push_back(b.index(b.data(y),b.read(i)));
+    statements.push_back(b.assign(std::move(target),b.builtin("$ml_label_integer",std::move(args))));
+    statements.push_back(b.assign(b.read(i),b.binary("+",b.read(i),b.integer(1),Type::integer)));
+    labels.body.statements.push_back(b.loop(i,b.length(b.data(y)),std::move(statements)));
+    labels.body.statements.push_back(b.returned(b.read(output)));result["labelstoints"]=b.add(std::move(labels));
+    auto from=b.routine("labels.fromints",owner,{{integers,"a"}},false);const auto a=from.signature.parameters[0].local;
+    nil_guard(from,a,u"labels");auto constructed=b.node(hir::ExprKind::class_construct,owner);constructed->local=integer_constructor;constructed->arguments.push_back(b.read(a));
+    from.body.statements.push_back(b.returned(std::move(constructed)));result["intstolabels"]=b.add(std::move(from));
+    auto copied=b.routine("labels.cloneornil",owner,{{owner,"v"}},false);const auto v=copied.signature.parameters[0].local;
+    hir::Stmt missing;missing.kind=hir::StmtKind::conditional;missing.location=at;missing.expression=b.binary("=",b.read(v),b.node(hir::ExprKind::default_value,owner),Type::boolean);
+    missing.body=std::make_unique<hir::Stmt>(b.returned(b.node(hir::ExprKind::default_value,owner)));copied.body.statements.push_back(std::move(missing));
+    auto call=b.node(hir::ExprKind::user_call,owner);call->local=clone;call->arguments.push_back(b.read(v));copied.body.statements.push_back(b.returned(std::move(call)));result["cloneornil"]=b.add(std::move(copied));
+    auto check=b.routine("labels.checklength",Type::unit,{{owner,"a"},{owner,"b"}},false);
+    std::vector<Expr> lengths;for(const auto& parameter:check.signature.parameters)lengths.push_back(b.length(b.data(parameter.local)));
+    check.body.statements.push_back(b.call(b.builtin("$ml_vector_lengths",std::move(lengths))));result["checksamelength"]=b.add(std::move(check));return result;
+}
 }

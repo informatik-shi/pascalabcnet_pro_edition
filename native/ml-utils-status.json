@@ -20,8 +20,8 @@
       "name": "LabelsToInts",
       "declaration": "function LabelsToInts(y: Vector): array of integer;",
       "visibility": "public",
-      "status": "pending",
-      "profile": "Vector/LinearAlgebraML dependency remains unported"
+      "status": "ported-profile",
+      "profile": "closed native Vector/Integer[] signatures, imported/qualified saved routines, copying/nil/tolerance behavior and bilingual diagnostics verified against the original"
     },
     {
       "line": 37,
@@ -29,8 +29,8 @@
       "name": "IntsToLabels",
       "declaration": "function IntsToLabels(a: array of integer): Vector;",
       "visibility": "public",
-      "status": "pending",
-      "profile": "Vector/LinearAlgebraML dependency remains unported"
+      "status": "ported-profile",
+      "profile": "closed native Vector/Integer[] signatures, imported/qualified saved routines, copying/nil/tolerance behavior and bilingual diagnostics verified against the original"
     },
     {
       "line": 44,
@@ -101,8 +101,8 @@
       "name": "CloneOrNil",
       "declaration": "function CloneOrNil(v: Vector): Vector;",
       "visibility": "public",
-      "status": "pending",
-      "profile": "Vector/LinearAlgebraML dependency remains unported"
+      "status": "ported-profile",
+      "profile": "closed native Vector/Integer[] signatures, imported/qualified saved routines, copying/nil/tolerance behavior and bilingual diagnostics verified against the original"
     },
     {
       "line": 91,
@@ -110,24 +110,24 @@
       "name": "CheckSameLength",
       "declaration": "procedure CheckSameLength(a, b: Vector);",
       "visibility": "public",
-      "status": "pending",
-      "profile": "Vector/LinearAlgebraML dependency remains unported"
+      "status": "ported-profile",
+      "profile": "closed native Vector/Integer[] signatures, imported/qualified saved routines, copying/nil/tolerance behavior and bilingual diagnostics verified against the original"
     },
     {
       "line": 99,
       "kind": "const",
       "name": "ER_LABELS_NULL",
       "visibility": "private",
-      "status": "pending",
-      "profile": "used by pending Vector conversion routines"
+      "status": "ported-profile",
+      "profile": "private bilingual nil template integrated into Vector conversion diagnostics; not exported"
     },
     {
       "line": 101,
       "kind": "const",
       "name": "ER_LABELS_ARRAY_NULL",
       "visibility": "private",
-      "status": "pending",
-      "profile": "used by pending Vector conversion routines"
+      "status": "ported-profile",
+      "profile": "private bilingual nil template integrated into Vector conversion diagnostics; not exported"
     },
     {
       "line": 103,

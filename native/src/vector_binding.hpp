@@ -10,4 +10,6 @@ struct VectorBinding {
     std::vector<PropertyMetadata> properties,static_properties;
 };
 VectorBinding make_vector_binding(hir::Module&,Type owner,Type reals,Type integers,Type builder,SourceLocation);
+std::map<std::string,std::size_t> make_ml_vector_binding(hir::Module&,Type owner,Type reals,Type integers,
+    std::size_t integer_constructor,std::size_t clone,SourceLocation);
 }
