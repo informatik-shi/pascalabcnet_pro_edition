@@ -11,7 +11,10 @@ inline Type grouping_element_type(const std::vector<TypeInfo>& types,const TypeI
     const auto index=static_cast<unsigned>(parents[0])-64U;if(index>=types.size() || types[index].kind!=CompoundKind::sequence)return Type::invalid;return types[index].element;
 }
 bool grouping_signature(const Program&,Type,std::size_t);
-bool grouped_values_signature(const Program&,Type,Type);
+bool grouped_values_signature(const Program&,Type,Type,Type owner=Type::invalid);
+enum class GroupingMetadataKind { query,group,outer_cursor,inner_cursor };
+struct GroupingMetadata {GroupingMetadataKind kind;Type key,element;};
+std::optional<GroupingMetadata> grouping_metadata(const Program&,const ReflectedType&);
 std::shared_ptr<Aggregate> grouping_sequence(Values&,Type,Type,const std::shared_ptr<Aggregate>&,const std::shared_ptr<Aggregate>&,const ExecutionOptions&);
 std::shared_ptr<Aggregate> grouping_begin(Values&,const std::shared_ptr<Aggregate>&,const ExecutionOptions&);
 }

@@ -3,6 +3,7 @@
 #include "../src/optional_attribute.hpp"
 #include "../src/countries.hpp"
 #include "../src/grouping.hpp"
+#include "../src/type_names.hpp"
 #include <iostream>
 #include <sstream>
 
@@ -27,6 +28,21 @@ void execute(std::string_view source) {
 }
 
 int main() {
+    {
+        const auto program=abc::compile("uses SF;begin var groups:=Arr('aa').GrBy(x->x.Length);end.");
+        abc::Type owner=abc::Type::invalid,group=abc::Type::invalid,query=abc::Type::invalid,inner=abc::Type::invalid,outer=abc::Type::invalid,array=abc::Type::invalid;
+        for(std::size_t n=0;n<program.types.size();++n){const auto& type=program.types[n];if(type.name==abc::grouping_class_name)owner=static_cast<abc::Type>(64+n);if(abc::grouping_interface_type(type))group=static_cast<abc::Type>(64+n);}
+        for(std::size_t n=0;n<program.types.size();++n){const auto& type=program.types[n];const auto id=static_cast<abc::Type>(64+n);if(type.kind==abc::CompoundKind::sequence && type.element==group)query=id;if(type.kind==abc::CompoundKind::enumerator && type.element==group)outer=id;if(type.kind==abc::CompoundKind::enumerator && type.element==abc::Type::string)inner=id;if(type.kind==abc::CompoundKind::array && type.element==group)array=id;}
+        require(owner!=abc::Type::invalid && group!=abc::Type::invalid && query!=abc::Type::invalid && inner!=abc::Type::invalid && outer!=abc::Type::invalid && array!=abc::Type::invalid,"Grouping metadata must retain all closed type dependencies");
+        const auto query_impl=32U+static_cast<unsigned>(abc::SequenceProvider::grouping)*16U,cursor_impl=32U+static_cast<unsigned>(abc::SequenceProvider::grouped_values)*16U;
+        for(const auto descriptor:{abc::ReflectedType{owner},abc::ReflectedType{query,query_impl,owner},abc::ReflectedType{outer,cursor_impl,array},abc::ReflectedType{inner,cursor_impl+1,owner}}){
+            require(abc::reflected_type_valid(program,descriptor),"Closed grouping runtime descriptor must be valid");auto bad=descriptor;bad.source=abc::Type::integer;require(!abc::reflected_type_valid(program,bad),"Grouping descriptor must reject the wrong source type");
+            if(descriptor.implementation){bad=descriptor;bad.implementation+=2;require(!abc::reflected_type_valid(program,bad),"Grouping descriptor must reject unknown variants");}
+        }
+        auto bad=program;bool changed=false;for(auto& routine:bad.routines)for(auto& instruction:routine.code)if(instruction.op==abc::Op::grouped_values){instruction.operand=(instruction.operand&65535U)|(static_cast<std::size_t>(abc::Type::real)<<16U);changed=true;}
+        require(changed,"Grouping element enumerators must retain a verified closed owner");expect_error([&]{abc::verify(bad);},"E_BYTECODE");
+        auto legacy=program;for(auto& routine:legacy.routines)for(auto& instruction:routine.code)if(instruction.op==abc::Op::grouped_values)instruction.operand&=65535U;abc::verify(legacy);
+    }
     for(const auto source:{"type G=IGrouping<integer,string>;begin end.","uses SF;type G=IGrouping<integer,string>;begin end."})
         expect_error([&]{(void)abc::compile(source);},"E_NAME");
     expect_error([]{(void)abc::compile("uses System.Linq;type G=IGrouping<integer,string>;begin var value:G;value.Key:=1;end.");},"E_TYPE");

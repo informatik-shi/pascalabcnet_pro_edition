@@ -1,0 +1,16 @@
+GroupedEnumerable`3|System.Linq|True|True
+System.Linq.GroupedEnumerable`3[[System.String, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089],[System.Int32, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089],[System.String, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089]]
+GroupedEnumerable<string, integer, string>
+3|String|Int32|String
+Grouping|System.Linq|True|True
+System.Linq.Lookup`2+Grouping[[System.Int32, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089],[System.String, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089]]
+Lookup<integer, string>+Grouping
+2|Int32|String
+<GetEnumerator>d__12|System.Linq|True|True
+System.Linq.Lookup`2+<GetEnumerator>d__12[[System.Int32, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089],[System.String, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089]]
+Lookup<integer, string>+<GetEnumerator>d__12
+2|Int32|String
+<GetEnumerator>d__7|System.Linq|True|True
+System.Linq.Lookup`2+Grouping+<GetEnumerator>d__7[[System.Int32, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089],[System.String, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089]]
+Lookup<integer, string>+Grouping+<GetEnumerator>d__7
+2|Int32|String

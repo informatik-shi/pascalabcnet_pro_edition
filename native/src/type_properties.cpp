@@ -92,6 +92,12 @@ Definition definition(const Program& program,ReflectedType type,Work& work){
         result.suffix=(info.rank==2 ? u"[,]" : u"[]")+result.suffix;type.target=info.element;
     }
     if(type.implementation==1){result.name=u"RuntimeType";return result;}
+    if(const auto group=grouping_metadata(program,type)){
+        result.name_space=u"System.Linq";result.assembly=u"System.Core";
+        if(group->kind==GroupingMetadataKind::query){result.name=u"GroupedEnumerable`3";result.arguments={group->element,group->key,group->element};}
+        else{result.name=group->kind==GroupingMetadataKind::group ? u"Lookup`2+Grouping" : group->kind==GroupingMetadataKind::outer_cursor ? u"Lookup`2+<GetEnumerator>d__12" : u"Lookup`2+Grouping+<GetEnumerator>d__7";result.arguments={group->key,group->element};}
+        return result;
+    }
     if(type.implementation==property_info_runtime_implementation || type.implementation==parameter_info_runtime_implementation){
         result.name=type.implementation==property_info_runtime_implementation ? u"RuntimePropertyInfo" : u"RuntimeParameterInfo";
         result.name_space=u"System.Reflection";return result;

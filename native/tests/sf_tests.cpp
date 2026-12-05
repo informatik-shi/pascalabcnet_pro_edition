@@ -571,7 +571,7 @@ int main(){
     error([]{run("uses SF;begin var query:=Seq(1).GrBy(x->1 div (x-1));query.GetEnumerator;end.");},"E_DIV_ZERO");
     error([]{run("uses SF;begin var data:=new List<integer>;data.Add(1);var query:=data.GrBy(x->begin data.Add(2);Result:=x;end);query.GetEnumerator;end.");},"E_MODIFIED");
     error([]{run("uses SF;begin var cursor:=Seq(1).GrBy(x->x).GetEnumerator;cursor.Reset;end.");},"E_NOT_SUPPORTED");
-    error([]{run("uses SF;begin var query:=Seq(1).GrBy(x->x);query.GetType;end.");},"E_UNSUPPORTED");
+    check(run("uses SF;begin var query:=Seq(1).GrBy(x->x);Writeln(query.GetType.Name);end.")=="GroupedEnumerable`3\n","GrBy must retain its closed runtime type metadata");
     error([]{(void)abc::compile("uses SF;begin var selector:integer->integer:=x->x;SF.GrBy(Seq(1),selector);end.");},"E_NAME");
     error([]{(void)abc::compile("uses SF;begin Seq(1).GrBy((x,i)->x);end.");},"E_TYPE");
     error([]{(void)abc::compile("uses SF;begin Seq(1).GrBy&<integer,string>(x->x);end.");},"E_TYPE");

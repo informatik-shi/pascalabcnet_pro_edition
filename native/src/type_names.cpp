@@ -90,6 +90,7 @@ bool reflected_type_valid(const Program& program,const ReflectedType& type){
     if(type.implementation>=2 && type.implementation<=13)return compound(type.target) && type_info(program,type.target).kind==CompoundKind::encoding && type.source==Type::invalid;
     if(type.implementation>=18 && type.implementation<=21)return compound(type.target) && type_info(program,type.target).kind==CompoundKind::equality_comparer && type.source==Type::invalid && type.implementation==equality_implementation(program,type_info(program,type.target).element);
     if(type.implementation==16 || type.implementation==17)return compound(type.target) && type_info(program,type.target).kind==CompoundKind::comparer && type.source==Type::invalid;
+    if(type.implementation>=sequence_implementation){const auto provider=static_cast<SequenceProvider>((type.implementation-sequence_implementation)/16U);if(provider==SequenceProvider::grouping || provider==SequenceProvider::grouped_values)return grouping_metadata(program,type).has_value();}
     if(type.implementation<sequence_implementation || type.implementation>=sequence_implementation+(static_cast<unsigned>(SequenceProvider::dictionary_values)+1U)*16U)return false;
     const auto provider=static_cast<SequenceProvider>((type.implementation-sequence_implementation)/16U);
     const auto variant=(type.implementation-sequence_implementation)%16U;
@@ -136,7 +137,7 @@ ReflectedType reflected_value_type(const Program& program,const Value& value,Typ
             if(!current->enumerator)throw runtime_error(RuntimeError::invalid_bytecode,location);const auto& state=*current->enumerator;
             if(state.boxed)return {state.boxed->type};
             if(!state.cursor || !state.cursor->sequence)throw runtime_error(RuntimeError::invalid_bytecode,location);const auto& sequence=*state.cursor->sequence;
-            if(sequence.provider==SequenceProvider::grouped_values)throw Error("E_UNSUPPORTED",location,"Grouping enumerator metadata is not implemented","Метаданные перечислителя группировки ещё не перенесены");
+            if(sequence.provider==SequenceProvider::grouped_values){const auto descriptor=ReflectedType{current->type,sequence_implementation+static_cast<unsigned>(sequence.provider)*16U+(sequence.callback ? 1U : 0U),sequence.callback ? static_cast<Type>(sequence.callback) : sequence.source ? sequence.source->type : Type::invalid};if(!grouping_metadata(program,descriptor))throw Error("E_UNSUPPORTED",location,"Metadata of this grouping enumerator is not implemented","Метаданные этого перечислителя группировки ещё не перенесены");return descriptor;}
             const auto variant=sequence.provider==SequenceProvider::transform ? static_cast<unsigned>(sequence.transform_method) : sequence.provider==SequenceProvider::generated ? static_cast<unsigned>(sequence.generator_method) : sequence.provider==SequenceProvider::slice ? static_cast<unsigned>(sequence.slice_method) : 0U;
             return {current->type,sequence_implementation+static_cast<unsigned>(sequence.provider)*16U+variant,sequence.source ? sequence.source->type : Type::invalid};
         }
@@ -152,7 +153,8 @@ ReflectedType reflected_value_type(const Program& program,const Value& value,Typ
         if(info.kind!=CompoundKind::sequence)return {current->type};
         if(!current->sequence)throw runtime_error(RuntimeError::invalid_bytecode,location);
         const auto& sequence=*current->sequence;
-        if(sequence.provider==SequenceProvider::grouping || sequence.provider==SequenceProvider::grouped_values)throw Error("E_UNSUPPORTED",location,"Grouping sequence metadata is not implemented","Метаданные последовательности группировки ещё не перенесены");
+        if(sequence.provider==SequenceProvider::grouping)return {current->type,sequence_implementation+static_cast<unsigned>(sequence.provider)*16U,static_cast<Type>(sequence.callback)};
+        if(sequence.provider==SequenceProvider::grouped_values)throw Error("E_UNSUPPORTED",location,"Internal grouping sequence metadata is not implemented","Метаданные внутренней последовательности группировки ещё не перенесены");
         if(sequence.provider==SequenceProvider::string){if(sequence.seed && std::holds_alternative<NilString>(sequence.seed->value))return {};return {Type::string};}
         if(sequence.provider==SequenceProvider::user_source){current=sequence.source;continue;}
         if(sequence.provider==SequenceProvider::ordinal_range && sequence.source)return {sequence.source->type};
@@ -175,7 +177,12 @@ std::u16string reflected_type_name(const Program& program,const ReflectedType& t
     std::vector<Task> pending;
     const auto text=[&](std::u16string value){pending.push_back({Type::invalid,std::move(value),true});};
     const auto child=[&](Type value,bool reference=false){pending.push_back({value,{},false,reference});};
-    if(type.target==Type::invalid)text(u"nil");
+    const auto grouping_name=[&](const GroupingMetadata& group){
+        if(group.kind==GroupingMetadataKind::query){text(u">");child(group.element);text(u", ");child(group.key);text(u", ");child(group.element);text(u"GroupedEnumerable<");}
+        else{text(group.kind==GroupingMetadataKind::group ? u">+Grouping" : group.kind==GroupingMetadataKind::outer_cursor ? u">+<GetEnumerator>d__12" : u">+Grouping+<GetEnumerator>d__7");child(group.element);text(u", ");child(group.key);text(u"Lookup<");}
+    };
+    if(const auto group=grouping_metadata(program,type))grouping_name(*group);
+    else if(type.target==Type::invalid)text(u"nil");
     else if(type.implementation==runtime_type_implementation)text(u"RuntimeType");
     else if(type.implementation==property_info_runtime_implementation)text(u"RuntimePropertyInfo");
     else if(type.implementation==parameter_info_runtime_implementation)text(u"RuntimeParameterInfo");
@@ -228,6 +235,7 @@ std::u16string reflected_type_name(const Program& program,const ReflectedType& t
         if(task.type==Type::type_descriptor){text(u"Type");continue;}
         if(!compound(task.type)){text(from_utf8(type_name(short_string(task.type) ? Type::string : task.type)));continue;}
         const auto& info=type_info(program,task.type);
+        if(const auto group=grouping_metadata(program,ReflectedType{task.type})){grouping_name(*group);continue;}
         if(info.kind==CompoundKind::boxed_object){text(u"object");continue;}
         if(ordinal_range_type(info)){text(info.element==Type::character ? u"CharRange" : u"IntRange");continue;}
         if(real_interval_type(info)){text(u"RealRange");continue;}

@@ -5552,7 +5552,7 @@ private:
             const auto output=module_.locals.size();module_.locals.push_back({"$grouping_result",body.signature.result,false});lambda_locals_.insert(output);body.signature.locals.push_back(output);body.signature.result_local=output;
             auto read=std::make_unique<hir::Expr>();read->kind=hir::ExprKind::local;read->type=owner;read->local=self;read->location=location;
             auto field=std::make_unique<hir::Expr>();field->kind=hir::ExprKind::field;field->type=slot ? array : key;field->local=slot;field->location=location;field->left=std::move(read);
-            if(slot){auto items=std::make_unique<hir::Expr>();items->kind=hir::ExprKind::grouped_values;items->type=sequence;items->location=location;items->left=std::move(field);
+            if(slot){auto items=std::make_unique<hir::Expr>();items->kind=hir::ExprKind::grouped_values;items->type=sequence;items->operation_type=owner;items->location=location;items->left=std::move(field);
                 field=std::make_unique<hir::Expr>();field->kind=hir::ExprKind::enumerator_call;field->type=enumerator;field->operation_type=sequence;field->local=static_cast<std::size_t>(EnumeratorMethod::get)|(static_cast<std::size_t>(enumerator)<<8U);field->location=location;field->left=std::move(items);}
             hir::Stmt result;result.kind=hir::StmtKind::return_stmt;result.location=location;result.expression=std::move(field);body.body.statements.push_back(std::move(result));methods.push_back(module_.routines.size());module_.routines.push_back(std::move(body));
         }

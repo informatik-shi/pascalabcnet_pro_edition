@@ -14,7 +14,35 @@ bool valid(const Program& p,Type t){return compound(t) && static_cast<unsigned>(
 Type find(const Program& p,CompoundKind kind,Type element){for(std::size_t n=0;n<p.types.size();++n)if(p.types[n].kind==kind && p.types[n].element==element && p.types[n].rank==1)return static_cast<Type>(64+n);return Type::invalid;}
 void charge(Values& values,std::size_t count){if(count>values.remaining)throw runtime_error(RuntimeError::allocation_limit,values.location);values.remaining-=count;}
 }
-bool grouped_values_signature(const Program& p,Type output,Type input){return valid(p,output) && valid(p,input) && type_info(p,output).kind==CompoundKind::sequence && type_info(p,input).kind==CompoundKind::array && type_info(p,input).rank==1 && type_info(p,input).element==type_info(p,output).element;}
+bool grouped_values_signature(const Program& p,Type output,Type input,Type owner){
+    if(!valid(p,output) || !valid(p,input) || type_info(p,output).kind!=CompoundKind::sequence || type_info(p,input).kind!=CompoundKind::array || type_info(p,input).rank!=1 || type_info(p,input).element!=type_info(p,output).element)return false;
+    if(owner==Type::invalid)return true;if(!valid(p,owner))return false;const auto& shape=type_info(p,owner);
+    return shape.kind==CompoundKind::object_class && shape.name==grouping_class_name && shape.fields.size()==2 && shape.fields[1].type==input;
+}
+std::optional<GroupingMetadata> grouping_metadata(const Program& p,const ReflectedType& type){
+    if(!valid(p,type.target))return {};const auto& target=type_info(p,type.target);
+    const auto owner=[&](Type value)->std::optional<GroupingMetadata>{
+        if(!valid(p,value))return {};const auto& shape=type_info(p,value);
+        if(shape.kind!=CompoundKind::object_class || shape.name!=grouping_class_name || shape.fields.size()!=2 || !valid_value_type(p,shape.fields[0].type) || !valid(p,shape.fields[1].type))return {};
+        const auto& items=type_info(p,shape.fields[1].type);if(items.kind!=CompoundKind::array || items.rank!=1 || !valid_value_type(p,items.element))return {};
+        return GroupingMetadata{GroupingMetadataKind::group,shape.fields[0].type,items.element};
+    };
+    if(!type.implementation)return type.source==Type::invalid ? owner(type.target) : std::nullopt;
+    if(type.implementation<32)return {};const auto provider=static_cast<SequenceProvider>((type.implementation-32)/16);
+    const auto variant=(type.implementation-32)%16;
+    if(provider==SequenceProvider::grouping && variant==0 && target.kind==CompoundKind::sequence && valid(p,target.element)){
+        const auto& contract=type_info(p,target.element);auto result=owner(type.source);
+        if(result && grouping_interface_type(contract) && grouping_key_type(contract)==result->key && grouping_element_type(p.types,contract)==result->element && interface_compatible(p.types,type.source,target.element)){result->kind=GroupingMetadataKind::query;return result;}
+    }
+    if(provider==SequenceProvider::grouped_values && target.kind==CompoundKind::enumerator){
+        if(variant==1){auto result=owner(type.source);if(result && result->element==target.element){result->kind=GroupingMetadataKind::inner_cursor;return result;}}
+        if(variant==0 && valid(p,type.source) && valid(p,target.element)){
+            const auto& array=type_info(p,type.source);const auto& contract=type_info(p,target.element);
+            if(array.kind==CompoundKind::array && array.rank==1 && array.element==target.element && grouping_interface_type(contract)){const auto key=grouping_key_type(contract),element=grouping_element_type(p.types,contract);if(valid_value_type(p,key) && valid_value_type(p,element))return GroupingMetadata{GroupingMetadataKind::outer_cursor,key,element};}
+        }
+    }
+    return {};
+}
 bool grouping_signature(const Program& p,Type output,std::size_t operand){
     if((operand>>16U)>65535U)return false;
     const auto owner=static_cast<Type>(operand&65535U),callback=static_cast<Type>(operand>>16U);
