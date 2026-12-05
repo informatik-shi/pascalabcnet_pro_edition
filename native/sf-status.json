@@ -891,15 +891,17 @@
       "line": 218,
       "kind": "function",
       "declaration": "function ToD<T,TKey,TValue>(Self: sequence of T; keySelector: T->TKey; valueSelector: T->TValue): Dictionary<TKey,TValue>; extensionmethod :=",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "closed ToDictionary with one or two typed selectors; eager source/key/value guards after all expressions, selector factories, record copies, typed key equality, duplicate/nil insertion order and known Dictionary result types",
+      "pending": "complete explicit generics, overloaded callback inference, IEnumerable variance and source-unit interoperability"
     },
     {
       "line": 222,
       "kind": "function",
       "declaration": "function ToD<T,TKey>(Self: sequence of T; keySelector: T->TKey): Dictionary<TKey,T>; extensionmethod :=",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "closed ToDictionary with one or two typed selectors; eager source/key/value guards after all expressions, selector factories, record copies, typed key equality, duplicate/nil insertion order and known Dictionary result types",
+      "pending": "complete explicit generics, overloaded callback inference, IEnumerable variance and source-unit interoperability"
     },
     {
       "line": 226,

@@ -14,7 +14,7 @@ class Scenario<T>{
 }
 class Reference {
  static string Hex(string value){if(value.Length==0)return "-";var text=new StringBuilder();foreach(char c in value)text.Append(((int)c).ToString("X4"));return text.ToString();}
- static string Error(Exception e){if(e is NullReferenceException||e is ArgumentNullException)return "E_NIL";if(e is KeyNotFoundException)return "E_KEY_NOT_FOUND";if(e is ArgumentException)return "E_RANGE";if(e is OverflowException)return "E_OVERFLOW";throw e;}
+ static string Error(Exception e){if(e is ArgumentNullException && ((ArgumentNullException)e).ParamName=="key")return "E_ARGUMENT";if(e is NullReferenceException||e is ArgumentNullException)return "E_NIL";if(e is KeyNotFoundException)return "E_KEY_NOT_FOUND";if(e is ArgumentException)return "E_RANGE";if(e is OverflowException)return "E_OVERFLOW";throw e;}
  static string Text(object value){if(value==null)return "nil";var items=value as IEnumerable<int>;if(items!=null)return "["+string.Join(",",items)+"]";return Convert.ToString(value,CultureInfo.InvariantCulture);}
  static string DictionaryText<T>(Dictionary<string,T> d){return "{"+string.Join(",",d.Select(p=>"("+p.Key+","+Text(p.Value)+")"))+"}";}
  static void Set<T>(Dictionary<string,T> d,string key,T value){d[key]=value;}

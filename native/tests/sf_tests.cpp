@@ -269,6 +269,38 @@ int main(){
         abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Mutating SF callback limits must precede final output");
     }
+    error([&]{run("uses SF;begin var values:array of integer;var d:=values.ToD(x->x);end.");},"E_ARGUMENT");
+    for(const auto factory:{"Arr(1,2)","new integer[0]"}){
+        error([&]{run("uses SF;begin var values:="+std::string(factory)+";var key:integer->integer;var d:=values.ToD(key);end.");},"E_ARGUMENT");
+        error([&]{run("uses SF;begin var values:="+std::string(factory)+";var value:integer->integer;var d:=values.ToD(x->x,value);end.");},"E_ARGUMENT");
+    }
+    for(const auto source:{
+        "uses SF;begin var d:=Arr(1,2).ToD(nil);end.",
+        "uses SF;begin var d:=Arr(1,2).ToD((x,i)->x);end.",
+        "uses SF;begin var d:=Arr(1,2).ToD(x->x,x->x,x->x);end.",
+        "uses SF;begin var d:=Arr(1,2).ToD;end."})error([&]{abc::compile(source);},"E_TYPE");
+    {
+        const auto program=abc::compile("uses SF;function Source:array of integer;begin Writeln('source');Result:=nil;end;function KeySelector:integer->integer;begin Writeln('key');Result:=nil;end;function ValueSelector:integer->integer;begin Writeln('value');Result:=nil;end;begin var d:=Source.ToD(KeySelector,ValueSelector);end.");
+        std::istringstream input;std::ostringstream output;
+        try{abc::execute(program,input,output);check(false,"Expected nil ToD source");}
+        catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && std::string(failure.what()).find("source")!=std::string::npos && !failure.russian.empty(),"ToD source validation must precede selector validation");}
+        check(output.str()=="source\nkey\nvalue\n","ToD must evaluate source and both selectors once before validation");
+    }
+    {
+        const auto program=abc::compile("uses SF;function Key(x:integer):string:=nil;function Value(x:integer):integer;begin Write('V');Result:=x;end;begin var d:=Arr(1,2).ToD(Key,Value);end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");
+        check(output.str()=="V","ToD must invoke the value selector before rejecting a nil key");
+    }
+    {
+        const auto program=abc::compile("uses SF;function Key(x:integer):integer;begin Write('K');Result:=1;end;function Value(x:integer):integer;begin Write('V');Result:=x;end;begin var d:=Arr(1,2).ToD(Key,Value);end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_KEY_DUPLICATE");
+        check(output.str()=="KVKV","ToD must invoke both selectors before rejecting the duplicate key");
+    }
+    {
+        const auto program=abc::compile("uses SF;function Key(x:integer):integer;begin while True do begin end;end;begin var d:=Arr(1).ToD(Key);Writeln('done');end.");
+        abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"ToD selector limits must precede final output");
+    }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

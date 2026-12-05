@@ -15,7 +15,7 @@ Error runtime_error(RuntimeError id, SourceLocation location, std::string_view c
     case RuntimeError::dictionary_copy_range:
         code="E_RANGE";english="Destination array has insufficient space for Dictionary view copy";russian="В массиве назначения недостаточно места для копирования представления словаря";break;
     case RuntimeError::dictionary_nil_key:
-        code="E_NIL";english="Dictionary key cannot be nil";russian="Ключ словаря не может быть nil";break;
+        code="E_ARGUMENT";english="Dictionary key cannot be nil";russian="Ключ словаря не может быть nil";break;
     case RuntimeError::dictionary_duplicate_key:
         code="E_KEY_DUPLICATE";english="An item with the same key has already been added";russian="Элемент с таким ключом уже добавлен";break;
     case RuntimeError::dictionary_missing_key:

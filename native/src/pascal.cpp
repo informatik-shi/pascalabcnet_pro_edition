@@ -7880,6 +7880,31 @@ private:
         }
         auto operation=std::make_unique<hir::Expr>();operation->kind=hir::ExprKind::evaluate_then;operation->type=Type::integer;operation->location=result->location;operation->left=std::move(input);operation->right=std::move(result);return operation;
     }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_dictionary(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
+        if(!imported_units_.contains("sf") || source.token.text!="tod")return {};
+        for(auto owner=result->left->type;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,source.token.text))return {};
+        if(source.arguments.empty() || source.arguments.size()>2)throw Error("E_TYPE",result->location,"SF.ToD requires one or two typed selectors","Для SF.ToD нужны один или два типизированных селектора");
+        if(fixed(result->left->type))result->left=fixed_view(std::move(result->left));
+        if(short_string(result->left->type))result->left=convert(std::move(result->left),Type::string);
+        adapt_enumerable_member(*result,"toarray");
+        const auto location=result->location;const auto element=sequence_source(result->left->type,location).element;tuple_generic_argument(element,location);
+        const auto payload=sequence_type(CompoundKind::sequence,element);std::vector<std::unique_ptr<hir::Expr>> prefixes,arguments;
+        prefixes.push_back(cache_argument(convert(std::move(result->left),payload)));arguments.push_back(cached_read(prefixes.back()->local,location));
+        std::vector<Type> outputs;
+        for(const auto& syntax:source.arguments){
+            auto bound=library_callback_value(syntax->kind==SyntaxExprKind::lambda ? bind_lambda(*syntax,Type::invalid,{element}) : expression(*syntax));
+            const auto& signature=bound.signature;
+            if(signature.parameters.size()!=1 || signature.parameters[0].type!=element || signature.parameters[0].by_reference || signature.parameters[0].variadic
+                || signature.result==Type::unit || signature.result==Type::nil || signature.result==Type::invalid)
+                throw Error("E_TYPE",location,"SF.ToD selector requires one exact element and a known value result","Селектор SF.ToD требует один элемент точного типа и известный тип результата");
+            tuple_generic_argument(signature.result,location);outputs.push_back(signature.result);
+            prefixes.push_back(cache_argument(std::move(bound.value)));arguments.push_back(cached_read(prefixes.back()->local,location));
+        }
+        const auto owner=dictionary_type(outputs.front(),outputs.size()==1 ? element : outputs.back());
+        auto output=dictionary_expression(owner,outputs.size()==1 ? DictionaryMethod::to_dictionary : DictionaryMethod::to_dictionary_elements,std::move(arguments),location,payload);
+        for(std::size_t i=prefixes.size();i>0;--i){auto next=std::make_unique<hir::Expr>();next->kind=hir::ExprKind::evaluate_then;next->type=owner;next->location=location;next->left=std::move(prefixes[i-1]);next->right=std::move(output);output=std::move(next);}
+        return output;
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_array_member(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
         const auto& name=source.token.text;const bool reverse=name=="rev",filter=name=="filt";
         if(!imported_units_.contains("sf") || (!reverse && !filter && name!="tr"))return {};
@@ -8274,6 +8299,7 @@ private:
             if(!result->left)result->left=expression(*source.left);
             if(auto extrema=bind_array_extrema(source,result))return extrema;
             if(auto count=bind_count_member(source,result))return count;
+            if(auto dictionary=bind_sf_dictionary(source,result))return dictionary;
             if(auto operation=bind_sf_array_member(source,result))return operation;
             if(auto projection=bind_sf_projection(source,result))return projection;
             if(auto member=bind_sf_member(source,result))return member;

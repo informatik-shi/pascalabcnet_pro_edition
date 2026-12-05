@@ -7,7 +7,7 @@
     "artifacts":  [
                       {
                           "path":  "reference/dictionary-property.cs",
-                          "sha256_lf":  "b3e9f9e8f3b0380354125689db5c85bb889923141c1317aee12075c77e557b05"
+                          "sha256_lf":  "cc3e558480f39d4cc84e067a916784cc66db4d33b9802f4648e5eae2ce29eec2"
                       },
                       {
                           "path":  "reference/generate-dictionary-property.ps1",
@@ -19,7 +19,7 @@
                       },
                       {
                           "path":  "fixtures/dictionary-property-reference.tsv",
-                          "sha256_lf":  "4b6ab6be9df30dac9b327d3b3b964bbb8a349123e85fad120c3bf60985e210cc"
+                          "sha256_lf":  "55f30db38b80ac6df0122e3321b5bbc8cac5ca86b278999030c7e936e26b279f"
                       },
                       {
                           "path":  "fixtures/dictionary-property-lambda-reference.tsv",

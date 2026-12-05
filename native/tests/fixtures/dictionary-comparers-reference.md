@@ -50,3 +50,5 @@ argument order and recoverable entry allocation failures. This profile does not
 claim IDictionary/nongeneric/serialization interfaces, general class inheritance,
 Object.Equals/GetHashCode overrides, record interface methods, boxing/variance,
 StringComparer, remaining comparer-aware queries or complete library migration.
+
+The nil-key ArgumentNullException is now normalized separately as E_ARGUMENT, matching the original Pascal compiler checks. Other existing nil profiles retain their earlier normalized categories; this does not establish complete exception-model compatibility.

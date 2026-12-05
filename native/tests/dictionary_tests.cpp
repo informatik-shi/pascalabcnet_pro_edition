@@ -50,7 +50,7 @@ void language(){
  result("function F(k:integer):integer;begin Result:=k*2;end;function V:integer;begin Write('V');Result:=99;end;begin var d:=DictInt((1,2));Writeln(d.GetOrAdd(3,F),' ',d.Get(1,V()));end.","V6 2\n");
  result("type C=class data:Dictionary<integer,C>;end;begin for var i:=1 to 30 do begin var c:=new C;c.data:=new Dictionary<integer,C>;c.data.Add(1,c);var v:=c.data.Values;assert(v.First=c);end;end.","");
  error([]{run("begin var d:=DictInt();var f:integer->integer;d.GetOrAdd(1,f);end.");},"E_NIL");
- error([]{run("begin var f:integer->integer;(new integer[0]).ToDictionary(f);end.");},"E_NIL");
+ error([]{run("begin var f:integer->integer;(new integer[0]).ToDictionary(f);end.");},"E_ARGUMENT");
  error([]{abc::compile("begin var d:=new Dictionary<integer,string>;d.GetOrAdd(1,nil);end.");},"E_TYPE");
  error_output("function S(i:integer):string;begin Write(i);if i=2 then Writeln(1 div 0);Result:=nil;end;begin Seq(1,2).Select(S).EachCount;end.","E_DIV_ZERO","12");
  result("begin var d:=Dict((1,'abc'),(2,'xyz'));Writeln(d,' ',Copy(d));var e:=Dict(KV('abc',1),Pair('xyz',2));Writeln(e);var f:=Dict(Seq('abc','xyz'),Seq(10,20));Writeln(f);var g:=DictStrInt(('a',1),('b',2));Writeln(g);Writeln(DictInt(),' ',DictInt([]));var h:Dictionary<string,integer>:=[];Writeln(h.Count);Writeln(Dict&<string,integer>(('a',3)),' ',PABCSystem.Copy&<string,integer>(g));Writeln(Get(g,'missing',9),' ',PABCSystem.GetOrAdd(g,'zz',k->k.Length));end.","{(1,abc),(2,xyz)} {(1,abc),(2,xyz)}\n{(abc,1),(xyz,2)}\n{(abc,10),(xyz,20)}\n{(a,1),(b,2)}\n{} {}\n0\n{(a,3)} {(a,1),(b,2)}\n9 2\n");
@@ -65,7 +65,7 @@ void language(){
   error([&]{abc::compile(source);},"E_TYPE");
  error([]{run("begin var d:=DictInt((1,2));d.Add(1,3);end.");},"E_KEY_DUPLICATE");
  error([]{run("begin var d:=DictInt();Writeln(d[1]);end.");},"E_KEY_NOT_FOUND");
- error([]{run("begin var d:=new Dictionary<string,integer>;d.Add(nil,1);end.");},"E_NIL");
+ error([]{run("begin var d:=new Dictionary<string,integer>;d.Add(nil,1);end.");},"E_ARGUMENT");
  error([]{run("begin var d:=DictInt((1,2));d.Keys.CopyTo(nil,-1);end.");},"E_NIL");
  error([]{run("begin var d:=DictInt((1,2));d.Values.CopyTo(new integer[1],-1);end.");},"E_RANGE");
  error([]{run("begin var d:=DictInt((1,2));d.Values.CopyTo(new integer[0],0);end.");},"E_RANGE");
@@ -74,8 +74,8 @@ void language(){
  error([]{run("begin DictStr(nil);end.");},"E_NIL");
  error_output("begin var d:=DictInt((1,2),(2,3));foreach var p in d do begin Write(p.Value);d[p.Key]:=p.Value;end;end.","E_MODIFIED","2");
  error_output("begin var d:=DictInt((1,2),(2,3));foreach var k in d.Keys do begin Write(k);d.Remove(k);end;end.","E_MODIFIED","1");
- error_output("function S(i:integer):string;begin Write(i);Result:=nil;end;begin Seq(1,2).Select(S).EachCount;end.","E_NIL","12");
- error_output("function S(i:integer):string;begin Write(i);Result:=nil;end;function V(s:string):integer;begin Write('V');Result:=0;end;begin Seq(1,2).Select(S).Each(V);end.","E_NIL","1V");
+ error_output("function S(i:integer):string;begin Write(i);Result:=nil;end;begin Seq(1,2).Select(S).EachCount;end.","E_ARGUMENT","12");
+ error_output("function S(i:integer):string;begin Write(i);Result:=nil;end;function V(s:string):integer;begin Write('V');Result:=0;end;begin Seq(1,2).Select(S).Each(V);end.","E_ARGUMENT","1V");
  error_output("begin Seq(1,1,2).ToDictionary(x->begin Write('K');Result:=x;end,x->begin Write('V');Result:=x;end);end.","E_KEY_DUPLICATE","KVKV");
  auto bad=abc::compile("begin var d:=DictInt();d.Add(1,2);end.");for(auto& op:bad.code)if(op.op==abc::Op::dictionary_call){op.operand=999;break;}error([&]{abc::verify(bad);},"E_BYTECODE");
  bad=abc::compile("begin var p:=KV(1,2);Writeln(p.Key);end.");for(auto& op:bad.code)if(op.op==abc::Op::get_field){op.op=abc::Op::ref_field;break;}error([&]{abc::verify(bad);},"E_BYTECODE");
@@ -117,8 +117,8 @@ void reference(){
 void semantics(){
  auto p=abc::compile("begin end.");const auto s=shape(p,abc::Type::string,abc::Type::string);abc::verify(p);abc::Values values{p,1'048'576};
  auto d=call(values,s.dictionary,DictionaryMethod::construct,{});auto object=std::get<std::shared_ptr<abc::Aggregate>>(d);
- for(const auto method:{DictionaryMethod::contains_key,DictionaryMethod::get_item,DictionaryMethod::remove})error([&]{call(values,s.dictionary,method,{d,abc::NilString{}});},"E_NIL");
- error([&]{call(values,s.dictionary,DictionaryMethod::add,{d,abc::NilString{},std::u16string(u"value")});},"E_NIL");
+ for(const auto method:{DictionaryMethod::contains_key,DictionaryMethod::get_item,DictionaryMethod::remove})error([&]{call(values,s.dictionary,method,{d,abc::NilString{}});},"E_ARGUMENT");
+ error([&]{call(values,s.dictionary,DictionaryMethod::add,{d,abc::NilString{},std::u16string(u"value")});},"E_ARGUMENT");
  call(values,s.dictionary,DictionaryMethod::add,{d,std::u16string(u"key"),abc::NilString{}});
  check(std::holds_alternative<abc::NilString>(call(values,s.dictionary,DictionaryMethod::get_item,{d,std::u16string(u"key")})),"Dictionary permits nil values");
  auto version=object->version;call(values,s.dictionary,DictionaryMethod::set_item,{d,std::u16string(u"key"),abc::NilString{}});

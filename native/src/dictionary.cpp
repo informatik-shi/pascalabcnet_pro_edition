@@ -609,8 +609,17 @@ Value dictionary_invoke(Values& values,Type owner,Type payload,DictionaryMethod 
   }
   if(m==DictionaryMethod::construct_copy || m==DictionaryMethod::copy_value || m==DictionaryMethod::construct_copy_comparer){const auto source=std::get<Object>(args[0]);if(m==DictionaryMethod::copy_value && (!source || source->nil))return source;Object policy;if(m==DictionaryMethod::copy_value){require(source,values.location);policy=source->hash_set->comparer;}if(m==DictionaryMethod::construct_copy_comparer){policy=std::get<Object>(args[1]);if(policy && policy->nil)policy.reset();}return copy(work,owner,source,policy);}
   if(m==DictionaryMethod::each_count || m==DictionaryMethod::each || m==DictionaryMethod::to_dictionary || m==DictionaryMethod::to_dictionary_elements){
-   const auto source=std::get<Object>(args[0]);if(!source || source->nil)throw runtime_error(RuntimeError::nil_reference,values.location);
-   if(m!=DictionaryMethod::each_count)for(std::size_t i=1;i<args.size();++i)(void)values.callable_target(std::get<Object>(args[i]));
+   const bool linq=m==DictionaryMethod::to_dictionary || m==DictionaryMethod::to_dictionary_elements;
+   const auto source=std::get<Object>(args[0]);if(!source || source->nil){
+    if(linq)throw Error("E_ARGUMENT",values.location,"Sequence source cannot be nil","Источник последовательности не может быть nil");
+    throw runtime_error(RuntimeError::nil_reference,values.location);
+   }
+   if(m!=DictionaryMethod::each_count)for(std::size_t i=1;i<args.size();++i){
+    const auto callback=std::get<Object>(args[i]);
+    if(linq && (!callback || callback->nil))throw Error("E_ARGUMENT",values.location,i==1 ? "Dictionary key selector cannot be nil" : "Dictionary value selector cannot be nil",
+     i==1 ? "Селектор ключа словаря не может быть nil" : "Селектор значения словаря не может быть nil");
+    (void)values.callable_target(callback);
+   }
    if(m==DictionaryMethod::each_count){
     auto groups=make(values,owner);each(work,source,[&](const Value& key){const auto code=hash(work,groups,key),slot=find(work,groups,key,code);if(slot==missing)insert(work,groups,key,std::int32_t{1},true,true);else{const auto cell=entry(groups,slot)->items[1];const auto count=std::get<std::int32_t>(cell->value);if(count==INT32_MAX)throw runtime_error(RuntimeError::integer_overflow,values.location);values.write(cell,std::int32_t{count+1});}});
     auto result=make(values,owner);reserve(work,result,groups->count);for(const auto& cell:groups->items){work.step();if(cell){const auto& pair=std::get<Object>(cell->value);insert(work,result,pair->items[0]->value,pair->items[1]->value,true);}}return result;

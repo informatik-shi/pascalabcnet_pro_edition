@@ -1646,7 +1646,7 @@ def main():
                 ("begin\n var l:=Lst(1,2);var e:=l.GetEnumerator;l[0]:=3;e.MoveNext;\nend.", "E_MODIFIED", "Collection was modified during enumeration", "Коллекция изменена во время перебора"),
                 ("begin\n var h:=HSet(1,2);var e:=h.GetEnumerator;h.Add(3);e.MoveNext;\nend.", "E_MODIFIED", "Collection was modified during enumeration", "Коллекция изменена во время перебора"),
                 ("begin\n var d:=DictInt();Writeln(d[1]);\nend.", "E_KEY_NOT_FOUND", "The given key was not present in the dictionary", "Указанный ключ отсутствует в словаре"),
-                ("begin\n var d:=new Dictionary<string,integer>;d.Add(nil,1);\nend.", "E_NIL", "Dictionary key cannot be nil", "Ключ словаря не может быть nil"),
+                ("begin\n var d:=new Dictionary<string,integer>;d.Add(nil,1);\nend.", "E_ARGUMENT", "Dictionary key cannot be nil", "Ключ словаря не может быть nil"),
             ):
                 dictionary_error.write_text(source, encoding="utf-8")
                 invalid = subprocess.run([runner, "run", str(dictionary_error)], text=True, encoding="utf-8", capture_output=True, cwd=folder, env=env, timeout=10)
@@ -1767,7 +1767,7 @@ def main():
             dictionary_policy_error = folder / "Ошибки сравнителя словаря.pas"
             for source, code, english, russian in [
                 ("type C=class(IEqualityComparer<integer>) public function Equals(a,b:integer):boolean:=a=b;function GetHashCode(a:integer):integer;begin\nvar zero:=0;Result:=a div zero;end;end;begin Write('before');var c:IEqualityComparer<integer>:=new C;var d:=new Dictionary<integer,integer>(c);d.Add(7,1);end.", "E_DIV_ZERO", "Division by zero", "Деление на ноль"),
-                ("type C=class(IEqualityComparer<string>) public function Equals(a,b:string):boolean:=False;function GetHashCode(a:string):integer;begin var zero:=0;Result:=1 div zero;end;end;\nbegin Write('before');var c:IEqualityComparer<string>:=new C;var d:=new Dictionary<string,integer>(c);d.Add(nil,7);end.", "E_NIL", "Dictionary key cannot be nil", "Ключ словаря не может быть nil"),
+                ("type C=class(IEqualityComparer<string>) public function Equals(a,b:string):boolean:=False;function GetHashCode(a:string):integer;begin var zero:=0;Result:=1 div zero;end;end;\nbegin Write('before');var c:IEqualityComparer<string>:=new C;var d:=new Dictionary<string,integer>(c);d.Add(nil,7);end.", "E_ARGUMENT", "Dictionary key cannot be nil", "Ключ словаря не может быть nil"),
                 ("type C=class(IEqualityComparer<integer>) public function Equals(a,b:integer):boolean:=a mod 10=b mod 10;function GetHashCode(a:integer):integer:=a mod 10;end;\nbegin Write('before');var d:=new Dictionary<integer,integer>(new C);d.Add(1,1);d.Add(11,2);end.", "E_KEY_DUPLICATE", "An item with the same key has already been added", "Элемент с таким ключом уже добавлен"),
                 ("begin\nWrite('before');var d:Dictionary<integer,integer>;var c:=d.Comparer;end.", "E_NIL", "Cannot access a nil reference", "Нельзя обратиться к пустой ссылке nil"),
             ]:
@@ -1882,7 +1882,7 @@ def main():
                 "function Rhs:integer;begin Write('R');Result:=5;end;\n"
                 "begin d:=new Dictionary<string,integer>;d.Add('a',1);\nDst()[Key()]+=Rhs();end.", encoding="utf-8")
             invalid = subprocess.run([runner, "run", str(dictionary_property_error)], text=True, encoding="utf-8", capture_output=True, cwd=folder, env=env, timeout=10)
-            if (invalid.returncode != 1 or invalid.stdout != "DKDKR" or "E_NIL" not in invalid.stderr
+            if (invalid.returncode != 1 or invalid.stdout != "DKDKR" or "E_ARGUMENT" not in invalid.stderr
                     or "EN: Dictionary key cannot be nil" not in invalid.stderr or "RU: Ключ словаря не может быть nil" not in invalid.stderr
                     or f"{dictionary_property_error}:3:" not in invalid.stderr):
                 raise RuntimeError(f"{name} Dictionary property order/bilingual error failed: {invalid.stdout!r} {invalid.stderr!r}")

@@ -14,7 +14,7 @@ class TraceDictionary:IDictionary<string,int>{
 }
 class Reference{
  static string Hex(string s){if(s.Length==0)return "-";var b=new StringBuilder();foreach(char c in s)b.Append(((int)c).ToString("X4"));return b.ToString();}
- static string Error(Exception e,int operation){if(e is NullReferenceException||e is ArgumentNullException)return "E_NIL";if(e is KeyNotFoundException)return "E_KEY_NOT_FOUND";if(e is NotSupportedException)return "E_READONLY";if(e is ArgumentException)return operation==2||operation==13?"E_KEY_DUPLICATE":"E_RANGE";throw e;}
+ static string Error(Exception e,int operation){if(e is ArgumentNullException && ((ArgumentNullException)e).ParamName=="key")return "E_ARGUMENT";if(e is NullReferenceException||e is ArgumentNullException)return "E_NIL";if(e is KeyNotFoundException)return "E_KEY_NOT_FOUND";if(e is NotSupportedException)return "E_READONLY";if(e is ArgumentException)return operation==2||operation==13?"E_KEY_DUPLICATE":"E_RANGE";throw e;}
  static string Pair(KeyValuePair<string,int> p){return "("+(p.Key??"nil")+","+p.Value+")";}
  static void ArrayText(IEnumerable<KeyValuePair<string,int>> items){Console.WriteLine("["+string.Join(",",items.Select(Pair))+"]");}
  static void Items(IDictionary<string,int> d){foreach(var p in d)Console.Write((p.Key??"nil")+"="+p.Value+",");Console.WriteLine();}

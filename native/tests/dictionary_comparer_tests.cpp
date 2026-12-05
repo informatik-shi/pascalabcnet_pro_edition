@@ -28,7 +28,7 @@ void semantics(){
  for(const auto source:{"begin var d:=new Dictionary<integer,integer>(nil);end.","begin var d:=new Dictionary<integer,integer>(EqualityComparer<real>.Default);end.","begin var d:=new Dictionary<integer,integer>(0,EqualityComparer<real>.Default);end.","begin var d:=new Dictionary<integer,integer>;d.Comparer:=nil;end.","begin var d:=new Dictionary<integer,integer>;d.Comparer();end.","begin var d:=new Dictionary<integer,integer>(DictInt(),EqualityComparer<string>.Default);end."})error([&]{abc::compile(source);},"E_TYPE");
  error([]{run("begin var d:=new Dictionary<integer,integer>(nil,nil);end.");},"E_NIL");
  error([]{run("begin var d:Dictionary<integer,integer>;var c:=d.Comparer;end.");},"E_NIL");
- error([]{run("begin var d:=new Dictionary<string,integer>(EqualityComparer<string>.Default);d.Add(nil,7);end.");},"E_NIL");
+ error([]{run("begin var d:=new Dictionary<string,integer>(EqualityComparer<string>.Default);d.Add(nil,7);end.");},"E_ARGUMENT");
 }
 void evaluation_order(){
  const std::array<std::pair<std::string,std::string>,2> cases{{{"function Source:Dictionary<integer,integer>;begin Write('S');Result:=nil;end;function Policy:IEqualityComparer<integer>;begin Write('P');Result:=nil;end;begin var d:=new Dictionary<integer,integer>(Source,Policy);end.","E_NIL"},{"function Capacity:integer;begin Write('C');Result:=-1;end;function Policy:IEqualityComparer<integer>;begin Write('P');Result:=nil;end;begin var d:=new Dictionary<integer,integer>(Capacity,Policy);end.","E_RANGE"}}};

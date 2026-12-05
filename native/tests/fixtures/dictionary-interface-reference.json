@@ -6,7 +6,7 @@
     "artifacts":  [
                       {
                           "path":  "reference/dictionary-interface.cs",
-                          "sha256_lf":  "5a4e864daa2dc08161d71956d3588c1204875e902a1aca8746dda77b908ca9ca"
+                          "sha256_lf":  "95f42c665db360a799cd0139358b7de658fcfc5c1d04071f5e0a065191ecf405"
                       },
                       {
                           "path":  "reference/generate-dictionary-interface.ps1",
@@ -18,7 +18,7 @@
                       },
                       {
                           "path":  "fixtures/dictionary-interface-reference.tsv",
-                          "sha256_lf":  "34ff3893222e371b1f6a3a240c6b41f9eb74617371a2c426f1adb668885110da"
+                          "sha256_lf":  "d98ba6f918137ca0118977dea91ed432c5323b7e3c4284c6a883ea63f9e4e952"
                       }
                   ]
 }

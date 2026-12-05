@@ -1,0 +1,5 @@
+source:ArgumentNullException
+key:ArgumentNullException
+value:ArgumentNullException
+duplicate:ArgumentException|2|2
+nilKey:ArgumentNullException|3
