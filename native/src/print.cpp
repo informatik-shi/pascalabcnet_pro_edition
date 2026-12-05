@@ -54,7 +54,10 @@ Value print_invoke(Values& values,Type self,PrintMethod method,Type callback,std
     }
     Type element=type_info(values.program,self).element;Value delim;
     if(method==PrintMethod::sequence_map_lines){
-        const auto fn=std::get<std::shared_ptr<Aggregate>>(args[1]);element=type_info(values.program,callback).element;source=sequence_transform(values,print_sequence_type(values.program.types,element),source,0,SequenceTransform::select,options,fn);
+        const auto fn=std::get<std::shared_ptr<Aggregate>>(args[1]);
+        if(!source || source->nil)throw Error("E_ARGUMENT",values.location,"Sequence source cannot be nil","Источник последовательности не может быть nil");
+        if(!fn || fn->nil)throw Error("E_ARGUMENT",values.location,"Sequence function cannot be nil","Функция последовательности не может быть nil");
+        element=type_info(values.program,callback).element;source=sequence_transform(values,print_sequence_type(values.program.types,element),source,0,SequenceTransform::select,options,fn);
 #ifdef _WIN32
         delim=std::u16string{u"\r\n"};
 #else

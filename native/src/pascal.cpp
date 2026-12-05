@@ -8173,19 +8173,41 @@ private:
         const bool conversion=name=="toa" || name=="tol" || name=="tohs" || name=="toss" || name=="dst";
         const bool average=name=="av";
         const bool print=name=="pr" || name=="prln";
+        const bool print_lines=name=="pl";
         const bool count=name=="cnt",high=name=="h",equal=name=="eq";
-        if(!imported_units_.contains("sf") || (!conversion && !average && !print && !count && !high && !equal && name!="tos" && name!="jts" && name!="str" && name!="concat"))return {};
+        if(!imported_units_.contains("sf") || (!conversion && !average && !print && !print_lines && !count && !high && !equal && name!="tos" && name!="jts" && name!="str" && name!="concat"))return {};
         const auto receiver=result->left->type;
         for(auto owner=receiver;compound(owner);owner=class_parent(module_.types,owner))
             if(declared_member(owner,name))return {};
+        if(print_lines){
+            if(source.arguments.size()>1)throw Error("E_TYPE",result->location,"SF.PL accepts an optional typed map function","SF.PL принимает необязательную типизированную функцию отображения");
+            if(fixed(result->left->type))result->left=fixed_view(std::move(result->left));
+            if(short_string(result->left->type))result->left=convert(std::move(result->left),Type::string);
+            adapt_enumerable_member(*result,"toarray");const auto element=sequence_source(result->left->type,result->location).element;
+            tuple_generic_argument(element,result->location);result->left=convert(std::move(result->left),sequence_type(CompoundKind::sequence,element));
+            (void)bind_print_extension(*result,source,true,Type::invalid,Type::invalid,"printlines");return std::move(result);
+        }
         if(print){
             if(short_string(result->left->type))result->left=convert(std::move(result->left),Type::string);
             const auto self=result->left->type;
-            if((self!=Type::integer && self!=Type::int64 && self!=Type::real && self!=Type::big_integer
-                && self!=Type::character && self!=Type::boolean && self!=Type::string) || !source.arguments.empty())
+            const bool scalar=self==Type::integer || self==Type::int64 || self==Type::real || self==Type::big_integer
+                || self==Type::character || self==Type::boolean || self==Type::string;
+            if(!scalar){
+                if(fixed(result->left->type))result->left=fixed_view(std::move(result->left));
+                adapt_enumerable_member(*result,"toarray");const auto input=result->left->type;
+                const bool matrix=compound(input) && info(input,result->location).kind==CompoundKind::array && info(input,result->location).rank==2;
+                if(matrix){
+                    if(name!="pr" || source.arguments.size()>1)throw Error("E_TYPE",result->location,"SF matrix Pr accepts only optional width","SF.Pr для матрицы принимает только необязательную ширину");
+                    const auto element=info(input,result->location).element;tuple_generic_argument(element,result->location);
+                    (void)bind_print_extension(*result,source,true,element,Type::invalid,"print");return std::move(result);
+                }
+                const auto element=sequence_source(input,result->location).element;tuple_generic_argument(element,result->location);
+                if(!source.arguments.empty())throw Error("E_TYPE",result->location,"SF sequence Pr/Prln take no arguments","SF.Pr/Prln для последовательности не принимают аргументы");
+                result->left=convert(std::move(result->left),sequence_type(CompoundKind::sequence,element));
+            }
+            else if(!source.arguments.empty())
                 throw Error("E_TYPE",result->location,"SF scalar Pr/Prln require a supported receiver and no arguments","Скалярные SF.Pr/Prln требуют поддерживаемый тип и не принимают аргументы");
-            SyntaxExpr forwarded;forwarded.token=source.token;forwarded.token.text=name=="pr" ? "print" : "println";
-            (void)bind_print_extension(*result,forwarded,true);return std::move(result);
+            (void)bind_print_extension(*result,source,true,Type::invalid,Type::invalid,name=="pr" ? "print" : "println");return std::move(result);
         }
         if(high || equal){
             if(!compound(receiver) || info(receiver,result->location).kind!=CompoundKind::array || info(receiver,result->location).rank!=1)
@@ -12912,8 +12934,8 @@ private:
         const auto owner=target->type,element=info(owner,result.location).element;if(expected!=Type::invalid && expected!=element)throw Error("E_TYPE",result.location,"Include/Exclude explicit element type must match the set");
         std::vector<std::unique_ptr<hir::Expr>> args;args.push_back(std::move(target));args.push_back(expression(*source.arguments[1],element));result=std::move(*new_set_expression(owner,name=="include" ? NewSetMethod::include : NewSetMethod::exclude,std::move(args),result.location,true));return true;
     }
-    ABC_PASCAL_NOINLINE bool bind_print_extension(hir::Expr& result,const SyntaxExpr& source,bool member,Type explicit_element=Type::invalid,Type explicit_result=Type::invalid){
-        const auto& name=source.token.text;if(name!="print" && name!="println" && name!="printlines")return false;
+    ABC_PASCAL_NOINLINE bool bind_print_extension(hir::Expr& result,const SyntaxExpr& source,bool member,Type explicit_element=Type::invalid,Type explicit_result=Type::invalid,std::string_view alias={}){
+        const auto name=alias.empty() ? std::string_view{source.token.text} : alias;if(name!="print" && name!="println" && name!="printlines")return false;
         if(!member && name!="printlines" && explicit_element==Type::invalid)return false;
         if(!member){if(source.arguments.empty())throw Error("E_TYPE",result.location,"PrintLines requires a typed sequence");result.left=expression(*source.arguments[0]);}
         if(explicit_element!=Type::invalid && ((result.left->type==Type::nil && name=="printlines") || (compound(result.left->type) && info(result.left->type,result.location).kind==CompoundKind::empty_collection)))result.left=convert(std::move(result.left),sequence_type(CompoundKind::sequence,explicit_element));
@@ -12936,9 +12958,11 @@ private:
         if(receiver!=Type::string && (!compound(receiver) || (info(receiver,result.location).kind!=CompoundKind::sequence && !enumerable_collection(info(receiver,result.location)))))return false;
         const auto input=sequence_source(receiver,result.location);if(explicit_element!=Type::invalid && explicit_element!=input.element)throw Error("E_TYPE",result.location,"Print explicit element type must match the source");
         const auto self=sequence_type(CompoundKind::sequence,input.element);result.arguments.push_back(convert(std::move(result.left),self));
-        if(name=="printlines" && extra==1){auto bound=explicit_result!=Type::invalid ? library_callback_value(convert(expression(argument(0),function_type(explicit_result,{{input.element,false,false}},result.location)),function_type(explicit_result,{{input.element,false,false}},result.location))) : library_callback(argument(0),{input.element});const auto signature=bound.signature;
-            if(signature.parameters.size()!=1 || signature.parameters[0].by_reference || signature.parameters[0].type!=input.element || signature.result==Type::unit)throw Error("E_TYPE",result.location,"PrintLines map must accept one exact element by value and return a value");
-            if(!output_text_supported(signature.result))throw Error("E_UNSUPPORTED",result.location,"Print element output is not implemented for this type");(void)sequence_type(CompoundKind::sequence,signature.result);
+        if(name=="printlines" && extra==1){auto bound=explicit_result!=Type::invalid ? library_callback_value(convert(expression(argument(0),function_type(explicit_result,{{input.element,false,false}},result.location)),function_type(explicit_result,{{input.element,false,false}},result.location))) : library_callback(argument(0),{input.element});
+            if(bound.named && bound.signature.parameters.empty() && callable_type(bound.signature.result))bound=library_callback_value(expression(argument(0)));
+            const auto mapped_signature=bound.signature;
+            if(mapped_signature.parameters.size()!=1 || mapped_signature.parameters[0].by_reference || mapped_signature.parameters[0].type!=input.element || mapped_signature.result==Type::unit)throw Error("E_TYPE",result.location,"PrintLines map must accept one exact element by value and return a value");
+            if(!output_text_supported(mapped_signature.result))throw Error("E_UNSUPPORTED",result.location,"Print element output is not implemented for this type");(void)sequence_type(CompoundKind::sequence,mapped_signature.result);
             auto callback=bound.named ? routine_value(*bound.named,result.location) : std::move(bound.value);const auto type=callback->type;result.arguments.push_back(std::move(callback));finish(PrintMethod::sequence_map_lines,self,type);return true;
         }
         if(extra>(name=="printlines" ? 0U : 1U))throw Error("E_TYPE",result.location,"Sequence Print requires at most one delimiter");if(!output_text_supported(input.element))throw Error("E_UNSUPPORTED",result.location,"Print element output is not implemented for this type");

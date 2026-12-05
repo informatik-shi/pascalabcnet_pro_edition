@@ -560,8 +560,9 @@
       "line": 90,
       "kind": "function",
       "declaration": "function Pr<T>(Self: array [,] of T; w: integer := 4): array [,] of T; extensionmethod := Self.Print(w);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "typed sequence Pr/Prln, generic matrix Pr with default width 4, and PL with optional map; live sequence/matrix result, immediate streaming and source-checked nil validation; expression-bodied PL returns the source sequence despite its procedure header, confirmed with a freshly compiled source copy",
+      "pending": "explicit generic/static extension calls, full callback variance/overload inference, complete enumeration and source-unit interoperability"
     },
     {
       "line": 92,
@@ -846,29 +847,33 @@
       "line": 196,
       "kind": "function",
       "declaration": "function Pr<T>(Self: sequence of T): sequence of T; extensionmethod := Self.Print;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "typed sequence Pr/Prln, generic matrix Pr with default width 4, and PL with optional map; live sequence/matrix result, immediate streaming and source-checked nil validation; expression-bodied PL returns the source sequence despite its procedure header, confirmed with a freshly compiled source copy",
+      "pending": "explicit generic/static extension calls, full callback variance/overload inference, complete enumeration and source-unit interoperability"
     },
     {
       "line": 198,
       "kind": "function",
       "declaration": "function Prln<T>(Self: sequence of T): sequence of T; extensionmethod := Self.Println;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "typed sequence Pr/Prln, generic matrix Pr with default width 4, and PL with optional map; live sequence/matrix result, immediate streaming and source-checked nil validation; expression-bodied PL returns the source sequence despite its procedure header, confirmed with a freshly compiled source copy",
+      "pending": "explicit generic/static extension calls, full callback variance/overload inference, complete enumeration and source-unit interoperability"
     },
     {
       "line": 201,
       "kind": "function",
       "declaration": "function PL<T>(Self: sequence of T); extensionmethod := Self.PrintLines;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "typed sequence Pr/Prln, generic matrix Pr with default width 4, and PL with optional map; live sequence/matrix result, immediate streaming and source-checked nil validation; expression-bodied PL returns the source sequence despite its procedure header, confirmed with a freshly compiled source copy",
+      "pending": "explicit generic/static extension calls, full callback variance/overload inference, complete enumeration and source-unit interoperability"
     },
     {
       "line": 203,
       "kind": "function",
       "declaration": "function PL<T,T1>(Self: sequence of T; map: T->T1); extensionmethod := Self.PrintLines(map);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "typed sequence Pr/Prln, generic matrix Pr with default width 4, and PL with optional map; live sequence/matrix result, immediate streaming and source-checked nil validation; expression-bodied PL returns the source sequence despite its procedure header, confirmed with a freshly compiled source copy",
+      "pending": "explicit generic/static extension calls, full callback variance/overload inference, complete enumeration and source-unit interoperability"
     },
     {
       "line": 206,

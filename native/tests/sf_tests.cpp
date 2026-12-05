@@ -403,6 +403,40 @@ int main(){
         error([&]{abc::compile("uses SF;begin var value:=1;var result:=value."+std::string(name)+"(2);end.");},"E_TYPE");
         error([&]{abc::compile("begin var value:=1;var result:=value."+std::string(name)+";end.");});
     }
+    for(const auto name:{"Pr","Prln"})
+        error([&]{run("uses SF;begin var missing:sequence of integer;var q:=missing."+std::string(name)+";end.");},"E_NIL");
+    error([&]{run("uses SF;begin var missing:array[,] of integer;var q:=missing.Pr;end.");},"E_NIL");
+    for(const auto source:{
+        "uses SF;begin var values:=Arr(1);var q:=values.Pr('|');end.",
+        "uses SF;begin var values:=Arr(1);var q:=values.Prln('|');end.",
+        "uses SF;begin var values:=new integer[1,1];var q:=values.Prln;end.",
+        "uses SF;begin var values:=new real[1,1];var q:=values.Pr(4,2);end."})error([&]{abc::compile(source);},"E_TYPE");
+    {
+        const auto program=abc::compile("uses SF;begin Iterate(1,x->x+1).Pr;Writeln('done');end.");
+        abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(!output.str().empty() && output.str().find("done")==std::string::npos,"SF sequence printing must stream within instruction limits");
+    }
+    error([&]{run("uses SF;begin var missing:sequence of integer;missing.PL;end.");},"E_NIL");
+    for(const auto source:{
+        "uses SF;begin var callback:integer->integer;var empty:=new integer[0];empty.PL(callback);end.",
+        "uses SF;begin var callback:integer->integer;Arr(1).PL(callback);end.",
+        "uses SF;begin var missing:sequence of integer;missing.PL(x->x);end."})error([&]{run(source);},"E_ARGUMENT");
+    for(const auto source:{
+        "uses SF;begin Arr(1).PL((x,i)->x+i);end.",
+        "uses SF;begin Arr(1).PL(x->begin Writeln(x);end);end.",
+        "uses SF;begin Arr(1).PL(x->x,x->x);end."})error([&]{abc::compile(source);},"E_TYPE");
+    {
+        const auto program=abc::compile("uses SF;function Source:sequence of integer;begin Write('S');Result:=nil;end;function Callback:integer->integer;begin Write('F');Result:=nil;end;begin Source.PL(Callback);end.");
+        std::istringstream input;std::ostringstream output;
+        try{abc::execute(program,input,output);check(false,"Expected nil PL map source");}
+        catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && std::string(failure.what()).find("source")!=std::string::npos && !failure.russian.empty(),"PL must validate source before map after evaluating arguments");}
+        check(output.str()=="SF","PL must evaluate source and map factories once before validation");
+    }
+    {
+        const auto program=abc::compile("uses SF;function MapValue(x:integer):integer;begin while True do begin end;end;begin Arr(1).PL(MapValue);Writeln('done');end.");
+        abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"SF.PL callback limits must precede output of the first element");
+    }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

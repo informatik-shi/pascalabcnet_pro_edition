@@ -5058,7 +5058,8 @@ void print_extensions_library() {
     result("begin var m:=new real[2,2]((1.5,20.26),(-300.5,4.0));m.Print(2,1);var r:=m.Println(2,-1);Writeln(r=m);m.Print&<real>(4);PrintMatrixWithFormat:=False;m.Print(-1,-2147483648);end.","    1.5 20.3\n -300.5  4.0\n    1.5 20.3\n -300.5  4.0\nTrue\n 1.520.26\n-300.5   4\n1.5 20.26 \n-300.5 4 \n");
     result("begin var a:=new integer[0,2];a.Print(-1);var b:=new real[0,2];b.Print(-1,-2147483648);var c:=new real[2,0];c.Println;end.","\n\n");
     result("begin var m:=new integer[1,1]((7));Print&<integer>(m,3);end.","  7\n");
-    for(const auto source:{"begin var s:sequence of integer;s.Println;end.","begin var s:HashSet<integer>;s.Println;end.","begin var m:array[,] of integer;m.Print;end.","begin var f:integer->string;Seq(1).PrintLines(f);end.","begin Seq(1).PrintLines&<integer,string>(nil);end.","begin PrintLines&<integer>(nil);end."})runtime_error(source,"E_NIL");
+    for(const auto source:{"begin var s:sequence of integer;s.Println;end.","begin var s:HashSet<integer>;s.Println;end.","begin var m:array[,] of integer;m.Print;end.","begin PrintLines&<integer>(nil);end."})runtime_error(source,"E_NIL");
+    for(const auto source:{"begin var f:integer->string;Seq(1).PrintLines(f);end.","begin Seq(1).PrintLines&<integer,string>(nil);end.","begin var s:sequence of integer;s.PrintLines(x->x);end."})runtime_error(source,"E_ARGUMENT");
     runtime_error("begin new integer[1,1].Print(-1);end.","E_RANGE");
     for(const auto source:{"begin Writeln('NEVER');Seq(1).Print(2);end.","begin var a:array of integer:=Arr(1).Println;end.","begin var t:=Rec(1,2);var x:=t.Print;end.","begin Seq(1).PrintLines((x,i)->x+i);end.","begin Seq(1).PrintLines(x->begin Writeln(x);end);end.","begin PrintMatrixWithFormat:=1;end.","begin Arr(1).Print&<string>();end.","begin Seq(1).PrintLines&<integer>(x->x);end."})compile_error(source,"E_TYPE");
     {
