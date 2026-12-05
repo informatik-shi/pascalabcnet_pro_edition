@@ -6,7 +6,11 @@ int failures=0;
 void check(bool value,const char* message){if(!value){++failures;std::cerr<<message<<'\n';}}
 template<class F> void error(F action,std::string_view code={}){
     try{action();check(false,"Expected an SF diagnostic");}
-    catch(const abc::Error& failure){check((code.empty() || failure.code==code) && !failure.russian.empty(),"Wrong or untranslated SF diagnostic");}
+    catch(const abc::Error& failure){
+        const bool valid=(code.empty() || failure.code==code) && !failure.russian.empty();
+        if(!valid)std::cerr<<"Actual diagnostic: "<<failure.code<<" "<<failure.what()<<'\n';
+        check(valid,"Wrong or untranslated SF diagnostic");
+    }
 }
 std::string run(std::string_view source,std::string_view input={}){
     auto program=abc::compile(source);std::istringstream in{std::string(input)};std::ostringstream out;
@@ -237,6 +241,33 @@ int main(){
         const auto program=abc::compile("uses SF;function MapValue(x:integer):integer;begin while True do begin end;end;begin var result:=Arr(1).Sel(MapValue);Writeln(result.JtS);end.");
         abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Projection callback resource failure must precede output");
+    }
+    for(const auto name:{"Tr","Filt"}){
+        const auto output=std::string_view(name)=="Tr" ? "integer" : "boolean";
+        for(const auto factory:{"Arr(1,2)","new integer[0]"})
+            error([&]{run("uses SF;begin var values:="+std::string(factory)+";var f:integer->"+output+";var result:=values."+name+"(f);end.");},"E_ARGUMENT");
+        error([&]{run("uses SF;begin var values:array of integer;var result:=values."+std::string(name)+"(x->"+(std::string_view(name)=="Tr" ? "x" : "True")+");end.");},"E_ARGUMENT");
+        const auto program=abc::compile("uses SF;begin var values:array of integer;var f:integer->"+std::string(output)+";var result:=values."+name+"(f);end.");
+        std::istringstream input;std::ostringstream stream;
+        try{abc::execute(program,input,stream);check(false,"Expected nil SF array callback");}
+        catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && std::string(failure.what()).find("function")!=std::string::npos && !failure.russian.empty(),"Array wrappers must validate the callback before the nil array");}
+    }
+    error([&]{run("uses SF;begin var values:array of integer;Tr(values,x->x);end.");},"E_NIL");
+    error([&]{run("uses SF;begin var values:array of integer;var f:integer->integer;Tr(values,f);end.");},"E_ARGUMENT");
+    error([&]{run("uses SF;begin var values:=new integer[0];Tr(values,nil);end.");},"E_ARGUMENT");
+    error([&]{run("uses SF;begin var values:array of integer;Rev(values);end.");},"E_ARGUMENT");
+    error([&]{run("uses SF;begin var values:array of integer;var result:=values.Rev;end.");},"E_ARGUMENT");
+    for(const auto source:{
+        "uses SF;begin var values:=Arr(1,2);var result:=values.Filt((x,i)->True);end.",
+        "uses SF;begin var values:=Arr(1,2);var result:=values.Tr(x->1.5);end.",
+        "uses SF;begin var values:=Arr(1,2);Tr(values,(x,i)->x);end.",
+        "uses SF;begin var values:array[2..4] of integer;var result:=values.Filt(x->True);end.",
+        "uses SF;type Integers=array of integer;ReverseAction=procedure(a:Integers);begin var f:ReverseAction:=SF.Rev;end."})error([&]{abc::compile(source);},"E_TYPE");
+    check(run("uses SF;begin var values:=Arr(1,2);SF.Rev&<integer>(values);SF.Tr&<integer>(values,x->x+1);Writeln(values.JtS(','));end.")=="3,2\n","Explicit SF procedure invocations must use the declared element type");
+    {
+        const auto program=abc::compile("uses SF;function MapValue(x:integer):integer;begin while True do begin end;end;begin var values:=Arr(1,2);Tr(values,MapValue);Writeln('done');end.");
+        abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Mutating SF callback limits must precede final output");
     }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;

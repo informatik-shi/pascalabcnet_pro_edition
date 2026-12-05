@@ -859,8 +859,9 @@
       "line": 206,
       "kind": "function",
       "declaration": "function Rev<T>(Self: sequence of T): sequence of T; extensionmethod := Self.Reverse;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "lazy sequence Rev, eager rank-one dynamic-array Filt/copying Tr and mutating array Rev/Tr procedures; exact unary callbacks, callback-first array validation, record copies, explicit closed procedure calls/values and shadowing",
+      "pending": "complete generic coercion, mixed user overload resolution, delegate alias metadata and source-unit interoperability"
     },
     {
       "line": 209,
@@ -966,8 +967,9 @@
       "line": 252,
       "kind": "procedure",
       "declaration": "procedure Rev<T>(a: array of T) := Reverse(a);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "lazy sequence Rev, eager rank-one dynamic-array Filt/copying Tr and mutating array Rev/Tr procedures; exact unary callbacks, callback-first array validation, record copies, explicit closed procedure calls/values and shadowing",
+      "pending": "complete generic coercion, mixed user overload resolution, delegate alias metadata and source-unit interoperability"
     },
     {
       "line": 255,
@@ -997,22 +999,25 @@
       "line": 270,
       "kind": "function",
       "declaration": "function Filt<T>(Self: array of T; cond: T->boolean): array of T; extensionmethod := Self.FindAll(cond);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "lazy sequence Rev, eager rank-one dynamic-array Filt/copying Tr and mutating array Rev/Tr procedures; exact unary callbacks, callback-first array validation, record copies, explicit closed procedure calls/values and shadowing",
+      "pending": "complete generic coercion, mixed user overload resolution, delegate alias metadata and source-unit interoperability"
     },
     {
       "line": 273,
       "kind": "function",
       "declaration": "function Tr<T>(Self: array of T; transform: T->T): array of T; extensionmethod := Self.ConvertAll(transform);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "lazy sequence Rev, eager rank-one dynamic-array Filt/copying Tr and mutating array Rev/Tr procedures; exact unary callbacks, callback-first array validation, record copies, explicit closed procedure calls/values and shadowing",
+      "pending": "complete generic coercion, mixed user overload resolution, delegate alias metadata and source-unit interoperability"
     },
     {
       "line": 276,
       "kind": "procedure",
       "declaration": "procedure Tr<T>(a: array of T; transform: T->T) := a.Transform(transform);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "lazy sequence Rev, eager rank-one dynamic-array Filt/copying Tr and mutating array Rev/Tr procedures; exact unary callbacks, callback-first array validation, record copies, explicit closed procedure calls/values and shadowing",
+      "pending": "complete generic coercion, mixed user overload resolution, delegate alias metadata and source-unit interoperability"
     },
     {
       "line": 279,

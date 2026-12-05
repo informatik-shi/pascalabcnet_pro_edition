@@ -7820,7 +7820,7 @@ private:
     }
     std::unique_ptr<hir::Expr> checked_sequence_source(std::unique_ptr<hir::Expr> input,std::string_view failure_name="$nil_sequence_source") {
         const auto type=input->type;const auto location=input->location;
-        auto cached=cache_argument(std::move(input));const auto slot=cached->local;
+        auto cached=input->kind==hir::ExprKind::local ? std::move(input) : cache_argument(std::move(input));const auto slot=cached->local;
         const auto nil=[&]{auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::default_value;value->type=type;value->operation="default";value->location=location;return value;};
         auto test=std::make_unique<hir::Expr>();test->kind=hir::ExprKind::binary;test->type=Type::boolean;test->operation="<>";test->left=std::move(cached);test->right=nil();test->location=location;
         auto failure=std::make_unique<hir::Expr>();failure->kind=hir::ExprKind::evaluate_then;failure->type=type;failure->location=location;
@@ -7879,6 +7879,80 @@ private:
             result->kind=hir::ExprKind::sequence_predicate;result->type=Type::integer;result->local=static_cast<std::size_t>(PredicateQuery::count)<<8;
         }
         auto operation=std::make_unique<hir::Expr>();operation->kind=hir::ExprKind::evaluate_then;operation->type=Type::integer;operation->location=result->location;operation->left=std::move(input);operation->right=std::move(result);return operation;
+    }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_array_member(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
+        const auto& name=source.token.text;const bool reverse=name=="rev",filter=name=="filt";
+        if(!imported_units_.contains("sf") || (!reverse && !filter && name!="tr"))return {};
+        for(auto owner=result->left->type;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,name))return {};
+        if(source.arguments.size()!=(reverse ? 0U : 1U))throw Error("E_TYPE",result->location,"Wrong SF array/sequence operation argument count","Неверное число аргументов операции массива или последовательности SF");
+        if(reverse){
+            if(fixed(result->left->type))result->left=fixed_view(std::move(result->left));
+            if(short_string(result->left->type))result->left=convert(std::move(result->left),Type::string);
+            adapt_enumerable_member(*result,"toarray");
+            const auto element=sequence_source(result->left->type,result->location).element;tuple_generic_argument(element,result->location);
+            result->arguments.push_back(checked_sequence_source(convert(std::move(result->left),sequence_type(CompoundKind::sequence,element))));
+            (void)bind_sequence_slice(*result,"reverse","pabcsystem");return std::move(result);
+        }
+        const auto array=result->left->type;
+        if(!compound(array) || info(array,result->location).kind!=CompoundKind::array || info(array,result->location).rank!=1)
+            throw Error("E_TYPE",result->location,"SF.Filt/Tr require a rank-one dynamic array","Для SF.Filt/Tr нужен одномерный динамический массив");
+        const auto element=info(array,result->location).element;tuple_generic_argument(element,result->location);
+        const auto callback_type=function_type(filter ? Type::boolean : element,{{element,false,false}},result->location);
+        auto function=convert(expression(*source.arguments.front(),callback_type),callback_type);
+        auto input=cache_argument(std::move(result->left));const auto input_slot=input->local;
+        auto callback=cache_argument(std::move(function));const auto callback_slot=callback->local;
+        const auto location=result->location;
+        if(filter){
+            result->left=convert(checked_sequence_source(cached_read(input_slot,location)),sequence_type(CompoundKind::sequence,element));
+            result->right=cached_read(callback_slot,location);result->kind=hir::ExprKind::sequence_transform;result->type=sequence_type(CompoundKind::sequence,element);result->operation="where";result->local=0;
+            auto output=std::make_unique<hir::Expr>();output->location=location;output->arguments.push_back(std::move(result));(void)bind_sequence_conversion(*output,"toarray","pabcsystem");result=std::move(output);
+        }else{
+            result->left=checked_sequence_source(cached_read(input_slot,location));result->right=cached_read(callback_slot,location);
+            result->kind=hir::ExprKind::collection_operation;result->type=array;result->operation_type=callback_type;result->local=static_cast<unsigned>(CollectionOperation::convert_all);
+        }
+        const auto wrap=[&](auto prefix,auto value){auto expression=std::make_unique<hir::Expr>();expression->kind=hir::ExprKind::evaluate_then;expression->type=value->type;expression->location=value->location;expression->left=std::move(prefix);expression->right=std::move(value);return expression;};
+        auto guard=checked_sequence_source(cached_read(callback_slot,location),"$nil_sequence_function");
+        return wrap(std::move(input),wrap(std::move(callback),wrap(std::move(guard),std::move(result))));
+    }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_array_procedure(const SyntaxExpr& source,Type expected){
+        const auto& name=source.token.text;const bool reverse=name=="rev";
+        if(!imported_units_.contains("sf") || (!reverse && name!="tr"))return {};
+        const bool bare=source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field || (!source.type_arguments.empty() && !source.invocation_parentheses);
+        if(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::call){
+            if(lookup(source.token) || routine_names_.contains(name) || aliases_.contains(name))return {};
+        }else if((source.kind!=SyntaxExprKind::field && source.kind!=SyntaxExprKind::member_call) || !source.left
+            || source.left->kind!=SyntaxExprKind::name || source.left->token.text!="sf" || lookup(source.left->token))return {};
+        const auto location=source.token.location;const auto count=reverse ? 1U : 2U;
+        Type array=Type::invalid;std::vector<std::unique_ptr<hir::Expr>> arguments;
+        if(!source.type_arguments.empty()){
+            if(source.type_arguments.size()!=1)throw Error("E_TYPE",location,"SF procedure requires one type argument","Процедура SF требует один параметр типа");
+            const auto element=resolve_type(*source.type_arguments.front());tuple_generic_argument(element,location);array=sequence_type(CompoundKind::array,element);
+        }else if(bare){
+            if(!callable_type(expected))return {};
+            throw Error("E_TYPE",location,"Saving a generic SF procedure requires explicit type arguments","Для сохранения обобщённой процедуры SF нужны явные параметры типов");
+        }
+        if(!bare){
+            if(source.arguments.size()!=count)throw Error("E_TYPE",location,"Wrong SF procedure argument count","Неверное число аргументов процедуры SF");
+            auto input=expression(*source.arguments.front(),array);if(array==Type::invalid)array=input->type;arguments.push_back(convert(std::move(input),array));
+        }
+        if(!compound(array) || info(array,location).kind!=CompoundKind::array || info(array,location).rank!=1)
+            throw Error("E_TYPE",location,"SF procedure requires a rank-one dynamic array","Процедуре SF нужен одномерный динамический массив");
+        const auto element=info(array,location).element;tuple_generic_argument(element,location);
+        const auto callback=reverse ? Type::invalid : function_type(element,{{element,false,false}},location);
+        const auto key=std::pair{array,reverse};auto found=sf_array_procedures_.find(key);
+        if(found==sf_array_procedures_.end()){
+            if(module_.routines.size()>=256 || module_.locals.size()+2>4096)throw Error("E_LIMIT",location,"SF procedure helper limit exceeded","Превышен лимит оболочек процедур SF");
+            hir::RoutineBody helper;helper.signature.name=std::string("$stdlib.sf_")+(reverse ? "reverse_" : "transform_")+std::to_string(static_cast<unsigned>(array));helper.signature.result=Type::unit;
+            const auto local=[&](Type type){const auto slot=module_.locals.size();module_.locals.push_back({"$sf_procedure_value",type,false});helper.signature.locals.push_back(slot);helper.signature.parameters.push_back({slot,type,false});lambda_locals_.insert(slot);return slot;};
+            const auto self=local(array);const auto function=reverse ? 0U : local(callback);
+            helper.body.kind=hir::StmtKind::call;helper.body.location=location;auto& operation=helper.body.expression=std::make_unique<hir::Expr>();operation->location=location;
+            if(reverse){operation->kind=hir::ExprKind::sequence_mutate;operation->type=Type::unit;operation->local=static_cast<unsigned>(SequenceMutation::reverse);operation->left=checked_sequence_source(cached_read(self,location));}
+            else{operation->kind=hir::ExprKind::collection_operation;operation->type=array;operation->operation_type=callback;operation->local=static_cast<unsigned>(CollectionOperation::transform);operation->left=cached_read(self,location);operation->right=checked_sequence_source(cached_read(function,location),"$nil_sequence_function");}
+            const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));found=sf_array_procedures_.emplace(key,id).first;
+        }
+        if(bare)return routine_value(found->second,location,expected);
+        if(!reverse)arguments.push_back(convert(expression(*source.arguments.back(),callback),callback));
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=Type::unit;result->local=found->second;result->location=location;result->arguments=std::move(arguments);return result;
     }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_projection(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
         const auto& name=source.token.text;const bool where=name=="wh",flatten=name=="selm";
@@ -8200,6 +8274,7 @@ private:
             if(!result->left)result->left=expression(*source.left);
             if(auto extrema=bind_array_extrema(source,result))return extrema;
             if(auto count=bind_count_member(source,result))return count;
+            if(auto operation=bind_sf_array_member(source,result))return operation;
             if(auto projection=bind_sf_projection(source,result))return projection;
             if(auto member=bind_sf_member(source,result))return member;
             if(imported_units_.contains("sf") && source.token.text=="len" && fixed(result->left->type))
@@ -9246,6 +9321,7 @@ private:
         if((source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call))
             if(auto tuple=bind_tuple_factory(source,expected))return tuple;
         if (!source.type_arguments.empty()) {
+            if(auto procedure=bind_sf_array_procedure(source,expected))return procedure;
             if(auto result=explicit_array_library(source,expected))return result;
             return explicit_factory(source);
         }
@@ -9260,6 +9336,7 @@ private:
         }
 
         if (auto member=implicit_class_member(source,expected)) return member;
+        if(auto procedure=bind_sf_array_procedure(source,expected))return procedure;
         if(auto input=bind_sf_input(source,expected))return input;
         if (source.kind==SyntaxExprKind::lambda) return bind_lambda(source,expected);
         if (source.kind==SyntaxExprKind::name && source.token.text=="result" && !lambdas_.empty() && (current_result_==Type::invalid || current_result_==Type::unit)
@@ -13950,6 +14027,7 @@ private:
     std::map<std::size_t,std::size_t> builtin_routines_;
     std::map<std::string,std::size_t> console_input_routines_;
     std::map<std::tuple<Type,bool,bool,bool>,std::size_t> array_extrema_routines_;
+    std::map<std::pair<Type,bool>,std::size_t> sf_array_procedures_;
     std::map<std::pair<Type,std::string>,std::size_t> floating_predicate_routines_;
     std::map<Type,std::size_t> client_server_routines_;
     std::map<Type,std::size_t> benchmark_routines_;

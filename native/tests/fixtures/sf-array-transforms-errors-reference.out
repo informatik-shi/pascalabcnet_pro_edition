@@ -1,0 +1,10 @@
+copyBoth:ArgumentNullException
+copyArray:ArgumentNullException
+filterBoth:ArgumentNullException
+filterArray:ArgumentNullException
+mutateBoth:ArgumentNullException
+mutateArray:NullReferenceException
+reverseArray:ArgumentNullException
+reverseSequence:ArgumentNullException
+copyEmpty:ArgumentNullException
+filterEmpty:ArgumentNullException
