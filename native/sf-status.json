@@ -1301,15 +1301,17 @@
       "line": 450,
       "kind": "procedure",
       "declaration": "procedure __InitModule__;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "empty source procedure; direct imported/qualified calls and inferred/exact saved procedure values; reference operators versus typed delegate equality and shadowing",
+      "pending": "complete unit lifecycle/overload interoperability and delegate method metadata; whole module remains partial"
     },
     {
       "line": 455,
       "kind": "procedure",
       "declaration": "procedure __FinalizeModule__;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "empty source procedure; direct imported/qualified calls and inferred/exact saved procedure values; reference operators versus typed delegate equality and shadowing",
+      "pending": "complete unit lifecycle/overload interoperability and delegate method metadata; whole module remains partial"
     }
   ]
 }

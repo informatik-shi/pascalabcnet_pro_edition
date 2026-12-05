@@ -2850,6 +2850,28 @@ private:
         }
         return routine_value(*routine,location,expected);
     }
+    std::unique_ptr<hir::Expr> bind_sf_lifecycle(const SyntaxExpr& source,Type expected){
+        const auto& name=source.token.text;if(!imported_units_.contains("sf") || (name!="__initmodule__" && name!="__finalizemodule__"))return {};
+        const auto shadowed=[&](const Token& token){
+            if(lookup(token) || routine_names_.contains(token.text) || aliases_.contains(token.text))return true;
+            for(auto owner=current_owner_;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,token.text))return true;
+            return false;
+        };
+        const bool bare=source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field;
+        if(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::call){if(shadowed(source.token))return {};}
+        else if((source.kind!=SyntaxExprKind::field && source.kind!=SyntaxExprKind::member_call) || !source.left || source.left->kind!=SyntaxExprKind::name || source.left->token.text!="sf" || shadowed(source.left->token))return {};
+        if(!source.type_arguments.empty() || !source.arguments.empty())throw Error("E_TYPE",source.token.location,"SF lifecycle procedures take no type or value arguments","Процедуры инициализации и завершения SF не принимают аргументы типов или значений");
+        auto found=sf_lifecycle_routines_.find(name);
+        if(found==sf_lifecycle_routines_.end()){
+            if(module_.routines.size()>=256)throw Error("E_LIMIT",source.token.location,"SF lifecycle helper limit exceeded","Превышен лимит оболочек процедур SF");
+            // Both source bodies are empty. Distinct cached methods preserve typed
+            // delegate equality; each routine-value evaluation creates a new reference.
+            hir::RoutineBody helper;helper.signature.name="$stdlib.sf_lifecycle."+name;helper.signature.result=Type::unit;helper.body.location=source.token.location;
+            const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));found=sf_lifecycle_routines_.emplace(name,id).first;
+        }
+        if(bare)return routine_value(found->second,source.token.location,expected);
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=Type::unit;result->local=found->second;result->location=source.token.location;return result;
+    }
     std::unique_ptr<hir::Expr> bind_sf_input(const SyntaxExpr& source,Type expected) {
         if(!source.type_arguments.empty())return {};
         const bool bare=source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field;
@@ -9819,6 +9841,7 @@ private:
         if((source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call))
             if(auto tuple=bind_tuple_factory(source,expected))return tuple;
         if (!source.type_arguments.empty()) {
+            if(auto lifecycle=bind_sf_lifecycle(source,expected))return lifecycle;
             if(auto procedure=bind_sf_array_procedure(source,expected))return procedure;
             if(auto result=explicit_array_library(source,expected))return result;
             return explicit_factory(source);
@@ -9834,6 +9857,7 @@ private:
         }
 
         if (auto member=implicit_class_member(source,expected)) return member;
+        if(auto lifecycle=bind_sf_lifecycle(source,expected))return lifecycle;
         if(auto procedure=bind_sf_array_procedure(source,expected))return procedure;
         if(auto input=bind_sf_input(source,expected))return input;
         if (source.kind==SyntaxExprKind::lambda) return bind_lambda(source,expected);
@@ -14573,6 +14597,7 @@ private:
     std::map<std::size_t,std::size_t> builtin_routines_;
     std::map<std::string,std::size_t> console_input_routines_;
     std::map<std::pair<Type,bool>,std::size_t> sf_output_routines_;
+    std::map<std::string,std::size_t> sf_lifecycle_routines_;
     std::map<TextOutput,std::size_t> console_params_routines_;
     std::map<std::tuple<Type,bool,bool>,std::size_t> generic_minmax_routines_;
     std::map<std::tuple<Type,bool,bool,bool,bool,bool>,std::size_t> array_extrema_routines_;

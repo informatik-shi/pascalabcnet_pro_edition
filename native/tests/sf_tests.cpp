@@ -582,6 +582,15 @@ int main(){
         std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");check(output.str()=="F","Static nil-source inference must retain one runtime selector factory evaluation");
     }
     error([]{(void)abc::compile("uses SF;begin Seq(1).GrBy(x->x,nil);end.");},"E_TYPE");
+    for(const auto call:{"__InitModule__(1)","SF.__FinalizeModule__(1)","SF.__InitModule__&<integer>()"})
+        error([&]{(void)abc::compile(std::string("uses SF;begin ")+call+";end.");},"E_TYPE");
+    error([]{(void)abc::compile("begin SF.__InitModule__;end.");},"E_NAME");
+    error([]{(void)abc::compile("uses SF;begin var callback:()->integer:=SF.__InitModule__;end.");},"E_TYPE");
+    {
+        const auto program=abc::compile("uses SF;\nbegin SF.__InitModule__;\nwhile True do SF.__InitModule__;end.");abc::ExecutionOptions options;options.instruction_limit=200;
+        std::istringstream input;std::ostringstream output;try{abc::execute(program,input,output,options);check(false,"Expected SF lifecycle loop instruction limit");}
+        catch(const abc::Error& failure){check(failure.code=="E_LIMIT" && !failure.russian.empty() && failure.location.line==3,"Cached SF lifecycle methods must preserve external error sites");}
+    }
     {
         const auto program=abc::compile("uses System.Collections.Generic;var data:array of integer;selector:integer->integer;function Source:array of integer;begin Write('S');Result:=data;end;function SelectorFactory:integer->integer;begin Write('F');Result:=selector;end;function ComparerFactory:IEqualityComparer<integer>;begin Write('C');Result:=nil;end;begin Source().GroupBy(SelectorFactory(),ComparerFactory());end.");
         std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");check(output.str()=="SFC","GroupBy must evaluate the comparer factory before nil argument checks");

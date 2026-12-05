@@ -120,7 +120,20 @@ comparer и `nil` как выбор стандартного сравнения.
 аргументов. Остальные статические методы класса Enumerable, сохранённые
 группы методов, полная вариантность/вывод generic-типов и перегрузки с
 селекторами элемента/результата остаются в плане.
-Для запроса `GrBy`, группы и обоих перечислителей `BaseType` возвращает
+Перенесены две пустые процедуры `SF.__InitModule__` и
+`SF.__FinalizeModule__`: прямые вызовы, выводимые и явно типизированные
+значения процедур, квалифицированные имена и затенение пользовательским
+кодом. Отдельно созданные значения различаются при операторе `=`, а
+`EqualityComparer` сохраняет равенство одного метода; копия значения
+сохраняет ссылочную идентичность. Четыре эталона проверяют 11 строк
+оригинального вывода. При импорте SF короткие имена относятся к процедурам
+SF; одноимённые процедуры PABCSystem имеют собственное поведение и сюда
+не входят. В реестре SF теперь 145 заголовков с проверенным профилем и
+24 частично поддержанных псевдонима типов. Наличие профиля для всех
+объявлений не означает полной совместимости: метаданные, вариантность,
+полное объединение перегрузок и работа с исходными модулями ещё требуют
+переноса. SF остаётся частично перенесённым модулем.
+Для запроса GrBy, группы и обоих перечислителей BaseType возвращает
 `System.Object`, как в оригинале. Для всех поддерживаемых интерфейсов,
 включая закрытые стандартные контракты и наследуемые пользовательские,
 `BaseType` равен `nil`; наследование интерфейсов не образует базовый класс.
@@ -8306,7 +8319,7 @@ getters. Приватное поле-указатель не требует по
 
 The imported native SF profile provides all 24 short type aliases in annotations and callable conversions, plus RI/RBI/RI64/RR/RC/RS/RL and RlnI/RlnBI/RlnI64/RlnR/RlnC/RlnS with no arguments. Qualified aliases and saved readers retain static signatures; user declarations can shadow unqualified names. Repeated SF.RI method groups compare equal through generic delegate equality and remain distinct from ReadInteger. SF.Act preserves its own named procedure type.
 
-Seven original fixtures (23 output rows) cover all aliases, qualified lookup, shadowing, exact BigInteger values, callable conversion and reader whitespace/line consumption. Native checks cover invalid imports/types/signatures/arguments and bilingual reader failures at the external saved call site. See [sf-status.json](sf-status.json) for all 169 source declaration headers: 24 aliases, 133 functions and 12 procedures, including overloads and internal lifecycle procedures. Scalar int/bool/bi casts are checked in qualified and unqualified forms, including a local type alias and qualified lookup beside a local routine. Int returns Integer under SF while PABCSystem.Int retains Real. Integer-to-Boolean casts are rejected as in the original. Complete alias expression/metadata compatibility and the original ambiguity between a local Int(Real) routine and the standard overload remain pending; subsequent checked input, output, mutation, query and tuple profiles are described below and in the declaration inventory. GroupBy wrappers, lifecycle declarations and full unit interoperability remain pending. SF is partial; no whole module is marked complete.
+Seven original fixtures (23 output rows) cover all aliases, qualified lookup, shadowing, exact BigInteger values, callable conversion and reader whitespace/line consumption. Native checks cover invalid imports/types/signatures/arguments and bilingual reader failures at the external saved call site. See [sf-status.json](sf-status.json) for all 169 source declaration headers: 24 aliases, 133 functions and 12 procedures, including overloads and internal lifecycle procedures. Scalar int/bool/bi casts are checked in qualified and unqualified forms, including a local type alias and qualified lookup beside a local routine. Int returns Integer under SF while PABCSystem.Int retains Real. Integer-to-Boolean casts are rejected as in the original. Complete alias expression/metadata compatibility and the original ambiguity between a local Int(Real) routine and the standard overload remain pending; subsequent checked input, output, mutation, query and tuple profiles are described below and in the declaration inventory. Additional GroupBy overloads and full unit interoperability remain pending. SF is partial; no whole module is marked complete.
 
 ### SF: grouped and array readers
 
@@ -8492,7 +8505,7 @@ SF.Ord/OrdD and member Order/OrderDescending now return typed lazy sequences. Ea
 
 The native index sorter adapts [Microsoft Reference Source EnumerableSorter](https://github.com/microsoft/referencesource/blob/main/System.Core/System/Linq/Enumerable.cs). Its MIT notice is installed with the portable application. Original comparison traces, including singleton input, stable ties and descending order, are preserved. Record keys compare through value copies; class references keep identity. A retained slice cursor and a running flag handle source-checked recursive MoveNext and active ordered-cursor Dispose, including a Take wrapper. Existing slice opcode values remain unchanged; four ordering operands are appended, the private DefaultIfEmpty operand stays rejected, and ordinal operands require String elements in verification. No VM opcode or type-erased callback is added.
 
-Eight original positive fixtures cover 36 rows, plus a four-row source exception reference. Native checks cover invalid imports/static calls/types/arguments, bilingual nil/comparison errors, callback/infinite-source/allocation limits and malformed metadata. Complete IOrderedEnumerable runtime metadata, ThenBy/selector/comparer overloads, changing CurrentCulture, covariance, user ICollection Count/CopyTo optimizations, broader recursive disposal interactions and whole-unit interoperability remain pending. SF inventory: 143 ported-profile headers, 24 partial aliases and two pending lifecycle declarations out of 169; these are profiles, not a completion percentage. SF and the full standard library remain partial.
+Eight original positive fixtures cover 36 rows, plus a four-row source exception reference. Native checks cover invalid imports/static calls/types/arguments, bilingual nil/comparison errors, callback/infinite-source/allocation limits and malformed metadata. Complete IOrderedEnumerable runtime metadata, ThenBy/selector/comparer overloads, changing CurrentCulture, covariance, user ICollection Count/CopyTo optimizations, broader recursive disposal interactions and whole-unit interoperability remain pending. SF inventory: 145 ported-profile headers and 24 partial aliases out of 169; these are profiles, not a completion percentage. SF and the full standard library remain partial.
 ### PABCSystem: console Object[] params output
 
 Write, Writeln, Print and Println now expand one exact dynamic rank-one Object[] argument through a closed typed native HIR helper. Both ordinary calls and qualified PABCSystem calls preserve the four source policies: Write concatenates values, Writeln appends a newline, Print writes the current delimiter after each value, and Println writes delimiters between values before its newline. Empty arrays preserve the corresponding empty/newline behavior. Nil arrays fail with bilingual E_NIL before output. Object(array), String[] arguments, mixed argument lists and explicit width formatting keep their ordinary one-object/formatting paths.
