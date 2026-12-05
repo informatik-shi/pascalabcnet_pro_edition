@@ -68,12 +68,7 @@ Value native_collection_invoke(Values& values,Type owner,std::size_t slot,const 
   const auto* stored=std::get_if<Object>(&object->items[1]->value);if(!stored || !*stored || (*stored)->nil || (*stored)->type!=type_info(values.program,object->type).fields[1].type)throw runtime_error(RuntimeError::invalid_bytecode,values.location);
   if(slot==2 || slot==3 || slot==6 || slot==9 || slot==11 || slot==12)throw Error("E_NOT_SUPPORTED",values.location,"Grouping elements are read-only","Элементы группы доступны только для чтения");
   if(slot==7){auto sequence=type_info(values.program,owner).interfaces.read().parents[0];if(indexed)sequence=type_info(values.program,sequence).interfaces.read().parents[0];return interface_invoke(values,sequence,0,receiver,{},options);}
-  if(slot==4 || slot==10){const auto element=grouping_element(values.program.types,type_info(values.program,object->type));
-   if(compound(element) && type_info(values.program,element).kind==CompoundKind::record && type_info(values.program,element).native_record==NativeRecord::none){
-    const auto contract=equatable_contract(values.program.types,element);const auto method=contract==Type::invalid ? std::nullopt : user_interface_method_target(values.program,contract,0,element,values.location);
-    if(method){if(!values.invoke)throw runtime_error(RuntimeError::invalid_bytecode,values.location);for(std::size_t n=0;n<(*stored)->items.size();++n){checkpoint(values,options,work);const std::array<Value,2> input{(*stored)->items[n],arguments[0]};if(std::get<bool>(values.invoke(*method,input)))return slot==4 ? Value{true} : Value{static_cast<std::int32_t>(n)};}return slot==4 ? Value{false} : Value{std::int32_t{-1}};}
-   }
-  }
+  if(slot==4)return equality_index(values,grouping_element(values.program.types,type_info(values.program,object->type)),(*stored)->items,arguments[0],0,static_cast<std::int32_t>((*stored)->items.size()),false,options)>=0;
   if(slot==5){const auto destination=std::get<Object>(arguments[0]);if(!destination || destination->nil)throw Error("E_ARGUMENT",values.location,"Group copy destination cannot be nil","Массив назначения при копировании группы не может быть nil");const auto index=std::get<std::int32_t>(arguments[1]);if(index<0)throw runtime_error(RuntimeError::list_copy_destination_index,values.location);if(static_cast<std::size_t>(index)>destination->items.size() || (*stored)->items.size()>destination->items.size()-static_cast<std::size_t>(index))throw Error("E_ARGUMENT",values.location,"Destination array is too small for the group","В массиве назначения недостаточно места для группы");}
   return native_collection_invoke(values,owner,slot,*stored,arguments,options);
  }
@@ -131,7 +126,7 @@ Value native_collection_invoke(Values& values,Type owner,std::size_t slot,const 
  }
  if(kind==CompoundKind::array){
   if(slot==0)return static_cast<std::int32_t>(object->items.size());
-  if(slot==4)return equality_index(values,shape.element,object->items,arguments[0],0,static_cast<std::int32_t>(object->items.size()),false,options)>=0;
+  if(slot==4)return equality_array_contains(values,shape.element,object->items,arguments[0],options);
   if(slot==5){const auto destination=std::get<Object>(arguments[0]);if(!destination||destination->nil)throw runtime_error(RuntimeError::nil_reference,values.location);const auto index=std::get<std::int32_t>(arguments[1]);if(index<0)throw runtime_error(RuntimeError::list_copy_destination_index,values.location);if(static_cast<std::size_t>(index)>destination->items.size()||object->items.size()>destination->items.size()-static_cast<std::size_t>(index))throw runtime_error(RuntimeError::list_copy_destination_range,values.location);for(std::size_t i=0;i<object->items.size();++i){checkpoint(values,options,work);values.write(destination->items[static_cast<std::size_t>(index)+i],object->items[i]->value);}return false;}
  }
  std::vector<Value> input;input.reserve(arguments.size()+1);input.push_back(receiver);input.insert(input.end(),arguments.begin(),arguments.end());

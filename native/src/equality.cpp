@@ -97,8 +97,18 @@ bool equality_policy_same(const Program& p,const std::shared_ptr<Aggregate>& a,c
 bool equality_policy_value(Values& values,Type element,const std::shared_ptr<Aggregate>& comparer,const Value& a,const Value& b,const ExecutionOptions& options){if(equality_default(values.program,comparer))return equality_value(values,element,a,b,options);const auto contract=equality_contract(values.program.types,element);if(contract==Type::invalid)throw runtime_error(RuntimeError::invalid_bytecode,values.location);const std::array<Value,2> arguments{a,b};return std::get<bool>(equality_invoke(values,contract,0,comparer,arguments,options));}
 std::int32_t equality_policy_hash(Values& values,Type element,const std::shared_ptr<Aggregate>& comparer,const Value& a,const ExecutionOptions& options){if(equality_default(values.program,comparer))return equality_hash(values,element,a,options);const auto contract=equality_contract(values.program.types,element);if(contract==Type::invalid)throw runtime_error(RuntimeError::invalid_bytecode,values.location);const std::array<Value,1> arguments{a};return std::get<std::int32_t>(equality_invoke(values,contract,1,comparer,arguments,options));}
 std::int32_t equality_index(Values& values,Type element,std::span<const std::shared_ptr<Cell>> cells,const Value& item,std::int32_t start,std::int32_t count,bool last,const ExecutionOptions& options,std::uint64_t* budget){
- ValueHashWork work{values,options,budget ? *budget : 0};for(std::int64_t n=0;n<count;++n){work.step();if(budget)*budget=work.done;const auto index=static_cast<std::int64_t>(start)+(last ? -n : n);if(index<0 || static_cast<std::uint64_t>(index)>=cells.size())throw runtime_error(RuntimeError::index_bounds,values.location);const auto cell=cells[static_cast<std::size_t>(index)];const auto value=cell ? cell->value : values.zero(element,false,true);if(equality_value(values,element,value,item,options))return static_cast<std::int32_t>(index);}
+ std::optional<std::size_t> mutable_method;
+ if(compound(element) && type_info(values.program,element).kind==CompoundKind::record && type_info(values.program,element).native_record==NativeRecord::none){const auto contract=equatable_contract(values.program.types,element);if(contract!=Type::invalid)mutable_method=user_interface_method_target(values.program,contract,0,element,values.location);}
+ ValueHashWork work{values,options,budget ? *budget : 0};for(std::int64_t n=0;n<count;++n){
+  work.step();if(budget)*budget=work.done;const auto index=static_cast<std::int64_t>(start)+(last ? -n : n);if(index<0 || static_cast<std::uint64_t>(index)>=cells.size())throw runtime_error(RuntimeError::index_bounds,values.location);const auto cell=cells[static_cast<std::size_t>(index)];
+  if(mutable_method){if(!cell || !values.invoke)throw runtime_error(RuntimeError::invalid_bytecode,values.location);const std::array<Value,2> input{cell,item};if(std::get<bool>(values.invoke(*mutable_method,input)))return static_cast<std::int32_t>(index);}
+  else{const auto value=cell ? cell->value : values.zero(element,false,true);if(equality_value(values,element,value,item,options))return static_cast<std::int32_t>(index);}
+ }
  return -1;
 }
 std::uint32_t equality_implementation(const Program& p,Type element){return element==Type::byte ? 20U : enumeration(p,element) ? 21U : default_equatable(p.types,element) ? 18U : 19U;}
+bool equality_array_contains(Values& values,Type element,std::span<const std::shared_ptr<Cell>> cells,const Value& item,const ExecutionOptions& options){
+ if(compound(element) && type_info(values.program,element).kind==CompoundKind::record)return equality_index(values,element,cells,item,0,static_cast<std::int32_t>(cells.size()),false,options)>=0;
+ ValueHashWork work{values,options};for(const auto& cell:cells)if(value_equal(work,cell->value,item))return true;return false;
+}
 }

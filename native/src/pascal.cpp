@@ -8982,6 +8982,10 @@ private:
                 result->right=std::make_unique<hir::Expr>(); result->right->kind=hir::ExprKind::literal; result->right->type=Type::integer;
                 result->right->value=std::int32_t{source.token.text=="rowcount" ? 0 : 1}; result->right->location=result->location; break;
             }
+            if(compound(receiver) && info(receiver,result->location).kind==CompoundKind::array && info(receiver,result->location).rank==1 && (source.token.text=="indexof" || source.token.text=="lastindexof")){
+                if(source.arguments.empty() || source.arguments.size()>2)throw Error("E_TYPE",result->location,"Array IndexOf/LastIndexOf require a value and optional starting index","IndexOf/LastIndexOf массива требуют значение и необязательный начальный индекс");
+                const auto element=info(receiver,result->location).element;result->kind=hir::ExprKind::array_operation;result->type=Type::integer;result->operation_type=receiver;result->local=static_cast<std::size_t>(source.token.text=="indexof" ? (source.arguments.size()==1 ? ArrayOperation::index : ArrayOperation::index_from) : (source.arguments.size()==1 ? ArrayOperation::last : ArrayOperation::last_from));result->arguments.push_back(std::move(result->left));result->arguments.push_back(convert(expression(*source.arguments[0],element),element));if(source.arguments.size()==2)result->arguments.push_back(convert(expression(*source.arguments[1]),Type::integer));break;
+            }
             if(bind_sort(*result,source,{},true))break;
             if (compound(receiver) && (info(receiver,result->location).kind==CompoundKind::array
                 || (info(receiver,result->location).kind==CompoundKind::list && (source.token.text=="sort" || source.token.text=="sortdescending")))

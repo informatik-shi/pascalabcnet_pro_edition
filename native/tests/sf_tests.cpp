@@ -619,6 +619,12 @@ int main(){
         const auto program=abc::compile("uses SF;type Item=record(System.IEquatable<Item>) function Equals(other:Item):boolean;begin while True do begin end;end;end;ItemsView=IList<Item>;begin var items:=ItemsView(Arr(new Item).GrBy(x->0).First);items.Contains(new Item);end.");
         abc::ExecutionOptions options;options.instruction_limit=500;std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output,options);},"E_LIMIT");
     }
+    for(const auto operation:{"IndexOf(new Item)","LastIndexOf(new Item)","Contains(new Item)"}){
+        const auto program=abc::compile("type Item=record(System.IEquatable<Item>) function Equals(other:Item):boolean;begin while True do begin end;end;end;begin var data:=Arr(new Item);data."+std::string(operation)+";end.");
+        abc::ExecutionOptions options;options.instruction_limit=300;std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output,options);},"E_LIMIT");
+    }
+    for(const auto operation:{"IndexOf()","LastIndexOf()","IndexOf(1,0,1)","LastIndexOf(1,0,1)","IndexOf('text')"})
+        error([&]{(void)abc::compile("begin var data:=Arr(1);data."+std::string(operation)+";end.");},"E_TYPE");
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

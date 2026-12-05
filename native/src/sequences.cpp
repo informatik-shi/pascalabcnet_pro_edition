@@ -450,7 +450,7 @@ Value sequence_query(Values& values,const std::shared_ptr<Aggregate>& sequence,S
         const auto& state=*sequence->sequence;const auto source=state.source;
         const auto collection_owner=sequence_collection_owner(values.program,sequence);
         if(collection_owner!=Type::invalid){const std::array<Value,1> args{argument};return interface_invoke(values,collection_owner,4,source,args,options);}
-        if(state.provider==SequenceProvider::array && source && type_info(values.program,source->type).kind==CompoundKind::array){require(source,values.location);ValueHashWork work{values,options};for(const auto& cell:source->items){if(value_equal(work,cell->value,argument))return true;}return false;}
+        if(state.provider==SequenceProvider::array && source && type_info(values.program,source->type).kind==CompoundKind::array){require(source,values.location);return equality_array_contains(values,element,source->items,argument,options);}
         if(state.provider==SequenceProvider::list && source && type_info(values.program,source->type).element==element)return list_contains(values,source,argument,options);
         if(state.provider==SequenceProvider::sorted_set && source){
             const std::array<Value,2> args{source,argument};
