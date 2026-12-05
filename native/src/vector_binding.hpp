@@ -10,8 +10,8 @@ struct VectorBinding {
     std::map<std::string,std::vector<std::size_t>> additional_overloads;
     std::vector<PropertyMetadata> properties,static_properties;
 };
-struct VectorCallbackTypes {Type transform,predicate,indexed_predicate,indices;};
-VectorBinding make_vector_binding(hir::Module&,Type owner,Type reals,Type integers,Type builder,VectorCallbackTypes,SourceLocation);
+struct VectorLibraryTypes {Type transform,predicate,indexed_predicate,indices,values_sequence;};
+VectorBinding make_vector_binding(hir::Module&,Type owner,Type reals,Type integers,Type builder,VectorLibraryTypes,SourceLocation);
 std::map<std::string,std::size_t> make_ml_vector_binding(hir::Module&,Type owner,Type reals,Type integers,
     std::size_t integer_constructor,std::size_t clone,SourceLocation);
 }

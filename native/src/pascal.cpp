@@ -2883,11 +2883,12 @@ private:
         if(!source_signatures_ready_ || vector_binding_ready_)return;
         vector_binding_ready_=true;
         const auto reals=sequence_type(CompoundKind::array,Type::real),integers=sequence_type(CompoundKind::array,Type::integer),builder=string_builder_type(location);(void)object_type(location);
-        const VectorCallbackTypes callbacks{
+        const VectorLibraryTypes callbacks{
             function_type(Type::real,{{Type::real,false,false}},location),
             function_type(Type::boolean,{{Type::real,false,false}},location),
             function_type(Type::boolean,{{Type::real,false,false},{Type::integer,false,false}},location),
-            sequence_type(CompoundKind::sequence,Type::integer)};
+            sequence_type(CompoundKind::sequence,Type::integer),sequence_type(CompoundKind::sequence,Type::real)};
+        (void)print_delimiter();
         const auto first=module_.locals.size();auto binding=make_vector_binding(module_,*vector_type_,reals,integers,builder,callbacks,location);const auto owner=binding.owner;
         static_class_indices_[owner]=module_.static_classes.size()-1;
         for(auto n=first;n<module_.locals.size();++n)if(!module_.locals[n].global)lambda_locals_.insert(n);

@@ -1,6 +1,7 @@
 #include "vector_binding.hpp"
 #include "stdlib.hpp"
 #include "string_builder.hpp"
+#include "print.hpp"
 #include <algorithm>
 
 namespace abc {
@@ -47,8 +48,8 @@ struct Builder {
     }
 };
 }
-VectorBinding make_vector_binding(hir::Module& module,Type owner,Type reals,Type integers,Type builder,VectorCallbackTypes callbacks,SourceLocation at){
-    if(module.types.size()>=1024 || module.routines.size()+36>256 || module.locals.size()+140>4096)throw Error("E_LIMIT",at,"Vector binding resource limit exceeded","Превышен лимит ресурсов типа Vector");
+VectorBinding make_vector_binding(hir::Module& module,Type owner,Type reals,Type integers,Type builder,VectorLibraryTypes callbacks,SourceLocation at){
+    if(module.types.size()>=1024 || module.routines.size()+40>256 || module.locals.size()+160>4096)throw Error("E_LIMIT",at,"Vector binding resource limit exceeded","Превышен лимит ресурсов типа Vector");
     VectorBinding result;result.owner=owner;
     const auto format=module.locals.size();module.locals.push_back({"$static_field_"+std::string(vector_class_name)+"_$defaultformat",Type::string,true});const auto state=module.locals.size();module.locals.push_back({"$static_state_"+std::to_string(static_cast<unsigned>(result.owner)),Type::boolean,true});Builder b{module,at,result.owner,reals,builder,format,state};
     auto initializer=b.routine("initialize",Type::unit,{},false);initializer.signature.name="$initialize_static_"+std::to_string(static_cast<unsigned>(result.owner));hir::Stmt initialize;initialize.kind=hir::StmtKind::conditional;initialize.location=at;initialize.expression=b.binary("=",b.read(state),b.literal(Type::boolean,false),Type::boolean);initialize.body=std::make_unique<hir::Stmt>();initialize.body->statements.push_back(b.assign(b.read(state),b.literal(Type::boolean,true)));initialize.body->statements.push_back(b.assign(b.read(format),b.text(u"smart")));initializer.body.statements.push_back(std::move(initialize));b.initialize=b.add(std::move(initializer));module.static_classes.push_back({result.owner,state,b.initialize,{{"$defaultformat",format,MemberAccess::private_member}}});
@@ -131,6 +132,19 @@ VectorBinding make_vector_binding(hir::Module& module,Type owner,Type reals,Type
         routine.body.statements.push_back(b.assign(b.read(best),b.index(b.data(self),b.integer(0))));routine.body.statements.push_back(b.assign(b.read(i),b.integer(1)));
         hir::Stmt replace;replace.kind=hir::StmtKind::conditional;replace.location=at;replace.expression=b.binary(maximum ? ">" : "<",b.index(b.data(self),b.read(i)),b.read(best),Type::boolean);replace.body=std::make_unique<hir::Stmt>(b.assign(b.read(best),b.index(b.data(self),b.read(i))));
         std::vector<hir::Stmt> steps;steps.push_back(std::move(replace));steps.push_back(b.assign(b.read(i),b.binary("+",b.read(i),b.integer(1),Type::integer)));routine.body.statements.push_back(b.loop(i,b.length(b.data(self)),std::move(steps)));routine.body.statements.push_back(b.returned(b.read(best)));result.methods[maximum ? "max" : "min"]=b.add(std::move(routine));
+    }
+    auto normalize=b.routine("normalize",result.owner,{});const auto normalize_self=normalize.signature.parameters[0].local,squares=b.local(normalize,Type::real),magnitude=b.local(normalize,Type::real),normalize_index=b.local(normalize,Type::integer);
+    std::vector<Expr> squares_args;squares_args.push_back(b.read(normalize_self));normalize.body.statements.push_back(b.assign(b.read(squares),call_real(result.methods.at("norm2"),std::move(squares_args))));
+    hir::Stmt positive;positive.kind=hir::StmtKind::conditional;positive.location=at;positive.expression=b.binary(">",b.read(squares),b.literal(Type::real,0.0),Type::boolean);positive.body=std::make_unique<hir::Stmt>();positive.body->location=at;
+    std::vector<Expr> magnitude_args;magnitude_args.push_back(b.read(squares));positive.body->statements.push_back(b.assign(b.read(magnitude),b.builtin("sqrt",std::move(magnitude_args))));positive.body->statements.push_back(b.assign(b.read(normalize_index),b.integer(0)));
+    std::vector<hir::Stmt> normalize_steps;normalize_steps.push_back(b.assign(b.index(b.data(normalize_self),b.read(normalize_index)),b.binary("/",b.index(b.data(normalize_self),b.read(normalize_index)),b.read(magnitude),Type::real)));normalize_steps.push_back(b.assign(b.read(normalize_index),b.binary("+",b.read(normalize_index),b.integer(1),Type::integer)));
+    positive.body->statements.push_back(b.loop(normalize_index,b.length(b.data(normalize_self)),std::move(normalize_steps)));normalize.body.statements.push_back(std::move(positive));normalize.body.statements.push_back(b.returned(b.read(normalize_self)));result.methods["normalize"]=b.add(std::move(normalize));
+    auto normalized=b.routine("normalized",result.owner,{});const auto copy=b.local(normalized,result.owner);auto cloned=b.node(hir::ExprKind::user_call,result.owner);cloned->local=result.methods.at("clone");cloned->arguments.push_back(b.read(normalized.signature.parameters[0].local));normalized.body.statements.push_back(b.assign(b.read(copy),std::move(cloned)));
+    auto normalized_call=b.node(hir::ExprKind::user_call,result.owner);normalized_call->local=result.methods.at("normalize");normalized_call->arguments.push_back(b.read(copy));normalized.body.statements.push_back(b.call(std::move(normalized_call)));normalized.body.statements.push_back(b.returned(b.read(copy)));result.methods["normalized"]=b.add(std::move(normalized));
+    for(bool newline:{false,true}){
+        auto output=b.routine(newline ? "println" : "print",Type::unit,{});auto sequence=b.node(hir::ExprKind::sequence_wrap,callbacks.values_sequence);sequence->left=b.data(output.signature.parameters[0].local);
+        auto call=b.node(hir::ExprKind::print_call,callbacks.values_sequence);call->operation_type=callbacks.values_sequence;call->local=static_cast<unsigned>(newline ? PrintMethod::sequence_println : PrintMethod::sequence_print);call->arguments.push_back(std::move(sequence));call->arguments.push_back(b.read(module.print_delimiter.value()));
+        output.body.statements.push_back(b.call(std::move(call)));result.methods[newline ? "println" : "print"]=b.add(std::move(output));
     }
     auto getter=b.routine("defaultformat.get",Type::string,{},false);getter.body.statements.push_back(b.initialize_call());getter.body.statements.push_back(b.returned(b.read(format)));getter.signature.name=std::string(vector_class_name)+".$static.defaultformat.get";const auto get_format=b.add(std::move(getter));module.static_methods.push_back({result.owner,"defaultformat.get",get_format,MemberAccess::private_member});
     auto format_setter=b.routine("defaultformat.set",Type::unit,{{Type::string,"value"}},false);format_setter.body.statements.push_back(b.initialize_call());format_setter.body.statements.push_back(b.assign(b.read(format),b.read(format_setter.signature.parameters[0].local)));format_setter.signature.name=std::string(vector_class_name)+".$static.defaultformat.set";const auto set_format=b.add(std::move(format_setter));module.static_methods.push_back({result.owner,"defaultformat.set",set_format,MemberAccess::private_member});result.static_properties.push_back({result.owner,"defaultstringformat",Type::string,get_format,set_format,{},MemberAccess::public_member,false,"DefaultStringFormat"});
