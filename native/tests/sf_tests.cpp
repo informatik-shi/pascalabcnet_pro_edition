@@ -590,6 +590,15 @@ int main(){
     error([]{(void)abc::compile("uses SF;begin var callback:()->integer:=SF.__InitModule__;end.");},"E_TYPE");
     error([]{(void)abc::compile("begin EncodeLabels(Arr('aa'));end.");},"E_NAME");
     error([]{(void)abc::compile("begin IntsToLabels(Arr(1));end.");},"E_NAME");
+    error([]{run("uses LinearAlgebraML;begin var missing:array of integer;var value:Vector:=missing;end.");},"E_ARGUMENT");
+    error([]{run("uses LinearAlgebraML;begin var missing:array of real;Writeln(Vector(missing));end.");},"E_ARGUMENT");
+    for(const auto source:{
+        "uses LinearAlgebraML;begin var raw:array of byte;var v:Vector:=raw;end.",
+        "uses LinearAlgebraML;begin var raw:array[,] of integer;var v:Vector:=raw;end.",
+        "uses LinearAlgebraML;procedure Modify(var v:Vector);begin end;begin Modify(Arr(1));end.",
+        "uses LinearAlgebraML;begin Writeln(Vector(1));end.",
+        "uses LinearAlgebraML;begin Writeln(Vector());end.",
+        "uses LinearAlgebraML;begin Writeln(Vector&<integer>(Arr(1)));end."})error([&]{(void)abc::compile(source);});
     for(const auto call:{"LabelsToInts(nil)","IntsToLabels(nil)","LabelsToInts(new Vector(Arr(0.5)))","LabelsToInts(new Vector(Arr(1.0+2e-12)))"})
         error([&]{run("uses MLUtilsABC,LinearAlgebraML;begin "+std::string(call)+";end.");},"E_ARGUMENT");
     for(const auto value:{"2147483648.0","real.NaN","real.PositiveInfinity"})
@@ -599,7 +608,6 @@ int main(){
     error([]{run("uses MLUtilsABC,LinearAlgebraML;begin CheckSameLength(new Vector(1),new Vector(2));end.");},"E_ML_DIMENSION");
     check(run("uses MLUtilsABC;begin Writeln(CloneOrNil(nil)=nil);end.")=="True\n","CloneOrNil must preserve nil without constructing a Vector");
     for(const auto source:{
-        "uses MLUtilsABC;begin LabelsToInts(Arr(1));end.",
         "uses MLUtilsABC;begin IntsToLabels(Arr(1.0));end.",
         "uses MLUtilsABC;begin LabelsToInts&<integer>(nil);end.",
         "uses MLUtilsABC;begin CheckSameLength(nil);end.",

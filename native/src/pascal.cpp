@@ -2901,6 +2901,27 @@ private:
         if(value.kind==SyntaxExprKind::field && value.token.text=="vector" && value.left && value.left->kind==SyntaxExprKind::name && value.left->token.text=="linearalgebraml" && !lookup(value.left->token) && !aliases_.contains(value.left->token.text) && imported_units_.contains("linearalgebraml"))return vector_type(value.token.location);
         return Type::invalid;
     }
+    Type vector_cast_owner(const SyntaxExpr& value){
+        if(value.token.text!="vector")return Type::invalid;
+        const auto shadowed=[&](const Token& token){
+            if(lookup(token) || routine_names_.contains(token.text) || aliases_.contains(token.text))return true;
+            for(auto owner=current_owner_;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,token.text))return true;
+            return false;
+        };
+        if(value.kind==SyntaxExprKind::call && !shadowed(value.token) && imported_units_.contains("linearalgebraml"))return vector_type(value.token.location);
+        if(value.kind==SyntaxExprKind::member_call && value.left && value.left->kind==SyntaxExprKind::name
+            && value.left->token.text=="linearalgebraml" && !shadowed(value.left->token) && imported_units_.contains("linearalgebraml"))return vector_type(value.token.location);
+        return Type::invalid;
+    }
+    std::unique_ptr<hir::Expr> bind_vector_cast(const SyntaxExpr& source){
+        const auto owner=vector_cast_owner(source);if(owner==Type::invalid)return {};
+        const auto location=source.token.location;
+        if(source.arguments.size()!=1 || !source.type_arguments.empty())throw Error("E_TYPE",location,"Vector conversion requires one value and no generic arguments","Преобразованию Vector нужно одно значение без аргументов generic-типов");
+        auto value=expression(*source.arguments[0],owner);
+        if(boxed_object(value->type,location)){const auto object=value->type;return object_conversion(std::move(value),owner,object);}
+        if(class_reference_compatible(module_.types,owner,value->type))return interface_conversion(std::move(value),owner,true);
+        return convert(std::move(value),owner);
+    }
     std::unique_ptr<hir::Expr> bind_ml_labels(const SyntaxExpr& source,Type expected){
         if(!imported_units_.contains("mlutilsabc"))return {};
         const auto& name=source.token.text;using M=ArrayOperation;
@@ -6371,7 +6392,19 @@ private:
         return shape.element==Type::integer && (shape.kind==CompoundKind::new_set
             || (shape.kind==CompoundKind::array && shape.rank==1));
     }
+    bool vector_array_conversion(Type from,Type to)const{
+        if(!compound(from) || !compound(to) || info(to,{}).name!=vector_class_name)return false;
+        const auto& source=info(from,{});return source.kind==CompoundKind::array && source.rank==1
+            && (source.element==Type::integer || source.element==Type::real);
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> convert(std::unique_ptr<hir::Expr> expression, Type type,bool assignment=false,bool copy=true) {
+        if(vector_array_conversion(expression->type,type)){
+            const auto location=expression->location;prepare_vector_binding(location);
+            const auto integer=info(expression->type,location).element==Type::integer;
+            auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::class_construct;
+            result->type=type;result->location=location;result->local=class_constructor_overloads_.at(type)[integer ? 2 : 1];
+            result->arguments.push_back(std::move(expression));return result;
+        }
         if (is_decimal(type) && expression->type!=type)
             return convert_decimal(std::move(expression),type,false);
         if (is_complex(type) && expression->type!=type) {
@@ -6591,6 +6624,7 @@ private:
             && supported(shape.fields[0]) && supported(shape.fields[1]);
     }
     bool overload_conversion(Type from,Type to,bool global=false,bool numeric_arguments=true)const{
+        if(vector_array_conversion(from,to))return true;
         if(structured_numeric_conversion(from,to))return true;
         if(boxed_object(to,{}) && object_payload_type(from))return true;
         if(compound(to) && nongeneric_comparable_type(info(to,{})) && builtin_object_comparable(module_.types,from))return true;
@@ -7725,6 +7759,7 @@ private:
         std::vector<const SyntaxExpr*> chain;const auto* base=&source;
         while((base->kind==SyntaxExprKind::field || base->kind==SyntaxExprKind::member_call) && base->left){
             if(!base->type_arguments.empty())break;
+            if(vector_cast_owner(*base)!=Type::invalid)break;
             if(vector_static_owner(*base->left)!=Type::invalid)break;
             if(base->token.text=="tickcount" && environment_tick_owner(*base->left))break;
             if(base->token.text=="groupby" && linq_enumerable_namespace(*base->left))break;
@@ -9989,6 +10024,7 @@ private:
         }
         if((source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call))
             if(auto tuple=bind_tuple_factory(source,expected))return tuple;
+        if(auto vector=bind_vector_cast(source))return vector;
         if (!source.type_arguments.empty()) {
             if(auto labels=bind_ml_labels(source,expected))return labels;
             if(auto vectors=bind_ml_vectors(source,expected))return vectors;
@@ -10009,7 +10045,7 @@ private:
 
         if (auto member=implicit_class_member(source,expected)) return member;
         if(auto labels=bind_ml_labels(source,expected))return labels;
-            if(auto vectors=bind_ml_vectors(source,expected))return vectors;
+        if(auto vectors=bind_ml_vectors(source,expected))return vectors;
         if(auto lifecycle=bind_sf_lifecycle(source,expected))return lifecycle;
         if(auto procedure=bind_sf_array_procedure(source,expected))return procedure;
         if(auto input=bind_sf_input(source,expected))return input;
