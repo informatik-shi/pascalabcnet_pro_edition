@@ -907,8 +907,9 @@
       "line": 226,
       "kind": "function",
       "declaration": "function Agr<T,TAcc>(Self: sequence of T; seed: TAcc; func: (TAcc,T)->TAcc): TAcc; extensionmethod",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "seeded Aggregate over closed typed sequences; exact accumulator/function contracts, numeric/record/reference/String accumulators, typed nil seed, source/seed/function evaluation once and guarded foreach iteration",
+      "pending": "complete generic coercion and overloaded callback inference, IEnumerable variance, explicit generic calls and source-unit interoperability"
     },
     {
       "line": 230,

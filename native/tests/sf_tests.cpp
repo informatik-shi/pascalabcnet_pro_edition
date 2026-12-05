@@ -301,6 +301,37 @@ int main(){
         abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"ToD selector limits must precede final output");
     }
+    for(const auto name:{"Agr","Aggregate"}){
+        error([&]{run("uses SF;begin var values:array of integer;var result:=values."+std::string(name)+"(7,(acc,x)->acc+x);end.");},"E_ARGUMENT");
+        for(const auto factory:{"Arr(1,2)","new integer[0]"}){
+            error([&]{run("uses SF;begin var values:="+std::string(factory)+";var f:(integer,integer)->integer;var result:=values."+name+"(7,f);end.");},"E_ARGUMENT");
+            error([&]{run("uses SF;begin var values:="+std::string(factory)+";var result:=values."+name+"(7,nil);end.");},"E_ARGUMENT");
+        }
+    }
+    check(run("uses SF;begin var empty:=new integer[0];var f:(string,integer)->string:=(acc,x)->acc+x;Writeln(empty.Agr(nil,f)=nil);end.")=="True\n","Empty Aggregate must return the typed nil seed");
+    for(const auto source:{
+        "uses SF;begin var result:=Arr(1,2).Agr(0,x->x);end.",
+        "uses SF;begin var result:=Arr(1,2).Agr(0,(acc,x)->1.5);end.",
+        "uses SF;begin var result:=Arr(1,2).Agr(nil,nil);end."})error([&]{abc::compile(source);},"E_TYPE");
+    error([&]{abc::compile("begin var result:=Arr(1,2).Aggregate((acc,x)->acc+x);end.");},"E_UNSUPPORTED");
+    error([&]{abc::compile("uses SF;function Wide(acc:int64;x:integer):int64:=acc+x;begin var result:=Arr(1,2).Agr(0,Wide);end.");},"E_TYPE");
+    {
+        const auto program=abc::compile("uses SF;function Source:array of integer;begin Write('S');Result:=nil;end;function Seed:integer;begin Write('I');Result:=7;end;function FunctionValue:(integer,integer)->integer;begin Write('F');Result:=nil;end;begin var result:=Source.Agr(Seed,FunctionValue);end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");
+        check(output.str()=="SIF","Aggregate must evaluate source, seed and function once before validation");
+    }
+    {
+        const auto program=abc::compile("uses SF;function Combine(acc,x:integer):integer;begin while True do begin end;end;begin Writeln(Arr(1).Agr(0,Combine));end.");
+        abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Aggregate callback limits must precede final output");
+    }
+    {
+        const auto program=abc::compile("uses SF;var values:=new List<integer>(Arr(1,2));function Combine(acc,x:integer):integer;begin Write('C');values.Add(9);Result:=acc+x;end;begin Writeln(values.Agr(0,Combine));end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_MODIFIED");
+        check(output.str()=="C","Aggregate must retain List iterator version checks");
+    }
+    try{run("uses SF;begin\nvar f:(integer,integer)->integer:=(acc,x)->acc+x;var values:=Arr(1);var first:=values.Agr(0,f);\nvalues:=nil;Writeln(values.Agr(0,f));end.");check(false,"Expected reused Aggregate failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && failure.location.line==3 && !failure.russian.empty(),"Cached Aggregate helpers must retain the current external source location");}
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

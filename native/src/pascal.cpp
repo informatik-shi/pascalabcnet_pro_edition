@@ -7880,6 +7880,49 @@ private:
         }
         auto operation=std::make_unique<hir::Expr>();operation->kind=hir::ExprKind::evaluate_then;operation->type=Type::integer;operation->location=result->location;operation->left=std::move(input);operation->right=std::move(result);return operation;
     }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_seeded_aggregate(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
+        const auto& name=source.token.text;
+        if(name!="aggregate" && (name!="agr" || !imported_units_.contains("sf")))return {};
+        for(auto owner=result->left->type;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,name))return {};
+        if(name=="aggregate" && (source.arguments.size()==1 || source.arguments.size()==3))throw Error("E_UNSUPPORTED",result->location,
+            "This Aggregate overload is not ported yet","Эта перегрузка Aggregate ещё не перенесена");
+        if(source.arguments.size()!=2)throw Error("E_TYPE",result->location,"Seeded Aggregate requires a seed and one typed function","Для Aggregate с начальным значением нужны значение и одна типизированная функция");
+        if(fixed(result->left->type))result->left=fixed_view(std::move(result->left));
+        if(short_string(result->left->type))result->left=convert(std::move(result->left),Type::string);
+        adapt_enumerable_member(*result,"toarray");
+        const auto location=result->location;const auto element=sequence_source(result->left->type,location).element;tuple_generic_argument(element,location);
+        auto seed=expression(*source.arguments.front());const auto& syntax=*source.arguments.back();
+        const bool nil_function=syntax.kind==SyntaxExprKind::literal && syntax.token.text=="nil";
+        if(nil_function && (seed->type==Type::nil || seed->type==Type::unit || seed->type==Type::invalid))throw Error("E_TYPE",location,
+            "Aggregate accumulator type cannot be inferred","Невозможно вывести тип аккумулятора Aggregate");
+        auto bound=library_callback_value(nil_function ? convert(expression(syntax),function_type(seed->type,{{seed->type,false,false},{element,false,false}},location))
+            : syntax.kind==SyntaxExprKind::lambda ? bind_lambda(syntax,Type::invalid,{seed->type,element}) : expression(syntax));
+        const auto& signature=bound.signature;
+        if(signature.parameters.size()!=2 || signature.parameters[1].type!=element || signature.result!=signature.parameters.front().type
+            || std::any_of(signature.parameters.begin(),signature.parameters.end(),[](const auto& parameter){return parameter.by_reference || parameter.variadic;}))
+            throw Error("E_TYPE",location,"Aggregate function requires accumulator and exact element by value and returns the accumulator type","Функция Aggregate должна принимать аккумулятор и элемент точного типа по значению и возвращать тип аккумулятора");
+        const auto accumulator=signature.result;tuple_generic_argument(accumulator,location);
+        if(seed->type!=accumulator && seed->type!=Type::nil && !callable_compatible(module_.types,seed->type,accumulator))throw Error("E_TYPE",location,
+            "Aggregate seed must have the accumulator type","Начальное значение Aggregate должно иметь тип аккумулятора");
+        seed=convert(std::move(seed),accumulator);
+        const auto sequence=sequence_type(CompoundKind::sequence,element),callback=bound.value->type;const auto key=std::tuple{sequence,accumulator,callback};auto found=aggregate_routines_.find(key);
+        if(found==aggregate_routines_.end()){
+            if(module_.routines.size()>=256 || module_.locals.size()+8>4096)throw Error("E_LIMIT",location,"Aggregate helper limit exceeded","Превышен лимит оболочек Aggregate");
+            hir::RoutineBody helper;helper.signature.name="$stdlib.seeded_aggregate_"+std::to_string(module_.routines.size());helper.signature.result=accumulator;
+            const auto local=[&](Type type){const auto slot=module_.locals.size();module_.locals.push_back({"$aggregate_value",type,false});helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;};
+            const auto self=local(sequence),initial=local(accumulator),function=local(callback),value=local(accumulator),item=local(element),iterator=local(sequence),index=local(Type::int64),version=local(Type::int64);
+            helper.signature.parameters={{self,sequence,false},{initial,accumulator,false},{function,callback,false}};helper.signature.result_local=value;
+            const auto assign=[&](std::size_t slot,auto expression){hir::Stmt statement;statement.kind=hir::StmtKind::assign;statement.location=location;statement.local=slot;statement.expression=std::move(expression);return statement;};
+            for(const auto slot:{self,function}){hir::Stmt guard;guard.kind=hir::StmtKind::call;guard.location=location;guard.expression=checked_sequence_source(cached_read(slot,location),slot==self ? "$nil_sequence_source" : "$nil_sequence_function");helper.body.statements.push_back(std::move(guard));}
+            helper.body.statements.push_back(assign(value,cached_read(initial,location)));
+            auto invoke=std::make_unique<hir::Expr>();invoke->kind=hir::ExprKind::value_call;invoke->type=accumulator;invoke->location=location;invoke->left=cached_read(function,location);invoke->arguments.push_back(cached_read(value,location));invoke->arguments.push_back(cached_read(item,location));
+            hir::Stmt loop;loop.kind=hir::StmtKind::foreach_loop;loop.location=location;loop.expression=cached_read(self,location);loop.target=cached_read(item,location);loop.sequence_local=iterator;loop.index_local=index;loop.version_local=version;loop.body=std::make_unique<hir::Stmt>(assign(value,std::move(invoke)));helper.body.statements.push_back(std::move(loop));
+            hir::Stmt finish;finish.kind=hir::StmtKind::return_stmt;finish.location=location;finish.expression=cached_read(value,location);helper.body.statements.push_back(std::move(finish));
+            const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));found=aggregate_routines_.emplace(key,id).first;
+        }
+        result->arguments.push_back(convert(std::move(result->left),sequence));result->arguments.push_back(std::move(seed));result->arguments.push_back(std::move(bound.value));
+        result->kind=hir::ExprKind::user_call;result->type=accumulator;result->local=found->second;return std::move(result);
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_dictionary(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
         if(!imported_units_.contains("sf") || source.token.text!="tod")return {};
         for(auto owner=result->left->type;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,source.token.text))return {};
@@ -8299,6 +8342,7 @@ private:
             if(!result->left)result->left=expression(*source.left);
             if(auto extrema=bind_array_extrema(source,result))return extrema;
             if(auto count=bind_count_member(source,result))return count;
+            if(auto aggregate=bind_seeded_aggregate(source,result))return aggregate;
             if(auto dictionary=bind_sf_dictionary(source,result))return dictionary;
             if(auto operation=bind_sf_array_member(source,result))return operation;
             if(auto projection=bind_sf_projection(source,result))return projection;
@@ -14054,6 +14098,7 @@ private:
     std::map<std::string,std::size_t> console_input_routines_;
     std::map<std::tuple<Type,bool,bool,bool>,std::size_t> array_extrema_routines_;
     std::map<std::pair<Type,bool>,std::size_t> sf_array_procedures_;
+    std::map<std::tuple<Type,Type,Type>,std::size_t> aggregate_routines_;
     std::map<std::pair<Type,std::string>,std::size_t> floating_predicate_routines_;
     std::map<Type,std::size_t> client_server_routines_;
     std::map<Type,std::size_t> benchmark_routines_;
