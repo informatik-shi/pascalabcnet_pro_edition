@@ -10,7 +10,7 @@
       "kind": "type",
       "declaration": "int = integer;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions; scalar cast names, qualified calls and local type-alias shadowing",
+      "profile": "type annotations, qualified aliases and callable conversions; scalar cast names, qualified calls and local type-alias shadowing; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias metadata and local Int(Real) routine ambiguity"
     },
     {
@@ -18,7 +18,7 @@
       "kind": "type",
       "declaration": "bool = boolean;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions; scalar cast names, qualified calls and local type-alias shadowing",
+      "profile": "type annotations, qualified aliases and callable conversions; scalar cast names, qualified calls and local type-alias shadowing; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias metadata and local Int(Real) routine ambiguity"
     },
     {
@@ -26,7 +26,7 @@
       "kind": "type",
       "declaration": "bi = BigInteger;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions; scalar cast names, qualified calls and local type-alias shadowing",
+      "profile": "type annotations, qualified aliases and callable conversions; scalar cast names, qualified calls and local type-alias shadowing; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias metadata and local Int(Real) routine ambiguity"
     },
     {
@@ -34,7 +34,7 @@
       "kind": "type",
       "declaration": "FunI = () -> int;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {
@@ -42,7 +42,7 @@
       "kind": "type",
       "declaration": "FunR = () -> real;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {
@@ -50,7 +50,7 @@
       "kind": "type",
       "declaration": "FunS = () -> string;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {
@@ -58,7 +58,7 @@
       "kind": "type",
       "declaration": "FunII = int -> int;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {
@@ -66,7 +66,7 @@
       "kind": "type",
       "declaration": "FunIR = int -> real;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {
@@ -74,7 +74,7 @@
       "kind": "type",
       "declaration": "FunIS = int -> string;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {
@@ -82,7 +82,7 @@
       "kind": "type",
       "declaration": "FunRI = real -> int;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {
@@ -90,7 +90,7 @@
       "kind": "type",
       "declaration": "FunRR = real -> real;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {
@@ -98,7 +98,7 @@
       "kind": "type",
       "declaration": "FunRS = real -> string;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {
@@ -106,7 +106,7 @@
       "kind": "type",
       "declaration": "FunSI = string -> int;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {
@@ -114,7 +114,7 @@
       "kind": "type",
       "declaration": "FunSR = string -> real;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {
@@ -122,7 +122,7 @@
       "kind": "type",
       "declaration": "FunSS = string -> string;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {
@@ -130,7 +130,7 @@
       "kind": "type",
       "declaration": "Pred = () -> bool;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {
@@ -138,7 +138,7 @@
       "kind": "type",
       "declaration": "PredI = int -> bool;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {
@@ -146,7 +146,7 @@
       "kind": "type",
       "declaration": "PredR = real -> bool;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {
@@ -154,7 +154,7 @@
       "kind": "type",
       "declaration": "PredS = string -> bool;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {
@@ -162,7 +162,7 @@
       "kind": "type",
       "declaration": "Act = procedure;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {
@@ -170,7 +170,7 @@
       "kind": "type",
       "declaration": "ProcI = int -> ();",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {
@@ -178,7 +178,7 @@
       "kind": "type",
       "declaration": "ProcR = real -> ();",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {
@@ -186,7 +186,7 @@
       "kind": "type",
       "declaration": "ProcS = string -> ();",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {
@@ -194,7 +194,7 @@
       "kind": "type",
       "declaration": "HS<T> = HashSet<T>;",
       "status": "partial",
-      "profile": "type annotations, qualified aliases and callable conversions",
+      "profile": "type annotations, qualified aliases and callable conversions; alias-aware tuple declarations, with source-checked local shadowing and enum disambiguation",
       "pending": "complete alias expression and metadata compatibility"
     },
     {

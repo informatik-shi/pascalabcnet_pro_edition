@@ -8341,3 +8341,9 @@ SF.Pr and Prln for tuples with two through five fields cache the receiver once, 
 Two source-compiler fixtures (14 rows) cover all eight declaration headers, returned fields, nil, receiver factories, delimiter changes and source rebinding during output. Original compile probes reject one/six-field tuples and extra arguments; native checks cover these bounds, both names and virtual ToString limits. No VM opcode or public metadata field is added. Explicit generic/static extension invocation, complete field-output families and source-unit/overload interoperability remain pending. SF and PABCSystem remain partial.
 
 Object is now recognized as a builtin type when disambiguating tuple and enumeration declarations. The original source-rebinding fixture exposed the prior misclassification of (Object, Integer); its original program now exercises the corrected typed tuple path.
+
+### SF: aliases inside tuple declarations
+
+SF aliases now use one static descriptor table for both type resolution and tuple/enum disambiguation. The 23 plain aliases are recognized as types with uses SF; generic HS<T> keeps its existing typed path. Tuple declarations such as (int,bool) and (FunII,PredI) no longer introduce spurious enum constants. Local type aliases retain priority, mixed unknown labels still form enums, and ordinary Flags enums using these names remain valid without SF.
+
+Four original fixtures (30 rows) cover all 24 aliases as tuple fields, stored callable invocation, BigInteger, local shadowing and enum scope. The original compiler rejects (FunI=2,FunR=4) with SF as an invalid tuple declaration; the native compiler reports bilingual E_TYPE. Existing alias casts, reader and delegate signatures stay covered. Complete alias/delegate metadata, local Int(Real) ambiguity, contextual tuple-lambda inference and source-unit/overload interoperability remain pending. The 24 alias entries and SF remain partial.

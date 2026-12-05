@@ -461,6 +461,7 @@ int main(){
         abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().find("done")==std::string::npos,"SF tuple printing must retain virtual ToString instruction limits");
     }
+    error([&]{abc::compile("uses SF;type Choice=(FunI=2,FunR=4);begin end.");},"E_TYPE");
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

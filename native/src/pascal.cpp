@@ -78,6 +78,21 @@
 namespace abc {
 namespace {
 
+struct SfPlainAlias {std::string_view name;Type result,argument=Type::unit;bool scalar=false;};
+const SfPlainAlias* sf_plain_alias(std::string_view name){
+    static constexpr SfPlainAlias aliases[]{
+        {"int",Type::integer,Type::unit,true},{"bool",Type::boolean,Type::unit,true},{"bi",Type::big_integer,Type::unit,true},
+        {"funi",Type::integer},{"funr",Type::real},{"funs",Type::string},
+        {"funii",Type::integer,Type::integer},{"funir",Type::real,Type::integer},{"funis",Type::string,Type::integer},
+        {"funri",Type::integer,Type::real},{"funrr",Type::real,Type::real},{"funrs",Type::string,Type::real},
+        {"funsi",Type::integer,Type::string},{"funsr",Type::real,Type::string},{"funss",Type::string,Type::string},
+        {"pred",Type::boolean},{"predi",Type::boolean,Type::integer},{"predr",Type::boolean,Type::real},{"preds",Type::boolean,Type::string},
+        {"act",Type::unit},{"proci",Type::unit,Type::integer},{"procr",Type::unit,Type::real},{"procs",Type::unit,Type::string}
+    };
+    for(const auto& alias:aliases)if(alias.name==name)return &alias;
+    return nullptr;
+}
+
 // ASan may move local variables to a fake stack; measure native frames instead.
 ABC_PASCAL_NOINLINE std::uintptr_t compilation_stack_address(){
 #if defined(_MSC_VER)
@@ -5829,24 +5844,14 @@ private:
             const auto& name=syntax.kind;
             if(name=="hs" && syntax.element)return sequence_type(CompoundKind::hash_set,resolve_type(*syntax.element));
             if(syntax.named && !syntax.element && syntax.fields.empty()){
-                if(name=="int")return Type::integer;
-                if(name=="bool")return Type::boolean;
-                if(name=="bi")return Type::big_integer;
-                const auto scalar=[](char code){return code=='i' ? Type::integer : code=='r' ? Type::real : code=='s' ? Type::string : Type::invalid;};
-                if(name=="act"){
-                    const auto type=function_type(Type::unit,{},syntax.token.location,"$delegate:sf.act");
-                    module_.types[static_cast<unsigned>(type)-64].display_name="SF.Act";
-                    return type;
-                }
-                if(name=="pred")return function_type(Type::boolean,{},syntax.token.location);
-                if(name.starts_with("fun") && (name.size()==4 || name.size()==5)){
-                    const auto result=scalar(name.back()),argument=name.size()==5 ? scalar(name[3]) : Type::unit;
-                    if(result!=Type::invalid && argument!=Type::invalid)
-                        return function_type(result,name.size()==5 ? std::vector<CallableParameter>{{argument}} : std::vector<CallableParameter>{},syntax.token.location);
-                }
-                if((name.starts_with("pred") || name.starts_with("proc")) && name.size()==5){
-                    const auto argument=scalar(name.back());
-                    if(argument!=Type::invalid)return function_type(name.starts_with("pred") ? Type::boolean : Type::unit,{{argument}},syntax.token.location);
+                if(const auto* alias=sf_plain_alias(name)){
+                    if(alias->scalar)return alias->result;
+                    if(name=="act"){
+                        const auto type=function_type(Type::unit,{},syntax.token.location,"$delegate:sf.act");
+                        module_.types[static_cast<unsigned>(type)-64].display_name="SF.Act";return type;
+                    }
+                    return function_type(alias->result,alias->argument==Type::unit ? std::vector<CallableParameter>{}
+                        : std::vector<CallableParameter>{{alias->argument}},syntax.token.location);
                 }
             }
             if(syntax.unit=="sf")throw Error("E_TYPE",syntax.token.location,"Unknown SF type","Неизвестный тип модуля SF");
@@ -5913,6 +5918,7 @@ private:
         if(syntax.kind=="enum_or_tuple") {
             const bool all_types=std::all_of(syntax.fields.begin(),syntax.fields.end(),[&](const auto& field) {
                 return field.second->kind=="object" || aliases_.contains(field.second->kind) || find_type(field.second->kind).has_value()
+                    || (imported_units_.contains("sf") && sf_plain_alias(field.second->kind))
                     || (field.second->kind=="tinifile" && imported_units_.contains("inifile"));
             });
             if(!all_types)return resolve_enumeration(syntax);

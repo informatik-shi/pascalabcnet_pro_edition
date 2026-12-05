@@ -1,0 +1,1 @@
+uses System;type [Flags] Choice=(FunI=1,FunR=2);begin Writeln(Ord(Choice.FunR));end.
