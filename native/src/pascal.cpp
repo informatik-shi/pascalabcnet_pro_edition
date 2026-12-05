@@ -1916,6 +1916,7 @@ private:
         if(!inferring_expressions_.insert(&value).second)throw Error("E_TYPE",value.token.location,"Cyclic field type inference","Циклический вывод типа поля");
         struct Leave{std::set<const SyntaxExpr*>& expressions;const SyntaxExpr* value;~Leave(){expressions.erase(value);}} leave{inferring_expressions_,&value};
         const auto& name=value.token.text;
+        if(value.kind==SyntaxExprKind::field && name=="tickcount" && value.left && environment_tick_owner(*value.left,&owner))return Type::integer;
         if(value.kind==SyntaxExprKind::literal||value.kind==SyntaxExprKind::literal_group)return expression(value)->type;
         if(value.kind==SyntaxExprKind::typed_default)return resolve_type(*value.constructed);
         if(value.kind==SyntaxExprKind::type_literal)return Type::type_descriptor;
@@ -7644,6 +7645,8 @@ private:
         std::vector<const SyntaxExpr*> chain;const auto* base=&source;
         while((base->kind==SyntaxExprKind::field || base->kind==SyntaxExprKind::member_call) && base->left){
             if(!base->type_arguments.empty())break;
+            if(base->token.text=="tickcount" && environment_tick_owner(*base->left))break;
+            if(base->token.text=="groupby" && linq_enumerable_namespace(*base->left))break;
             if(reflection_enum_name(*base->left) || (base->kind==SyntaxExprKind::member_call && reflection_enum_name(*base)))break;
             if(reflection_cast_name(*base))break;
             if(optional_attribute_cast_name(*base))break;
@@ -8378,6 +8381,21 @@ private:
     bool ml_namespace(const Token& token)const{
         return token.text=="mlexceptions" && imported_units_.contains(token.text) && !lookup(token) && !routine_names_.contains(token.text) && !aliases_.contains(token.text) && (current_owner_==Type::invalid || !declared_member(current_owner_,token.text));
     }
+    bool environment_tick_owner(const SyntaxExpr& value,const SyntaxType* syntax_owner=nullptr)const{
+        const auto unshadowed=[&](const Token& token){
+            if(lookup(token) || aliases_.contains(token.text) || routine_names_.contains(token.text))return false;
+            for(auto owner=current_owner_;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,token.text))return false;
+            if(syntax_owner){
+                for(const auto& field:syntax_owner->fields)if(field.first.text==token.text)return false;
+                for(const auto& field:syntax_owner->static_fields)if(field.name.text==token.text)return false;
+                for(const auto& method:syntax_owner->methods)if(method->name.text==token.text)return false;
+                for(const auto& property:syntax_owner->properties)if(property->name.text==token.text)return false;
+            }
+            return true;
+        };
+        if(value.kind==SyntaxExprKind::name)return value.token.text=="environment" && imported_units_.contains("system") && unshadowed(value.token);
+        return value.kind==SyntaxExprKind::field && value.token.text=="environment" && value.left && value.left->kind==SyntaxExprKind::name && value.left->token.text=="system" && unshadowed(value.left->token);
+    }
     bool linq_enumerable_namespace(const SyntaxExpr& value)const{
         const auto unshadowed=[&](const Token& token){
             if(lookup(token) || aliases_.contains(token.text) || routine_names_.contains(token.text))return false;
@@ -8584,6 +8602,10 @@ private:
         return std::move(result);
     }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_member_expression(const SyntaxExpr& source,Type expected,std::unique_ptr<hir::Expr> result) {
+        if(source.token.text=="tickcount" && environment_tick_owner(*source.left)){
+            if(source.kind!=SyntaxExprKind::field)throw Error("E_TYPE",source.token.location,"Environment.TickCount is a property and cannot be called","Environment.TickCount — свойство, его нельзя вызвать как функцию");
+            result->kind=hir::ExprKind::call;bind_builtin(*result,"$system_tick_count");return result;
+        }
         if(source.token.text=="groupby" && linq_enumerable_namespace(*source.left))return bind_static_grouping(source);
         if(!result->left && source.token.text=="equals" && object_static_owner(*source.left))
             return bind_static_object_equals(source,expected);

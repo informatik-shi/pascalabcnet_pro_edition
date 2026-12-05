@@ -11,8 +11,8 @@
       "name": "ResolveRandomSeed",
       "declaration": "function ResolveRandomSeed(seed: integer; var userProvided: boolean): integer;",
       "visibility": "public",
-      "status": "pending",
-      "profile": "Vector/LinearAlgebraML dependency or seed/timer policy remains unported"
+      "status": "ported-profile",
+      "profile": "exact Int32 seed and var Boolean flag, masked native system uptime for negative seeds, direct/qualified and saved functions; does not reseed Random"
     },
     {
       "line": 34,
@@ -21,7 +21,7 @@
       "declaration": "function LabelsToInts(y: Vector): array of integer;",
       "visibility": "public",
       "status": "pending",
-      "profile": "Vector/LinearAlgebraML dependency or seed/timer policy remains unported"
+      "profile": "Vector/LinearAlgebraML dependency remains unported"
     },
     {
       "line": 37,
@@ -30,7 +30,7 @@
       "declaration": "function IntsToLabels(a: array of integer): Vector;",
       "visibility": "public",
       "status": "pending",
-      "profile": "Vector/LinearAlgebraML dependency or seed/timer policy remains unported"
+      "profile": "Vector/LinearAlgebraML dependency remains unported"
     },
     {
       "line": 44,
@@ -102,7 +102,7 @@
       "declaration": "function CloneOrNil(v: Vector): Vector;",
       "visibility": "public",
       "status": "pending",
-      "profile": "Vector/LinearAlgebraML dependency or seed/timer policy remains unported"
+      "profile": "Vector/LinearAlgebraML dependency remains unported"
     },
     {
       "line": 91,
@@ -111,7 +111,7 @@
       "declaration": "procedure CheckSameLength(a, b: Vector);",
       "visibility": "public",
       "status": "pending",
-      "profile": "Vector/LinearAlgebraML dependency or seed/timer policy remains unported"
+      "profile": "Vector/LinearAlgebraML dependency remains unported"
     },
     {
       "line": 99,

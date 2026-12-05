@@ -589,6 +589,12 @@ int main(){
     error([]{(void)abc::compile("begin SF.__InitModule__;end.");},"E_NAME");
     error([]{(void)abc::compile("uses SF;begin var callback:()->integer:=SF.__InitModule__;end.");},"E_TYPE");
     error([]{(void)abc::compile("begin EncodeLabels(Arr('aa'));end.");},"E_NAME");
+    error([]{(void)abc::compile("begin var provided:boolean;ResolveRandomSeed(7,provided);end.");},"E_NAME");
+    error([]{(void)abc::compile("uses MLUtilsABC;begin ResolveRandomSeed(7,False);end.");},"E_TYPE");
+    error([]{(void)abc::compile("begin Writeln(Environment.TickCount);end.");},"E_NAME");
+    error([]{(void)abc::compile("uses System;begin Environment.TickCount();end.");},"E_TYPE");
+    error([]{(void)abc::compile("uses System;begin var callback:()->integer:=Environment.TickCount;end.");},"E_TYPE");
+    error([]{(void)abc::compile("begin System.Environment.TickCount:=7;end.");});
     error([]{(void)abc::compile("uses MLUtilsABC;begin var classes:array of integer;EncodeLabels(Arr('aa'),classes);end.");},"E_TYPE");
     error([]{(void)abc::compile("uses MLUtilsABC;begin EncodeLabels(Arr('aa'),nil);end.");},"E_TYPE");
     for(const auto call:{"EncodeLabels(nil)","TransformLabelsInt(new integer[0],nil)","TransformLabels(nil,nil)"})

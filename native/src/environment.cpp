@@ -4,6 +4,7 @@
 #include <limits>
 #include <new>
 #include <filesystem>
+#include <bit>
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -11,6 +12,7 @@
 #include <windows.h>
 #else
 #include <unistd.h>
+#include <time.h>
 #ifdef __APPLE__
 #include <libproc.h>
 #else
@@ -18,6 +20,22 @@
 #endif
 #endif
 namespace abc {
+std::int32_t system_tick_count(SourceLocation location) {
+#ifdef _WIN32
+    // Match the source Framework runtime, including sleep time and 32-bit wrap.
+    (void)location;return std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(GetTickCount()));
+#else
+    timespec now{};
+#ifdef __APPLE__
+    constexpr auto clock=CLOCK_UPTIME_RAW;
+#else
+    constexpr auto clock=CLOCK_MONOTONIC;
+#endif
+    if(clock_gettime(clock,&now)!=0)throw Error("E_TIME",location,"System uptime clock is unavailable","Системный счётчик времени с загрузки недоступен");
+    const auto milliseconds=static_cast<std::uint64_t>(now.tv_sec)*1000U+static_cast<std::uint64_t>(now.tv_nsec)/1'000'000U;
+    return std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(milliseconds));
+#endif
+}
 namespace {
 constexpr std::size_t limit=1'048'576;
 void check(std::size_t size,const ExecutionOptions& options,SourceLocation location){

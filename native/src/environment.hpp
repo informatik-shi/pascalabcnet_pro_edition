@@ -1,6 +1,7 @@
 #pragma once
 #include "abc/core.hpp"
 namespace abc {
+std::int32_t system_tick_count(SourceLocation location);
 const std::u16string& process_executable_name();
 class ProgramEnvironment {
     const ExecutionOptions& options_;

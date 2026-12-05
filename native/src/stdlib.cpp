@@ -368,6 +368,8 @@ std::span<const Signature> signatures() {
         add("$empty_sequence",{},Type::unit,Function::empty_sequence);
         add("$min_params_count",{Type::integer},Type::unit,Function::minmax_params_count);
         add("$max_params_count",{Type::integer},Type::unit,Function::minmax_params_count);
+        add("$system_tick_count",{},Type::integer,Function::system_tick_count);
+        add("resolverandomseed",{Type::integer,Type::boolean},Type::integer,Function::resolve_random_seed,"mlutilsabc",1);
         return entries;
     }();
     return catalog;
@@ -468,6 +470,12 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::system_tick_count)return abc::system_tick_count(location);
+    if(function==Function::resolve_random_seed){
+        const auto seed=std::get<std::int32_t>(arguments[0]);
+        context.values.write(std::get<std::shared_ptr<Cell>>(arguments[1]),seed>=0);
+        return seed>=0 ? seed : abc::system_tick_count(location)&INT32_MAX;
+    }
     if(function==Function::empty_sequence)throw runtime_error(RuntimeError::sequence_empty,location);
     if(function==Function::minmax_params_count){
         if(std::get<std::int32_t>(arguments[0])<=0){const bool maximum=signature.name=="$max_params_count";
