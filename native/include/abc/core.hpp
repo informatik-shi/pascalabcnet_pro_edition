@@ -122,14 +122,17 @@ struct PartialSumState {
     std::uint64_t index=0;
     bool positioned=false,available=false;
 };
-enum class SequenceSlice { take,skip,take_last,skip_last,reverse,default_if_empty };
+enum class SequenceSlice { take,skip,take_last,skip_last,reverse,default_if_empty,order,order_descending,order_ordinal,order_descending_ordinal };
+inline bool ordered_slice(SequenceSlice method){return method>=SequenceSlice::order && method<=SequenceSlice::order_descending_ordinal;}
+inline bool ordinal_order(SequenceSlice method){return method==SequenceSlice::order_ordinal || method==SequenceSlice::order_descending_ordinal;}
+inline bool descending_order(SequenceSlice method){return method==SequenceSlice::order_descending || method==SequenceSlice::order_descending_ordinal;}
 struct SliceState {
     std::shared_ptr<Aggregate> iterator;
     std::deque<std::shared_ptr<Cell>> buffer;
     std::shared_ptr<Cell> spare;
     Value current=std::int32_t{0};
     std::uint64_t index=0,source_index=0,work=0;
-    bool positioned=false,available=false,ended=false,buffered=false;
+    bool positioned=false,available=false,ended=false,buffered=false,running=false;
 };
 struct ConcatState {
     std::shared_ptr<Aggregate> iterator;

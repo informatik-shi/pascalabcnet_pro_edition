@@ -829,15 +829,17 @@
       "line": 189,
       "kind": "function",
       "declaration": "function Ord<T>(Self: sequence of T): sequence of T; extensionmethod := Self.Order;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "deferred stable typed Order/OrderDescending with generic comparer semantics, live dynamic/fixed/List sources, repeated enumeration, first-index tie breaking, copied record keys and source-checked reentrant MoveNext/Dispose behavior",
+      "pending": "complete ordered-query runtime/interface metadata, current-culture changes, covariance, user ICollection buffer optimizations and source-unit overload interoperability"
     },
     {
       "line": 190,
       "kind": "function",
       "declaration": "function OrdD<T>(Self: sequence of T): sequence of T; extensionmethod := Self.OrderDescending;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "deferred stable typed Order/OrderDescending with generic comparer semantics, live dynamic/fixed/List sources, repeated enumeration, first-index tie breaking, copied record keys and source-checked reentrant MoveNext/Dispose behavior",
+      "pending": "complete ordered-query runtime/interface metadata, current-culture changes, covariance, user ICollection buffer optimizations and source-unit overload interoperability"
     },
     {
       "line": 193,

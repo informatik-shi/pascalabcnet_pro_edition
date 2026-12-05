@@ -1341,7 +1341,8 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
             if (!compound(type) || type_info(program,type).kind!=CompoundKind::sequence || instruction.operand) invalid(instruction,"Invalid Concat metadata");
             break;
         case Op::sequence_slice:
-            if (!compound(type) || type_info(program,type).kind!=CompoundKind::sequence || instruction.operand>static_cast<std::size_t>(SequenceSlice::reverse)) invalid(instruction,"Invalid sequence slicing metadata");
+            if (!compound(type) || type_info(program,type).kind!=CompoundKind::sequence || instruction.operand>static_cast<std::size_t>(SequenceSlice::order_descending_ordinal) || instruction.operand==static_cast<std::size_t>(SequenceSlice::default_if_empty)) invalid(instruction,"Invalid sequence slicing metadata");
+            if(ordinal_order(static_cast<SequenceSlice>(instruction.operand)) && type_info(program,type).element!=Type::string)invalid(instruction,"Ordinal Order requires String elements");
             break;
         case Op::sequence_query:
             if (!sequence_query_signature_valid(program,type,instruction.operand)) invalid(instruction,"Invalid sequence query metadata");

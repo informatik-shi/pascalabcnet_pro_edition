@@ -2,6 +2,7 @@
 #include <iostream>
 #include <sstream>
 #include <source_location>
+#include <limits>
 namespace {
 int failures=0;
 void check(bool value,const char* message){if(!value){++failures;std::cerr<<message<<'\n';}}
@@ -525,6 +526,35 @@ int main(){
         const auto program=abc::compile("uses System;type Item=class(IComparable) public function CompareTo(other:Object):integer;begin while True do begin end;end;end;begin var first:=new Item;var second:=new Item;var values:=Arr(first,second);Writeln(values.Min);end.");
         abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"LINQ array Min must retain nongeneric CompareTo instruction limits");
+    }
+    for(const auto name:{"Order","OrderDescending","Ord","OrdD"}){
+        error([&]{run("uses SF;begin var missing:sequence of integer;var query:=missing."+std::string(name)+";end.");},"E_ARGUMENT");
+        error([&]{run("uses SF;type Plain=record value:integer;end;begin var entry:Plain;var items:=Arr(entry);var query:=items."+std::string(name)+";var all:=query.ToArray;end.");},"E_COMPARE");
+        error([&]{abc::compile("uses SF;begin var values:=Arr(1,2);var query:=values."+std::string(name)+"(1);end.");},"E_TYPE");
+        error([&]{abc::compile("uses SF;begin var values:=Arr(1,2);var query:=values."+std::string(name)+"&<real>();end.");},"E_TYPE");
+    }
+    for(const auto source:{"begin var values:=Arr(1,2);var query:=Order(values);end.","begin var values:=Arr(1,2);var query:=PABCSystem.Order(values);end.","uses SF;begin var values:=Arr(1,2);var query:=SF.Ord(values);end.","begin var values:=Arr(1,2);var query:=values.Ord;end."})error([&]{abc::compile(source);},"E_NAME");
+    check(run("uses SF;begin Writeln(Ord('A'));end.")=="65\n","SF.Ord member extension must preserve the standard scalar Ord function");
+    check(run("uses SF;type Plain=record value:integer;end;begin var entry:Plain;Writeln(Arr(entry).Ord.Take(0).Count);end.")=="0\n","Take(0) must skip buffering and comparison of a valid Order query");
+    {
+        const auto program=abc::compile("uses SF;type Item=class(IComparable<Item>) public function CompareTo(other:Item):integer;begin while True do begin end;end;end;begin var entry:=new Item;Writeln(Arr(entry).Ord.First);end.");
+        abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Order must retain user CompareTo instruction limits, including singleton input");
+    }
+    {
+        const auto program=abc::compile("uses SF;begin Writeln(Iterate(1,x->x+1).Ord.First);end.");
+        abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Order must buffer the entire input under instruction limits before yielding");
+    }
+    {
+        const auto program=abc::compile("begin Writeln(SeqFill(1000,1).Order.First);end.");
+        abc::ExecutionOptions options;options.allocation_limit=64;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Order buffers must respect allocation limits");
+    }
+    for(const auto code:{static_cast<std::size_t>(abc::SequenceSlice::order_ordinal),static_cast<std::size_t>(abc::SequenceSlice::default_if_empty),std::numeric_limits<std::size_t>::max()}){
+        auto program=abc::compile("begin var query:=Seq(1).Order;end.");bool changed=false;
+        for(auto& instruction:program.code)if(instruction.op==abc::Op::sequence_slice){instruction.operand=code;changed=true;}
+        check(changed,"Order must use verified slicing metadata");error([&]{abc::verify(program);},"E_BYTECODE");
     }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;

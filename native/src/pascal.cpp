@@ -7516,7 +7516,7 @@ private:
         if(!slice && !query && !numeric && !conversion && !sequence_set_method(name) && name!="defaultifempty" && name!="concat" && name!="sequenceequal")return false;
         result.arguments.push_back(std::move(result.left));
         for(const auto& argument:source.arguments)result.arguments.push_back(expression(*argument));
-        if(slice)return bind_sequence_slice(result,name,"pabcsystem");
+        if(slice)return bind_sequence_slice(result,name,"pabcsystem",true);
         if(query)return bind_sequence_query(result,name,"pabcsystem");
         if(numeric)return bind_sequence_numeric(result,name,"pabcsystem");
         if(conversion)return bind_sequence_conversion(result,name,"pabcsystem");
@@ -8300,13 +8300,20 @@ private:
         const auto& name=source.token.text;
         const bool conversion=name=="toa" || name=="tol" || name=="tohs" || name=="toss" || name=="dst";
         const bool average=name=="av";
+        const bool order=name=="ord" || name=="ordd";
         const bool print=name=="pr" || name=="prln";
         const bool print_lines=name=="pl";
         const bool count=name=="cnt",high=name=="h",equal=name=="eq";
-        if(!imported_units_.contains("sf") || (!conversion && !average && !print && !print_lines && !count && !high && !equal && name!="tos" && name!="jts" && name!="str" && name!="concat"))return {};
+        if(!imported_units_.contains("sf") || (!conversion && !average && !order && !print && !print_lines && !count && !high && !equal && name!="tos" && name!="jts" && name!="str" && name!="concat"))return {};
         const auto receiver=result->left->type;
         for(auto owner=receiver;compound(owner);owner=class_parent(module_.types,owner))
             if(declared_member(owner,name))return {};
+        if(order){
+            if(fixed(receiver))result->left=fixed_view(std::move(result->left));
+            adapt_enumerable_member(*result,"toarray");const auto element=sequence_source(result->left->type,result->location).element;
+            if(!source.arguments.empty() || source.type_arguments.size()>1 || (!source.type_arguments.empty() && resolve_type(*source.type_arguments[0])!=element))throw Error("E_TYPE",result->location,"SF.Ord/OrdD require no value arguments and an optional matching type argument","SF.Ord/OrdD не принимают аргументы-значения; необязательный аргумент типа должен совпадать с типом элемента");
+            result->arguments.push_back(std::move(result->left));(void)bind_sequence_slice(*result,name=="ord" ? "order" : "orderdescending","pabcsystem",true,true);return std::move(result);
+        }
         if(print_lines){
             if(source.arguments.size()>1)throw Error("E_TYPE",result->location,"SF.PL accepts an optional typed map function","SF.PL принимает необязательную типизированную функцию отображения");
             if(fixed(result->left->type))result->left=fixed_view(std::move(result->left));
@@ -8812,7 +8819,7 @@ private:
                 || source.token.text=="asenumerable" || source.token.text=="sequenceequal" || source.token.text=="defaultifempty" || sequence_set_method(source.token.text))) {
                 result->arguments.push_back(convert(std::move(result->left),sequence_type(CompoundKind::sequence,Type::character)));
                 for (const auto& argument:source.arguments) result->arguments.push_back(expression(*argument));
-                if (bind_sequence_default(*result,source.token.text,"pabcsystem") || bind_sequence_slice(*result,source.token.text,"pabcsystem") || bind_sequence_query(*result,source.token.text,"pabcsystem")
+                if (bind_sequence_default(*result,source.token.text,"pabcsystem") || bind_sequence_slice(*result,source.token.text,"pabcsystem",true) || bind_sequence_query(*result,source.token.text,"pabcsystem")
                     || bind_sequence_concat(*result,source.token.text,"pabcsystem") || bind_sequence_conversion(*result,source.token.text,"pabcsystem")) break;
             }
             if (receiver==Type::string && (source.token.text=="ismatch" || source.token.text=="matchvalue")) {
@@ -9070,7 +9077,7 @@ private:
                 && (source.token.text!="reverse" || type.kind==CompoundKind::sequence || type.kind==CompoundKind::hash_set || type.kind==CompoundKind::new_set || type.kind==CompoundKind::dictionary || type.kind==CompoundKind::dictionary_keys || type.kind==CompoundKind::dictionary_values)) {
                 result->arguments.push_back(std::move(result->left));
                 for (const auto& argument:source.arguments) result->arguments.push_back(expression(*argument));
-                (void)bind_sequence_slice(*result,source.token.text,"pabcsystem"); break;
+                (void)bind_sequence_slice(*result,source.token.text,"pabcsystem",true); break;
             }
             if ((type.kind==CompoundKind::sequence || enumerable_collection(type))
                 && (source.token.text=="sum" || source.token.text=="average" || source.token.text=="product" || source.token.text=="partialsum")) {
@@ -11711,6 +11718,15 @@ private:
         const auto& name=source.token.text;
         const bool qualified_unit=qualified && source.left && source.left->kind==SyntaxExprKind::name && source.left->token.text=="pabcsystem" && !lookup(source.left->token);
         const bool standard_call=(source.kind==SyntaxExprKind::call && !lookup(source.token) && !routine_names_.contains(name)) || qualified_unit;
+        if(qualified && !qualified_unit && (name=="order" || name=="orderdescending" || (imported_units_.contains("sf") && (name=="ord" || name=="ordd")))
+            && !(source.left->kind==SyntaxExprKind::name && imported_units_.contains(source.left->token.text) && !lookup(source.left->token))){
+            auto result=std::make_unique<hir::Expr>();result->location=source.token.location;result->left=expression(*source.left);
+            if(name=="ord" || name=="ordd"){if(auto ordered=bind_sf_member(source,result))return ordered;}
+            if(fixed(result->left->type))result->left=fixed_view(std::move(result->left));
+            adapt_enumerable_member(*result,"toarray");const auto element=sequence_source(result->left->type,result->location).element;
+            if(source.type_arguments.size()!=1 || resolve_type(*source.type_arguments[0])!=element || !source.arguments.empty())throw Error("E_TYPE",result->location,"Order explicit type must match the source element type","Явный тип Order должен совпадать с типом элемента источника");
+            result->arguments.push_back(std::move(result->left));(void)bind_sequence_slice(*result,name,"pabcsystem",true,true);return result;
+        }
         if(qualified && !qualified_unit && (name=="min" || name=="max")
             && !(source.left->kind==SyntaxExprKind::name && imported_units_.contains(source.left->token.text) && !lookup(source.left->token))){
             auto result=std::make_unique<hir::Expr>();result->location=source.token.location;result->left=expression(*source.left);
@@ -12805,11 +12821,22 @@ private:
         if (name=="takelast") return SequenceSlice::take_last;
         if (name=="skiplast") return SequenceSlice::skip_last;
         if (name=="reverse") return SequenceSlice::reverse;
+        if (name=="order") return SequenceSlice::order;
+        if (name=="orderdescending") return SequenceSlice::order_descending;
         return {};
     }
-    bool bind_sequence_slice(hir::Expr& result,std::string_view name,std::string_view unit={}) {
+    bool bind_sequence_slice(hir::Expr& result,std::string_view name,std::string_view unit={},bool member_order=false,bool generic_order=false) {
         const auto method=sequence_slice_method(name);
         if (!method || (!unit.empty() && unit!="pabcsystem")) return false;
+        auto selected=*method;
+        if(ordered_slice(selected)){
+            if(!member_order)return false;
+            if(result.arguments.size()!=1)throw Error("E_TYPE",result.location,"Order/OrderDescending take no value arguments","Order/OrderDescending не принимают аргументы-значения");
+            const auto element=sequence_source(result.arguments[0]->type,result.location).element;tuple_generic_argument(element,result.location);
+            if(element==Type::string && !generic_order)selected=selected==SequenceSlice::order ? SequenceSlice::order_ordinal : SequenceSlice::order_descending_ordinal;
+            result.arguments[0]=checked_sequence_source(std::move(result.arguments[0]));
+            auto count=std::make_unique<hir::Expr>();count->kind=hir::ExprKind::literal;count->type=Type::integer;count->value=std::int32_t{0};count->location=result.location;result.arguments.push_back(std::move(count));
+        }
         if (*method==SequenceSlice::reverse) {
             if (result.arguments.empty() || !compound(result.arguments[0]->type) || (info(result.arguments[0]->type,result.location).kind!=CompoundKind::sequence && info(result.arguments[0]->type,result.location).kind!=CompoundKind::hash_set && info(result.arguments[0]->type,result.location).kind!=CompoundKind::new_set)) return false;
             if (result.arguments.size()!=1) throw Error("E_TYPE",result.location,"Sequence Reverse takes no extra arguments");
@@ -12827,7 +12854,7 @@ private:
         auto argument=std::move(result.arguments[0]); result.arguments.clear();
         const auto sequence=sequence_type(CompoundKind::sequence,source_info.element);
         argument=convert(std::move(argument),sequence);
-        result.left=std::move(argument); result.type=sequence; result.kind=hir::ExprKind::sequence_slice; result.local=static_cast<std::size_t>(*method); return true;
+        result.left=std::move(argument); result.type=sequence; result.kind=hir::ExprKind::sequence_slice; result.local=static_cast<std::size_t>(selected); return true;
     }
     bool bind_sequence_numeric(hir::Expr& result,std::string_view name,std::string_view unit={}) {
         if ((name!="sum" && name!="average" && name!="product" && name!="partialsum") || (!unit.empty() && unit!="pabcsystem")) return false;

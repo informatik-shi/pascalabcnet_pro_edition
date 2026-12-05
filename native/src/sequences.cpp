@@ -95,12 +95,14 @@ template<class F>void visit_children(SequenceState& state,F close){
 }
 void sequence_dispose(const std::shared_ptr<Aggregate>& sequence) noexcept {
     if(!sequence || !sequence->sequence || !sequence->sequence->started || sequence->sequence->disposed)return;
+    if(sequence->sequence->provider==SequenceProvider::slice && ordered_slice(sequence->sequence->slice_method) && sequence->sequence->slice && sequence->sequence->slice->running)return;
     auto& state=*sequence->sequence;state.disposed=true;
     visit_children(state,[](auto& inner){sequence_dispose(inner);inner.reset();});
     release_native(state);
 }
 void sequence_dispose(Values& values,const std::shared_ptr<Aggregate>& sequence,const ExecutionOptions& options){
     if(!sequence || !sequence->sequence || !sequence->sequence->started || sequence->sequence->disposed)return;
+    if(sequence->sequence->provider==SequenceProvider::slice && ordered_slice(sequence->sequence->slice_method) && sequence->sequence->slice && sequence->sequence->slice->running)return;
     auto& state=*sequence->sequence;state.disposed=true;
     // Legacy unary Select/Where retain their enumerator when its Dispose throws.
     // A consuming finally then calls Dispose again; generated iterators do not.

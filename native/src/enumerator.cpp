@@ -154,6 +154,7 @@ Value enumerator_invoke(Values& values,Type owner,Type payload,EnumeratorMethod 
   return values.copy(object->items[0]->value);
  }
  if(method==EnumeratorMethod::dispose){
+  if(provider==SequenceProvider::slice && ordered_slice(state.cursor->sequence->slice_method) && state.cursor->sequence->slice && state.cursor->sequence->slice->running)return false;
   if(provider==SequenceProvider::set_query && state.cursor->sequence->set_query && state.cursor->sequence->set_query->running){sequence_set_running_dispose(values,*state.cursor->sequence->set_query,options);return false;}
   if(provider==SequenceProvider::string){if(!state.disposed)state.index=state.cursor->sequence->count+1;state.disposed=true;state.available=false;return false;}
   if(!no_dispose(*state.cursor->sequence)){
@@ -171,9 +172,11 @@ Value enumerator_invoke(Values& values,Type owner,Type payload,EnumeratorMethod 
  if(state.disposed || (state.finished && !collection))return false;
  if(state.index>static_cast<std::uint64_t>(INT64_MAX))throw runtime_error(RuntimeError::integer_overflow,values.location);
  if(provider==SequenceProvider::set_query && state.cursor->sequence->set_query && state.cursor->sequence->set_query->running)return false;
+ if(provider==SequenceProvider::slice && state.cursor->sequence->slice && state.cursor->sequence->slice->running)return false;
  const auto transform=state.cursor->sequence->transform;
+ const auto slice=state.cursor->sequence->slice;
  const bool next=sequence_resume(values,state.cursor,state.index,options);
- if(next){values.write(object->items[0],transform && state.cursor->sequence->disposed ? values.copy(transform->current) : sequence_at(values,state.cursor,static_cast<std::int64_t>(state.index),options));++state.index;state.available=true;return true;}
+ if(next){values.write(object->items[0],transform && state.cursor->sequence->disposed ? values.copy(transform->current) : slice && state.cursor->sequence->disposed ? values.copy(slice->current) : sequence_at(values,state.cursor,static_cast<std::int64_t>(state.index),options));++state.index;state.available=true;return true;}
  state.available=false;state.finished=true;
  if(collection || clears(values,*state.cursor->sequence))values.write(object->items[0],values.zero(type_info(values.program,owner).element,false,true));
  if(!collection)sequence_dispose(values,state.cursor,options);
