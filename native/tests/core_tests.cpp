@@ -5497,7 +5497,7 @@ void compound_assignments() {
     compile_error("type C=class public x:integer;property Value:integer read x;end;begin var c:=new C;c.Value+=1;end.","E_TYPE");
     compile_error("type C=class public x:integer;property Value:integer write x;end;begin var c:=new C;c.Value+=1;end.","E_TYPE");
     for(const auto& source:{"begin var b:byte:=255;b+=1;end.","begin var x:=MaxInt;x+=1;end.","begin var x:longword:=4294967295;x+=1;end.","begin var x:uint64:=18446744073709551615;x+=1;end."})runtime_error(source,"E_OVERFLOW");
-    runtime_error("begin var r:=1.0;r/=0;end.","E_DIV_ZERO");runtime_error("begin Writeln(Lst(1)*(-1));end.","E_RANGE");
+    result("begin var r:=1.0;r/=0;Writeln(r);end.","Infinity\n");runtime_error("begin Writeln(Lst(1)*(-1));end.","E_RANGE");
     runtime_error("begin var l:List<integer>;l+=1;end.","E_NIL");runtime_error("begin var l:=Lst(1);var other:List<integer>;l+=other;end.","E_NIL");
     runtime_error("begin var l:=Lst(1);foreach var x in l do l+=2;end.","E_MODIFIED");
     runtime_error("begin var l:=Lst(1);foreach var x in l do l[0]+=1;end.","E_MODIFIED");
@@ -6043,15 +6043,21 @@ void arithmetic() {
         "begin writeln(-9223372036854775808 - 1); end.",
         "begin writeln(-9223372036854775808 * -1); end.",
         "begin writeln(9223372036854775807 * 2); end.",
-        "begin writeln(-9223372036854775808 div -1); end.",
-        "begin writeln(1e308 * 1e308); end."}) runtime_error(source, "E_OVERFLOW");
+        "begin writeln(-9223372036854775808 div -1); end."}) runtime_error(source, "E_OVERFLOW");
+    result("begin Writeln(1e308*1e308);end.","Infinity\n");
     runtime_error("begin var n:int64:=-9223372036854775808;var divisor:=-1;writeln(n mod divisor);end.","E_OVERFLOW");
     runtime_error("begin var n:integer:=-MaxInt-1;var divisor:=-1;writeln(n mod divisor);end.","E_OVERFLOW");
     result("begin writeln(-4611686018427387904 * 2); end.", "-9223372036854775808\n");
     result("begin writeln(-2147483648 * 0, ' ', -2 * -3); end.", "0 6\n");
     runtime_error("begin writeln(1 div 0); end.", "E_DIV_ZERO");
     runtime_error("begin writeln(1 mod 0); end.", "E_DIV_ZERO");
-    runtime_error("begin writeln(1 / 0); end.", "E_DIV_ZERO");
+    result("begin Writeln(1/0,'|',0.0/0.0);end.","Infinity|NaN\n");
+    for(const auto& [expression,negative]:std::initializer_list<std::pair<std::string_view,bool>>{
+        {"(-0.0)*1.0",true},{"(-0.0)/1.0",true},{"(-0.0)+(-0.0)",true},{"(-0.0)+0.0",false}}){
+        const auto program=abc::compile("var answer:real;begin answer:="+std::string(expression)+";end.");
+        const auto value=std::get<double>(abc::execute_scalar_constant(program));
+        require(value==0 && std::signbit(value)==negative,"Real arithmetic preserves the source signed-zero bits");
+    }
     runtime_error("begin var n: integer; readln(n); end.", "E_INPUT");
     error([] { (void)run("begin var n: integer; readln(n); end.", "2147483648\n"); }, "E_INPUT");
     error([] { (void)run("begin var n: real; readln(n); end.", "NaN\n"); }, "E_INPUT");

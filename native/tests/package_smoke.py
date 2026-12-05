@@ -678,7 +678,7 @@ def main():
                 ("begin\nWriteln('before');var s:HashSet<integer>;s+=1;end.", "before\n", "E_NIL", 2),
                 ("begin\nWriteln('before');var s:=new HashSet<integer>;var other:sequence of integer;s.UnionWith(other);end.", "before\n", "E_NIL", 2),
                 ("begin\nvar s:=new HashSet<integer>(Arr(1));foreach var x in s do begin Writeln(x);s.Add(2);end;end.", "1\n", "E_MODIFIED", 2),
-                ("var s:HashSet<integer>;function Right:integer;begin s:=new HashSet<integer>(Arr(9));Result:=2;end;begin\ns:=new HashSet<integer>(Arr(1));var old:=s;s+=Right;Writeln(old,' ',s);var r:=1.0;r/=0;end.", "{1} {9,2}\n", "E_DIV_ZERO", 2),
+                ("var s:HashSet<integer>;function Right:integer;begin s:=new HashSet<integer>(Arr(9));Result:=2;end;begin\ns:=new HashSet<integer>(Arr(1));var old:=s;s+=Right;Writeln(old,' ',s);var r:=1;Writeln(1 div (r-1));end.", "{1} {9,2}\n", "E_DIV_ZERO", 2),
             ]:
                 set_source.write_text(source, encoding="utf-8")
                 attempted = subprocess.run([runner, "run", str(set_source)], text=True, encoding="utf-8",
@@ -735,11 +735,11 @@ def main():
             for source, expected, code, line in [
                 ("begin\nWriteln('must never run');var i:=1;i/=2;end.", "", "E_TYPE", 2),
                 ("begin\nWriteln('must never run');var s:='a';s-=1;end.", "", "E_TYPE", 2),
-                ("begin\nWriteln('before');var r:=1.0;r/=0;end.", "before\n", "E_DIV_ZERO", 2),
+                ("begin\nWriteln('before');var r:=1;Writeln(1 div (r-1));end.", "before\n", "E_DIV_ZERO", 2),
                 ("begin\nWriteln('before');var b:byte:=255;b+=1;end.", "before\n", "E_OVERFLOW", 2),
                 ("begin\nWriteln('before');Writeln(Lst(1)*(-1));end.", "before\n", "E_RANGE", 2),
                 ("begin\nWriteln('before');var l:List<integer>;l+=1;end.", "before\n", "E_NIL", 2),
-                ("var s:string:='old';function Right:string;begin s:='changed';Result:='!';end;\nbegin s+=Right;Writeln(s);var r:=1.0;r/=0;end.", "changed!\n", "E_DIV_ZERO", 2),
+                ("var s:string:='old';function Right:string;begin s:='changed';Result:='!';end;\nbegin s+=Right;Writeln(s);var r:=1;Writeln(1 div (r-1));end.", "changed!\n", "E_DIV_ZERO", 2),
             ]:
                 compound_source.write_text(source, encoding="utf-8")
                 attempted = subprocess.run([runner, "run", str(compound_source)], text=True, encoding="utf-8",

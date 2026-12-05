@@ -1,0 +1,3 @@
+Infinity|-Infinity|NaN
+Infinity|Infinity|-Infinity
+NaN|NaN|NaN

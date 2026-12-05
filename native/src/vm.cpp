@@ -1871,11 +1871,8 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
                 case Op::add: result = a + b; break;
                 case Op::subtract: result = a - b; break;
                 case Op::multiply: result = a * b; break;
-                default:
-                    if (b == 0) trap(instruction, RuntimeError::division_zero);
-                    result = a / b;
+                default: result = a / b;
                 }
-                if (!std::isfinite(result)) trap(instruction, RuntimeError::real_overflow);
                 stack.emplace_back(result);
             }
             break;
