@@ -7880,6 +7880,33 @@ private:
         }
         auto operation=std::make_unique<hir::Expr>();operation->kind=hir::ExprKind::evaluate_then;operation->type=Type::integer;operation->location=result->location;operation->left=std::move(input);operation->right=std::move(result);return operation;
     }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_projection(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
+        const auto& name=source.token.text;const bool where=name=="wh",flatten=name=="selm";
+        if(!imported_units_.contains("sf") || (!where && !flatten && name!="sel"))return {};
+        for(auto owner=result->left->type;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,name))return {};
+        if(source.arguments.size()!=1)throw Error("E_TYPE",result->location,"SF projection requires one typed function","Проекция SF требует одну типизированную функцию");
+        if(fixed(result->left->type))result->left=fixed_view(std::move(result->left));
+        if(short_string(result->left->type))result->left=convert(std::move(result->left),Type::string);
+        adapt_enumerable_member(*result,"toarray");
+        const auto element=sequence_source(result->left->type,result->location).element;tuple_generic_argument(element,result->location);
+        const auto& syntax=*source.arguments.front();
+        auto bound=library_callback_value(syntax.kind==SyntaxExprKind::lambda ? bind_lambda(syntax,Type::invalid,{element,Type::integer}) : expression(syntax));
+        const auto& signature=bound.signature;
+        if(signature.parameters.empty() || signature.parameters.size()>(flatten ? 1U : 2U)
+            || signature.parameters.front().type!=element || signature.parameters.front().by_reference || signature.parameters.front().variadic
+            || (signature.parameters.size()==2 && (signature.parameters[1].type!=Type::integer || signature.parameters[1].by_reference || signature.parameters[1].variadic))
+            || signature.result==Type::unit || (where && signature.result!=Type::boolean))
+            throw Error("E_TYPE",result->location,"SF projection function has incompatible parameters or result","У функции проекции SF несовместимые параметры или результат");
+        const auto output=where ? element : flatten ? sequence_source(signature.result,result->location).element : signature.result;
+        tuple_generic_argument(output,result->location);
+        auto input=cache_argument(convert(std::move(result->left),sequence_type(CompoundKind::sequence,element)));const auto input_slot=input->local;
+        auto callback=cache_argument(std::move(bound.value));const auto callback_slot=callback->local;
+        result->left=checked_sequence_source(cached_read(input_slot,result->location));
+        result->right=checked_sequence_source(cached_read(callback_slot,result->location),where ? "$nil_sequence_predicate" : "$nil_sequence_function");
+        result->kind=hir::ExprKind::sequence_transform;result->type=sequence_type(CompoundKind::sequence,output);result->operation=where ? "where" : flatten ? "selectmany" : "select";result->local=0;
+        const auto wrap=[&](auto prefix,auto value){auto expression=std::make_unique<hir::Expr>();expression->kind=hir::ExprKind::evaluate_then;expression->type=value->type;expression->location=value->location;expression->left=std::move(prefix);expression->right=std::move(value);return expression;};
+        return wrap(std::move(input),wrap(std::move(callback),std::move(result)));
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_member(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result) {
         const auto& name=source.token.text;
         const bool conversion=name=="toa" || name=="tol" || name=="tohs" || name=="toss" || name=="dst";
@@ -8173,6 +8200,7 @@ private:
             if(!result->left)result->left=expression(*source.left);
             if(auto extrema=bind_array_extrema(source,result))return extrema;
             if(auto count=bind_count_member(source,result))return count;
+            if(auto projection=bind_sf_projection(source,result))return projection;
             if(auto member=bind_sf_member(source,result))return member;
             if(imported_units_.contains("sf") && source.token.text=="len" && fixed(result->left->type))
                 throw Error("E_TYPE",result->location,"SF.Len requires a dynamic array or String","Для SF.Len нужен динамический массив или String");

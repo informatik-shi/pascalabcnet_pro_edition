@@ -214,6 +214,30 @@ int main(){
         abc::ExecutionOptions options;options.instruction_limit=40;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Count predicate limits must precede output");
     }
+    for(const auto name:{"Sel","Wh","SelM"}){
+        const auto output=std::string_view(name)=="Wh" ? "boolean" : std::string_view(name)=="SelM" ? "sequence of integer" : "integer";
+        for(const auto factory:{"Arr(1,2)","new integer[0]"})
+            error([&]{run("uses SF;begin var values:="+std::string(factory)+";var f:integer->"+output+";var result:=values."+name+"(f);end.");},"E_ARGUMENT");
+        error([&]{abc::compile("uses SF;begin var values:=Arr(1,2);var result:=values."+std::string(name)+"(nil);end.");},"E_TYPE");
+        error([&]{abc::compile("uses SF;begin var values:=Arr(1,2);var result:=values."+std::string(name)+";end.");},"E_TYPE");
+    }
+    for(const auto source:{
+        "uses SF;begin var result:=Arr(1,2).Wh(x->x);end.",
+        "uses SF;begin var result:=Arr(1,2).SelM((x,i)->Arr(x,i));end.",
+        "uses SF;begin var result:=Arr(1,2).SelM(x->x);end.",
+        "uses SF;begin var result:=Arr(1,2).Sel((x,i,j)->x);end."})error([&]{abc::compile(source);},"E_TYPE");
+    {
+        const auto program=abc::compile("uses SF;function Source:array of integer;begin Writeln('source');Result:=nil;end;function Selector:integer->integer;begin Writeln('selector');Result:=nil;end;begin var result:=Source.Sel(Selector);end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");
+        check(output.str()=="source\nselector\n","Projection expressions must both run once before validation");
+    }
+    check(run("uses SF;begin var f:integer->sequence of integer:=x->nil;var result:=Arr(1,2).SelM(f);Writeln('created');end.")=="created\n","Nil inner SelectMany sequence must fail only during enumeration");
+    error([&]{run("uses SF;begin var f:integer->sequence of integer:=x->nil;var result:=Arr(1,2).SelM(f);Writeln(result.JtS);end.");},"E_NIL");
+    {
+        const auto program=abc::compile("uses SF;function MapValue(x:integer):integer;begin while True do begin end;end;begin var result:=Arr(1).Sel(MapValue);Writeln(result.JtS);end.");
+        abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Projection callback resource failure must precede output");
+    }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }
