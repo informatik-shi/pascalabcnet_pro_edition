@@ -24,7 +24,26 @@ C++ с известными до выполнения типами; мост к 
 типов, включая массивы generic-элементов. Каждый вызов возвращает новый массив
 аргументов. Эталоны исходного компилятора проверяют эти особенности и ошибки
 `nil`; повреждённые контракты отвергаются проверкой байткода.
-Это подготовительный профиль: `GrBy` и создание групп ещё не перенесены.
+Перенесён проверенный профиль `SF.GrBy`: типизированные группы строятся при
+`GetEnumerator`, сохраняют порядок первого появления ключей и порядок элементов.
+Повторное перечисление заново читает источник; уже полученные группы сохраняют
+свои элементы. Поддержаны ключ `nil`, `NaN`, знаковые нули, пользовательские
+хеширование/равенство и копирование записей. Таблица вычисляет один хеш на ключ,
+сохраняя проверенный порядок обхода коллизий и расширения. Селектор и источник
+вычисляются один раз при создании запроса, до проверки аргументов на `nil`.
+Динамические и фиксированные массивы, списки, строки и последовательности
+проверяются эталонами оригинала; доступны выводимые и проверенные явные типы.
+Проверены `Key` через интерфейс/рефлексию и состояние типизированных перечислителей,
+включая отсутствие эффекта `Dispose` и запрет `Reset` у групп.
+Выводимый прямой `IGrouping.GetEnumerator` пока отвергается явно: оригинал
+выбирает интерфейс без параметра типа. Для типизированного результата можно
+указать `IEnumerator<T>` или предварительно привести группу к `IEnumerable<T>`.
+Сохранение `GrBy` в переменную функции отвергается, как в оригинале. Остальные
+перегрузки `GroupBy`, полная рефлексия
+созданных объектов/перечислителей и интерфейсы коллекций групп остаются в плане.
+Пример для редактора: [sf-grouping.pas](examples/sf-grouping.pas).
+Ошибки лимитов в общих помощниках `Key` и `GetEnumerator` сохраняют строку
+текущего вызова; повторное использование закрытого типа проверено регрессией.
 Интерфейсы перечисления без параметров типа, ковариантность, открытые generic-типы,
 `MakeByRefType`, полный набор метаданных провайдеров и совместимость единиц
 компиляции остаются в плане.
@@ -8389,7 +8408,7 @@ SF.Ord/OrdD and member Order/OrderDescending now return typed lazy sequences. Ea
 
 The native index sorter adapts [Microsoft Reference Source EnumerableSorter](https://github.com/microsoft/referencesource/blob/main/System.Core/System/Linq/Enumerable.cs). Its MIT notice is installed with the portable application. Original comparison traces, including singleton input, stable ties and descending order, are preserved. Record keys compare through value copies; class references keep identity. A retained slice cursor and a running flag handle source-checked recursive MoveNext and active ordered-cursor Dispose, including a Take wrapper. Existing slice opcode values remain unchanged; four ordering operands are appended, the private DefaultIfEmpty operand stays rejected, and ordinal operands require String elements in verification. No VM opcode or type-erased callback is added.
 
-Eight original positive fixtures cover 36 rows, plus a four-row source exception reference. Native checks cover invalid imports/static calls/types/arguments, bilingual nil/comparison errors, callback/infinite-source/allocation limits and malformed metadata. Complete IOrderedEnumerable runtime metadata, ThenBy/selector/comparer overloads, changing CurrentCulture, covariance, user ICollection Count/CopyTo optimizations, broader recursive disposal interactions and whole-unit interoperability remain pending. SF inventory: 142 ported-profile headers, 24 partial aliases and three pending declarations out of 169; these are profiles, not a completion percentage. SF and the full standard library remain partial.
+Eight original positive fixtures cover 36 rows, plus a four-row source exception reference. Native checks cover invalid imports/static calls/types/arguments, bilingual nil/comparison errors, callback/infinite-source/allocation limits and malformed metadata. Complete IOrderedEnumerable runtime metadata, ThenBy/selector/comparer overloads, changing CurrentCulture, covariance, user ICollection Count/CopyTo optimizations, broader recursive disposal interactions and whole-unit interoperability remain pending. SF inventory: 143 ported-profile headers, 24 partial aliases and two pending lifecycle declarations out of 169; these are profiles, not a completion percentage. SF and the full standard library remain partial.
 ### PABCSystem: console Object[] params output
 
 Write, Writeln, Print and Println now expand one exact dynamic rank-one Object[] argument through a closed typed native HIR helper. Both ordinary calls and qualified PABCSystem calls preserve the four source policies: Write concatenates values, Writeln appends a newline, Print writes the current delimiter after each value, and Println writes delimiters between values before its newline. Empty arrays preserve the corresponding empty/newline behavior. Nil arrays fail with bilingual E_NIL before output. Object(array), String[] arguments, mixed argument lists and explicit width formatting keep their ordinary one-object/formatting paths.

@@ -5539,6 +5539,26 @@ private:
         for(const auto& member:interface_contract(module_.types,sequence))type.interfaces.edit().members.push_back(member);
         module_.types.push_back(std::move(type));return static_cast<Type>(63+module_.types.size());
     }
+    ABC_PASCAL_NOINLINE Type grouping_class(Type contract,SourceLocation location){
+        const auto key=grouping_key_type(info(contract,location)),element=grouping_element_type(module_.types,info(contract,location));
+        const auto array=sequence_type(CompoundKind::array,element),sequence=sequence_type(CompoundKind::sequence,element),enumerator=enumerator_type(element);
+        for(std::size_t n=0;n<module_.types.size();++n){const auto& shape=module_.types[n];if(shape.name==grouping_class_name && shape.fields.size()==2 && shape.fields[0].type==key && shape.fields[1].type==array)return static_cast<Type>(64+n);}
+        if(module_.types.size()>=1024 || module_.routines.size()+2>256 || module_.locals.size()+4>4096)throw Error("E_LIMIT",location,"Grouping helper resource limit exceeded","Превышен лимит ресурсов помощника группировки");
+        const auto owner=static_cast<Type>(64+module_.types.size());module_.types.push_back({std::string(grouping_class_name),CompoundKind::object_class,Type::invalid,{{"$key",key,false},{"$items",array,false}}});
+        std::vector<std::size_t> methods;
+        for(unsigned slot=0;slot<2;++slot){
+            hir::RoutineBody body;body.signature.name=slot ? "$stdlib.grouping.getenumerator" : "$stdlib.grouping.key";body.signature.owner=owner;body.signature.access=MemberAccess::public_member;body.signature.result=slot ? enumerator : key;
+            const auto self=module_.locals.size();module_.locals.push_back({"$grouping_self",owner,false});lambda_locals_.insert(self);body.signature.locals.push_back(self);body.signature.parameters.push_back({self,owner,false,false,false,"self"});
+            const auto output=module_.locals.size();module_.locals.push_back({"$grouping_result",body.signature.result,false});lambda_locals_.insert(output);body.signature.locals.push_back(output);body.signature.result_local=output;
+            auto read=std::make_unique<hir::Expr>();read->kind=hir::ExprKind::local;read->type=owner;read->local=self;read->location=location;
+            auto field=std::make_unique<hir::Expr>();field->kind=hir::ExprKind::field;field->type=slot ? array : key;field->local=slot;field->location=location;field->left=std::move(read);
+            if(slot){auto items=std::make_unique<hir::Expr>();items->kind=hir::ExprKind::grouped_values;items->type=sequence;items->location=location;items->left=std::move(field);
+                field=std::make_unique<hir::Expr>();field->kind=hir::ExprKind::enumerator_call;field->type=enumerator;field->operation_type=sequence;field->local=static_cast<std::size_t>(EnumeratorMethod::get)|(static_cast<std::size_t>(enumerator)<<8U);field->location=location;field->left=std::move(items);}
+            hir::Stmt result;result.kind=hir::StmtKind::return_stmt;result.location=location;result.expression=std::move(field);body.body.statements.push_back(std::move(result));methods.push_back(module_.routines.size());module_.routines.push_back(std::move(body));
+        }
+        auto& implementations=module_.types[static_cast<unsigned>(owner)-64U].interfaces.edit().implementations;implementations.push_back({contract,methods});implementations.push_back({sequence,{methods[1]}});
+        PropertyMetadata property;property.owner=owner;property.name="key";property.display_name="Key";property.type=key;property.getter=methods[0];module_.instance_properties.push_back(std::move(property));return owner;
+    }
     ABC_PASCAL_NOINLINE Type comparison_type(CompoundKind kind,Type element) {
         if(compound(element) && info(element,{}).kind==CompoundKind::tuple)(void)object_type({});
         for(std::size_t i=0;i<module_.types.size();++i)if(module_.types[i].kind==kind && module_.types[i].element==element)return static_cast<Type>(64+i);
@@ -8289,6 +8309,26 @@ private:
         if(!reverse)arguments.push_back(convert(expression(*source.arguments.back(),callback),callback));
         auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=Type::unit;result->local=found->second;result->location=location;result->arguments=std::move(arguments);return result;
     }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_grouping(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
+        if(!imported_units_.contains("sf") || source.token.text!="grby")return {};
+        for(auto owner=result->left->type;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,source.token.text))return {};
+        if(source.arguments.size()!=1)throw Error("E_TYPE",result->location,"SF.GrBy requires one typed selector","Для SF.GrBy нужен один типизированный селектор");
+        if(fixed(result->left->type))result->left=fixed_view(std::move(result->left));
+        if(short_string(result->left->type))result->left=convert(std::move(result->left),Type::string);
+        adapt_enumerable_member(*result,"toarray");const auto location=result->location;const auto element=sequence_source(result->left->type,location).element;
+        Type expected_callback=Type::invalid;
+        if(!source.type_arguments.empty()){
+            if(source.type_arguments.size()!=2 || resolve_type(*source.type_arguments[0])!=element)throw Error("E_TYPE",location,"SF.GrBy requires matching element and key type arguments","Для SF.GrBy нужны подходящие аргументы типов элемента и ключа");
+            const auto key=resolve_type(*source.type_arguments[1]);tuple_generic_argument(key,location);expected_callback=function_type(key,{{element,false,false}},location);
+        }
+        auto value=source.arguments[0]->kind==SyntaxExprKind::lambda ? bind_lambda(*source.arguments[0],expected_callback,{element}) : expression(*source.arguments[0],expected_callback);
+        if(value->type==Type::nil && expected_callback!=Type::invalid)value=convert(std::move(value),expected_callback);
+        auto bound=library_callback_value(std::move(value));const auto signature=bound.signature;
+        if(signature.parameters.size()!=1 || signature.parameters[0].type!=element || signature.parameters[0].by_reference || signature.parameters[0].variadic || signature.result==Type::unit || signature.result==Type::nil)throw Error("E_TYPE",location,"SF.GrBy selector requires the exact input element and a known key result","Селектор SF.GrBy требует точный тип элемента и известный тип ключа");
+        if(!source.type_arguments.empty() && (source.type_arguments.size()!=2 || resolve_type(*source.type_arguments[0])!=element || resolve_type(*source.type_arguments[1])!=signature.result))throw Error("E_TYPE",location,"SF.GrBy explicit types must match its element and key","Явные типы SF.GrBy должны совпадать с типами элемента и ключа");
+        const auto contract=grouping_type(signature.result,element,location),owner=grouping_class(contract,location);(void)sequence_type(CompoundKind::array,contract);(void)enumerator_type(contract);
+        result->left=convert(std::move(result->left),sequence_type(CompoundKind::sequence,element));result->right=std::move(bound.value);result->kind=hir::ExprKind::sequence_group;result->type=sequence_type(CompoundKind::sequence,contract);result->local=static_cast<std::size_t>(owner);return std::move(result);
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_projection(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
         const auto& name=source.token.text;const bool where=name=="wh",flatten=name=="selm";
         if(!imported_units_.contains("sf") || (!where && !flatten && name!="sel"))return {};
@@ -8684,6 +8724,7 @@ private:
             if(auto combinatorics=bind_sf_combinatorics(source,result))return combinatorics;
             if(auto dictionary=bind_sf_dictionary(source,result))return dictionary;
             if(auto operation=bind_sf_array_member(source,result))return operation;
+            if(auto grouping=bind_sf_grouping(source,result))return grouping;
             if(auto projection=bind_sf_projection(source,result))return projection;
             if(auto member=bind_sf_member(source,result))return member;
             if(imported_units_.contains("sf") && source.token.text=="len" && fixed(result->left->type))
@@ -10599,6 +10640,7 @@ private:
         result.type=equals ? Type::boolean : Type::integer;
     }
     ABC_PASCAL_NOINLINE bool bind_user_interface_member(hir::Expr& result,const SyntaxExpr& source,Type expected){
+        if(compound(result.left->type) && grouping_interface_type(info(result.left->type,result.location)) && source.token.text=="getenumerator" && !(compound(expected) && info(expected,result.location).kind==CompoundKind::enumerator && info(expected,result.location).element==grouping_element_type(module_.types,info(result.left->type,result.location))))throw Error("E_UNSUPPORTED",result.location,"Inferred IGrouping.GetEnumerator requires the nongeneric enumeration interface; specify IEnumerator<T> or cast to IEnumerable<T>","Выводимый IGrouping.GetEnumerator требует интерфейс перечисления без параметра типа; укажите IEnumerator<T> или приведите к IEnumerable<T>");
         auto owner=result.left->type;if(!compound(owner))return false;auto kind=info(owner,result.location).kind;if(kind==CompoundKind::equality_comparer){if(source.token.text!="equals" && source.token.text!="gethashcode")return false;owner=comparison_type(CompoundKind::equality_comparer_interface,info(owner,result.location).element);result.left=convert(std::move(result.left),owner);kind=CompoundKind::equality_comparer_interface;}if(kind==CompoundKind::comparer){if(source.token.text!="compare")return false;owner=comparison_type(CompoundKind::comparer_interface,info(owner,result.location).element);result.left=convert(std::move(result.left),owner);kind=CompoundKind::comparer_interface;}if(kind!=CompoundKind::user_interface && kind!=CompoundKind::comparable_interface && kind!=CompoundKind::comparer_interface && kind!=CompoundKind::equatable_interface && kind!=CompoundKind::equality_comparer_interface && kind!=CompoundKind::collection_interface && kind!=CompoundKind::list_interface && kind!=CompoundKind::set_interface && kind!=CompoundKind::dictionary_interface)return false;const auto contract=interface_contract(module_.types,owner);
         std::vector<std::size_t> methods;std::optional<std::size_t> get,set;for(std::size_t i=0;i<contract.size();++i)if(contract[i].name==source.token.text){if(contract[i].kind==InterfaceMemberKind::method)methods.push_back(i);else if(contract[i].kind==InterfaceMemberKind::get)get=i;else set=i;}
         if(get || set){if(source.kind==SyntaxExprKind::member_call || !source.arguments.empty())throw Error("E_TYPE",result.location,"Interface property is not callable");result.kind=hir::ExprKind::property_access;result.type=get ? contract[*get].result : contract[*set].parameters.back().type;result.getter=get;result.setter=set;result.operation="interface";result.operation_type=owner;return true;}
@@ -11759,6 +11801,7 @@ private:
         const auto& name=source.token.text;
         const bool qualified_unit=qualified && source.left && source.left->kind==SyntaxExprKind::name && source.left->token.text=="pabcsystem" && !lookup(source.left->token);
         const bool standard_call=(source.kind==SyntaxExprKind::call && !lookup(source.token) && !routine_names_.contains(name)) || qualified_unit;
+        if(qualified && name=="grby" && imported_units_.contains("sf") && !(source.left->kind==SyntaxExprKind::name && imported_units_.contains(source.left->token.text) && !lookup(source.left->token))){auto result=std::make_unique<hir::Expr>();result->location=source.token.location;result->left=expression(*source.left);if(auto grouping=bind_sf_grouping(source,result))return grouping;}
         if(qualified && !qualified_unit && (name=="order" || name=="orderdescending" || (imported_units_.contains("sf") && (name=="ord" || name=="ordd")))
             && !(source.left->kind==SyntaxExprKind::name && imported_units_.contains(source.left->token.text) && !lookup(source.left->token))){
             auto result=std::make_unique<hir::Expr>();result->location=source.token.location;result->left=expression(*source.left);

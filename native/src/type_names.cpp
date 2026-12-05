@@ -136,6 +136,7 @@ ReflectedType reflected_value_type(const Program& program,const Value& value,Typ
             if(!current->enumerator)throw runtime_error(RuntimeError::invalid_bytecode,location);const auto& state=*current->enumerator;
             if(state.boxed)return {state.boxed->type};
             if(!state.cursor || !state.cursor->sequence)throw runtime_error(RuntimeError::invalid_bytecode,location);const auto& sequence=*state.cursor->sequence;
+            if(sequence.provider==SequenceProvider::grouped_values)throw Error("E_UNSUPPORTED",location,"Grouping enumerator metadata is not implemented","Метаданные перечислителя группировки ещё не перенесены");
             const auto variant=sequence.provider==SequenceProvider::transform ? static_cast<unsigned>(sequence.transform_method) : sequence.provider==SequenceProvider::generated ? static_cast<unsigned>(sequence.generator_method) : sequence.provider==SequenceProvider::slice ? static_cast<unsigned>(sequence.slice_method) : 0U;
             return {current->type,sequence_implementation+static_cast<unsigned>(sequence.provider)*16U+variant,sequence.source ? sequence.source->type : Type::invalid};
         }
@@ -151,6 +152,7 @@ ReflectedType reflected_value_type(const Program& program,const Value& value,Typ
         if(info.kind!=CompoundKind::sequence)return {current->type};
         if(!current->sequence)throw runtime_error(RuntimeError::invalid_bytecode,location);
         const auto& sequence=*current->sequence;
+        if(sequence.provider==SequenceProvider::grouping || sequence.provider==SequenceProvider::grouped_values)throw Error("E_UNSUPPORTED",location,"Grouping sequence metadata is not implemented","Метаданные последовательности группировки ещё не перенесены");
         if(sequence.provider==SequenceProvider::string){if(sequence.seed && std::holds_alternative<NilString>(sequence.seed->value))return {};return {Type::string};}
         if(sequence.provider==SequenceProvider::user_source){current=sequence.source;continue;}
         if(sequence.provider==SequenceProvider::ordinal_range && sequence.source)return {sequence.source->type};

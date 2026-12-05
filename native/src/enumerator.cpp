@@ -154,6 +154,7 @@ Value enumerator_invoke(Values& values,Type owner,Type payload,EnumeratorMethod 
   return values.copy(object->items[0]->value);
  }
  if(method==EnumeratorMethod::dispose){
+  if(provider==SequenceProvider::grouped_values)return false;
   if(provider==SequenceProvider::slice && ordered_slice(state.cursor->sequence->slice_method) && state.cursor->sequence->slice && state.cursor->sequence->slice->running)return false;
   if(provider==SequenceProvider::set_query && state.cursor->sequence->set_query && state.cursor->sequence->set_query->running){sequence_set_running_dispose(values,*state.cursor->sequence->set_query,options);return false;}
   if(provider==SequenceProvider::string){if(!state.disposed)state.index=state.cursor->sequence->count+1;state.disposed=true;state.available=false;return false;}

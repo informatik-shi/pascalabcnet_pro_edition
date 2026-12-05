@@ -5,6 +5,7 @@
 #include "sequence_scope.hpp"
 #include "enumerator.hpp"
 #include "sequence_set.hpp"
+#include "grouping.hpp"
 #include "interfaces.hpp"
 #include "termination.hpp"
 #include "school_ip.hpp"
@@ -146,6 +147,7 @@ std::shared_ptr<Aggregate> cursor_lease(std::shared_ptr<Aggregate> owner) {
 std::shared_ptr<Aggregate> sequence_begin(Values& values,const std::shared_ptr<Aggregate>& sequence,const ExecutionOptions& options) {
     require(sequence,values.location);
     if (!sequence->sequence) throw runtime_error(RuntimeError::invalid_bytecode,values.location);
+    if(sequence->sequence->provider==SequenceProvider::grouping)return sequence_begin(values,grouping_begin(values,sequence,options),options);
     if(sequence->sequence->provider==SequenceProvider::ordinal_range)return sequence_begin(values,ordinal_range_begin(values,sequence->type,sequence->sequence->source),options);
     reserve_state(values);
     if(sequence->sequence->provider==SequenceProvider::file_lines)return cursor_lease(file_sequence_begin(values,sequence));
@@ -217,7 +219,7 @@ std::shared_ptr<Aggregate> sequence_begin(Values& values,const std::shared_ptr<A
     if(state.provider==SequenceProvider::sorted_set)sorted_set_refresh(values,state.source,options);
     if(state.provider==SequenceProvider::hash_set || state.provider==SequenceProvider::new_set){reserve_state(values);state.count=state.source->count;state.version=state.source->version;state.hash_cursor=std::make_shared<HashSetCursor>();}
     else if(dictionary_provider(state.provider)){const auto owner=dictionary_sequence_source(state,values.location);reserve_state(values);state.count=dictionary_count(*owner);state.version=owner->version;state.hash_cursor=std::make_shared<HashSetCursor>();}
-    else if (collection_sequence(state.provider)) { state.count=state.source->items.size(); state.version=state.source->version; }
+    else if (collection_sequence(state.provider) || state.provider==SequenceProvider::grouped_values) { state.count=state.source->items.size(); state.version=state.source->version; }
     else school_ip_sequence_start(state,values.location);
     return cursor_lease(std::move(result));
 }
@@ -373,7 +375,7 @@ Value sequence_at(Values& values,const std::shared_ptr<Aggregate>& sequence,std:
     if (state.provider==SequenceProvider::partial_sum) return state.partial->total;
     if (state.provider==SequenceProvider::big_range) return state.big_range->current;
     if (state.provider==SequenceProvider::partition) return state.partition->current;
-    if (collection_sequence(state.provider)) return values.copy(state.source->items[static_cast<std::size_t>(index)]->value);
+    if (collection_sequence(state.provider) || state.provider==SequenceProvider::grouped_values) return values.copy(state.source->items[static_cast<std::size_t>(index)]->value);
     if(state.provider==SequenceProvider::sorted_set_reverse)
         return values.copy(state.source->items[state.count-1-static_cast<std::uint64_t>(index)]->value);
     if (state.provider==SequenceProvider::repeat) return values.copy(state.seed->value);

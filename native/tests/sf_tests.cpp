@@ -1,4 +1,5 @@
 #include "abc/core.hpp"
+#include "../src/grouping.hpp"
 #include <iostream>
 #include <sstream>
 #include <source_location>
@@ -10,7 +11,7 @@ template<class F> void error(F action,std::string_view code={},std::source_locat
     try{action();std::cerr<<"Missing diagnostic "<<code<<" at test line "<<location.line()<<'\n';check(false,"Expected an SF diagnostic");}
     catch(const abc::Error& failure){
         const bool valid=(code.empty() || failure.code==code) && !failure.russian.empty();
-        if(!valid)std::cerr<<"Actual diagnostic: "<<failure.code<<" "<<failure.what()<<'\n';
+        if(!valid)std::cerr<<"Actual diagnostic at test line "<<location.line()<<": "<<failure.code<<" "<<failure.what()<<'\n';
         check(valid,"Wrong or untranslated SF diagnostic");
     }
 }
@@ -565,6 +566,39 @@ int main(){
     }
     try{run("begin\nWrite(Arr(Object(1)));var missing:array of Object;\nWrite(missing);end.");check(false,"Expected reused console helper nil failure");}
     catch(const abc::Error& failure){check(failure.code=="E_NIL" && failure.location.line==3 && !failure.russian.empty(),"Cached console output helpers must retain the current external source site");}
+    error([]{run("uses SF;begin var missing:sequence of integer;missing.GrBy(x->x);end.");},"E_ARGUMENT");
+    error([]{run("uses SF;begin var selector:integer->integer;Seq(1).GrBy(selector);end.");},"E_ARGUMENT");
+    error([]{run("uses SF;begin var query:=Seq(1).GrBy(x->1 div (x-1));query.GetEnumerator;end.");},"E_DIV_ZERO");
+    error([]{run("uses SF;begin var data:=new List<integer>;data.Add(1);var query:=data.GrBy(x->begin data.Add(2);Result:=x;end);query.GetEnumerator;end.");},"E_MODIFIED");
+    error([]{run("uses SF;begin var cursor:=Seq(1).GrBy(x->x).GetEnumerator;cursor.Reset;end.");},"E_NOT_SUPPORTED");
+    error([]{run("uses SF;begin var query:=Seq(1).GrBy(x->x);query.GetType;end.");},"E_UNSUPPORTED");
+    error([]{(void)abc::compile("uses SF;begin var selector:integer->integer:=x->x;SF.GrBy(Seq(1),selector);end.");},"E_NAME");
+    error([]{(void)abc::compile("uses SF;begin Seq(1).GrBy((x,i)->x);end.");},"E_TYPE");
+    error([]{(void)abc::compile("uses SF;begin Seq(1).GrBy&<integer,string>(x->x);end.");},"E_TYPE");
+    error([]{(void)abc::compile("uses SF;begin var entry:=Seq(1).GrBy(x->x).First;var cursor:=entry.GetEnumerator;end.");},"E_UNSUPPORTED");
+    {
+        const auto program=abc::compile("uses SF;function Source:sequence of integer;begin Write('S');Result:=nil;end;function Selector:integer->integer;begin Write('F');Result:=x->x;end;begin Source().GrBy(Selector());end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");check(output.str()=="SF","GrBy must evaluate the selector factory before rejecting a nil source");
+        const auto valid=run("uses SF;var trace:string;function Source:sequence of integer;begin trace+='S';Result:=Seq(1);end;function Selector:integer->integer;begin trace+='F';Result:=x->x;end;begin var query:=Source().GrBy(Selector());Writeln(trace);end.");check(valid=="SF\n","GrBy must capture source and selector once before enumeration");
+    }
+    for(unsigned mode=0;mode<3;++mode){
+        const auto program=abc::compile("uses SF;begin var query:=SeqGen(100000,x->x).GrBy(x->x);query.GetEnumerator;end.");abc::ExecutionOptions options;
+        if(mode==0)options.instruction_limit=200;
+        if(mode==1)options.allocation_limit=64;
+        unsigned polls=0;if(mode==2)options.cancelled=[&]{return ++polls>100;};
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output,options);},mode==2 ? "E_CANCELLED" : "E_LIMIT");check(output.str().empty(),"GrBy must buffer input under execution limits before yielding");
+    }
+    for(unsigned change=0;change<3;++change){auto program=abc::compile("uses SF;begin var query:=Seq(1).GrBy(x->x);end.");bool changed=false;
+        for(auto& instruction:program.code)if(instruction.op==abc::Op::sequence_group){if(change==0)instruction.operand=0;if(change==1)instruction.operand=(instruction.operand&65535U)|(static_cast<std::size_t>(abc::Type::integer)<<16U);if(change==2)instruction.type=abc::Type::integer;changed=true;}
+        check(changed,"GrBy must expose statically verified grouping metadata");error([&]{abc::verify(program);},"E_BYTECODE");
+    }
+    {
+        const auto program=abc::compile("uses SF;\nbegin\n var first:=Seq(1).GrBy(x->x);\n var earlier:=first.First;\n var current:=Seq(2).GrBy(x->x).First;\n while True do begin\n  var key:=current.Key;\n end;\nend.");
+        for(unsigned offset=0;offset<16;++offset){abc::ExecutionOptions options;options.instruction_limit=2000+offset;std::istringstream input;std::ostringstream output;
+            try{abc::execute(program,input,output,options);check(false,"Expected grouping helper instruction limit");}
+            catch(const abc::Error& failure){check(failure.code=="E_LIMIT" && !failure.russian.empty() && failure.location.line>=6,"Cached grouping helpers must retain the current external source site");}
+        }
+    }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

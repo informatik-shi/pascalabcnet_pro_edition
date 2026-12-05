@@ -65,6 +65,7 @@
 #include "dictionary.hpp"
 #include "enumerator.hpp"
 #include "sequence_set.hpp"
+#include "grouping.hpp"
 #include "interfaces.hpp"
 #include "collection_interface.hpp"
 #include "ordinal_range.hpp"
@@ -567,6 +568,8 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
             auto fallback=pop(); const auto source=std::get<std::shared_ptr<Aggregate>>(pop());
             stack.emplace_back(sequence_default(values,instruction.type,source,std::move(fallback),options)); break;
         }
+        case Op::sequence_group:{const auto selector=std::get<std::shared_ptr<Aggregate>>(pop()),source=std::get<std::shared_ptr<Aggregate>>(pop());stack.emplace_back(grouping_sequence(values,instruction.type,static_cast<Type>(instruction.operand&65535U),source,selector,options));break;}
+        case Op::grouped_values:stack.emplace_back(sequence_create(values,instruction.type,std::get<std::shared_ptr<Aggregate>>(pop()),SequenceProvider::grouped_values));break;
         case Op::sequence_set: {
             const auto method=static_cast<SequenceSetMethod>(instruction.operand&255U);const auto policy=(instruction.operand>>8U) ? std::get<std::shared_ptr<Aggregate>>(pop()) : std::shared_ptr<Aggregate>{};
             const auto second=sequence_set_binary(method) ? std::get<std::shared_ptr<Aggregate>>(pop()) : std::shared_ptr<Aggregate>{};const auto first=std::get<std::shared_ptr<Aggregate>>(pop());
