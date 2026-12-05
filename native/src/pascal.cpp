@@ -7217,7 +7217,7 @@ private:
         const auto captured=module_.locals.size();
         module_.locals.push_back({"$bound_receiver",receiver->type,!in_routine_});
         hir::RoutineBody body;
-        body.signature.name="$bound_method_"+std::to_string(module_.routines.size());
+        body.signature.name=(info(signature.owner,location).name==vector_class_name ? "$bound_method_native_vector_" : "$bound_method_")+std::to_string(module_.routines.size());
         body.signature.result=signature.result;
         body.signature.captures.push_back(captured);
         const auto local=[&](std::string name,Type type){

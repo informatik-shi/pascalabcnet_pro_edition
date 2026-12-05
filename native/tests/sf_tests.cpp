@@ -590,6 +590,18 @@ int main(){
     error([]{(void)abc::compile("uses SF;begin var callback:()->integer:=SF.__InitModule__;end.");},"E_TYPE");
     error([]{(void)abc::compile("begin EncodeLabels(Arr('aa'));end.");},"E_NAME");
     error([]{(void)abc::compile("begin IntsToLabels(Arr(1));end.");},"E_NAME");
+    for(const auto call:{"value.Slice(-1,-1)","value.Slice(0,-1)","value.Slice(3,0)","value.Slice(1,2)","value.Head(-1)","value.Head(3)"})
+        error([&]{run("uses LinearAlgebraML;begin var value:=new Vector(Arr(1,2));"+std::string(call)+";end.");},"E_ARGUMENT");
+    error([]{run("uses LinearAlgebraML;begin var value:=new Vector(2);value.Slice(MaxInt,1);end.");},"E_BOUNDS");
+    for(const auto call:{"missing.Slice(-1,0)","missing.Head(-1)","missing.ToIntArray"})
+        error([&]{run("uses LinearAlgebraML;begin var missing:Vector;"+std::string(call)+";end.");},"E_NIL");
+    error([]{run("uses LinearAlgebraML;begin var value:=new Vector(Arr(2.0,1.5));value.ToIntArray;end.");},"E_ARGUMENT");
+    for(const auto number:{"2147483648.0","real.NaN","real.PositiveInfinity"})
+        error([&]{run("uses LinearAlgebraML;begin var value:=new Vector(Arr("+std::string(number)+"));value.ToIntArray;end.");},"E_OVERFLOW");
+    try{run("uses LinearAlgebraML;begin\nvar value:=new Vector(Arr(1.0,1.5));\nvar convert:()->array of integer:=value.ToIntArray;\nconvert();end.");check(false,"Expected saved Vector conversion failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && failure.location.line==4 && !failure.russian.empty(),"Saved Vector methods must report the external invocation site");}
+    try{run("uses LinearAlgebraML;begin\nvar value:=new Vector(1);Vector.DefaultStringFormat:='Q3';\nvar render:()->string:=value.ToString;\nWriteln(render());end.");check(false,"Expected saved Vector formatting failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_FORMAT" && failure.location.line==4 && !failure.russian.empty(),"Vector ToString must preserve the external formatting call site");}
     error([]{run("uses LinearAlgebraML;begin var missing:array of integer;var value:Vector:=missing;end.");},"E_ARGUMENT");
     error([]{run("uses LinearAlgebraML;begin var missing:array of real;Writeln(Vector(missing));end.");},"E_ARGUMENT");
     for(const auto source:{

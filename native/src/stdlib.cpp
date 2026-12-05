@@ -376,6 +376,8 @@ std::span<const Signature> signatures() {
         add("$ml_label_integer",{Type::real},Type::integer,Function::ml_label_integer);
         add("$ml_vector_nil",{Type::string},Type::unit,Function::ml_vector_nil);
         add("$ml_vector_lengths",{Type::integer,Type::integer},Type::unit,Function::ml_vector_lengths);
+        add("$vector_integer_value",{Type::real,Type::integer},Type::integer,Function::vector_integer_value);
+        add("$vector_slice_range",{Type::integer,Type::integer,Type::integer},Type::unit,Function::vector_slice_range);
         return entries;
     }();
     return catalog;
@@ -476,10 +478,25 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
-    if(function==Function::ml_label_integer){
+    if(function==Function::ml_label_integer || function==Function::vector_integer_value){
         const auto value=std::get<double>(arguments[0]);const auto integer=checked_integer(round_even(value),location);
-        if(std::abs(value-integer)>1e-12)throw Error("E_ARGUMENT",location,"Class labels must be integers","Метки классов должны быть целыми числами");
+        if(std::abs(value-integer)>1e-12){
+            if(function==Function::vector_integer_value){
+                const auto index=std::to_string(std::get<std::int32_t>(arguments[1]));const auto text=to_utf8(format_number(arguments[0],Type::real,u"G15",number_settings(context.values),location));
+                throw Error("E_ARGUMENT",location,"Vector contains non-integer value at index "+index+": "+text,"Вектор содержит нецелое значение на позиции "+index+": "+text);
+            }
+            throw Error("E_ARGUMENT",location,"Class labels must be integers","Метки классов должны быть целыми числами");
+        }
         return integer;
+    }
+    if(function==Function::vector_slice_range){
+        const auto start=std::get<std::int32_t>(arguments[0]),count=std::get<std::int32_t>(arguments[1]),length=std::get<std::int32_t>(arguments[2]);
+        if(start<0)throw Error("E_ARGUMENT",location,"Start index must be non-negative","Начальный индекс не может быть отрицательным");
+        if(count<0)throw Error("E_ARGUMENT",location,"Count must be non-negative","Количество элементов не может быть отрицательным");
+        // The original unit adds Int32 indices without overflow checking.
+        const auto end=std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(start)+static_cast<std::uint32_t>(count));
+        if(end>length){const auto details="start="+std::to_string(start)+", count="+std::to_string(count)+", length="+std::to_string(length);throw Error("E_ARGUMENT",location,"Vector slice out of range: "+details,"Срез вектора выходит за границы: "+details);}
+        return std::int32_t{0};
     }
     if(function==Function::ml_vector_nil){
         const auto name=to_utf8(std::get<std::u16string>(arguments[0]));

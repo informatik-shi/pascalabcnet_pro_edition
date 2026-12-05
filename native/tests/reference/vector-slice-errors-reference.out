@@ -1,0 +1,8 @@
+ArgumentException|Начальный индекс не может быть отрицательным
+ArgumentException|Количество элементов не может быть отрицательным
+ArgumentException|Срез вектора выходит за границы: start=3, count=0, length=2
+ArgumentException|Срез вектора выходит за границы: start=1, count=2, length=2
+IndexOutOfRangeException|Индекс находился вне границ массива.
+ArgumentException|Вектор содержит нецелое значение на позиции 1: 1.5
+NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
