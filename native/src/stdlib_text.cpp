@@ -385,7 +385,8 @@ std::optional<Value> invoke_text(Function function, std::span<const Value> argum
     case Function::parse_real: case Function::str_to_real: {
         if (arguments.size()==2 && string_text(arguments[1]).empty()) throw runtime_error(RuntimeError::decimal_separator,location);
         if (std::holds_alternative<NilString>(arguments[0])) {
-            if (function==Function::parse_real) throw runtime_error(RuntimeError::nil_reference,location);
+            if (function==Function::parse_real) throw Error("E_ARGUMENT",location,
+                "String cannot be nil (parameter: s)","Строка не может быть nil (параметр s)");
             return 0.0;
         }
         try{

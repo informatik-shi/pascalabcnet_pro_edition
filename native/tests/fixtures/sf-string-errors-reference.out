@@ -1,0 +1,9 @@
+ToI:NullReferenceException
+ToR:ArgumentNullException
+ToW:NullReferenceException
+ToIs:NullReferenceException
+ToRs:NullReferenceException
+Len:NullReferenceException
+badI:FormatException
+badR:FormatException
+arrayLen:NullReferenceException

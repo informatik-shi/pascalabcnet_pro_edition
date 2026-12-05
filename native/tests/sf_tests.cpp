@@ -71,6 +71,20 @@ int main(){
         for(auto& instruction:program.code)if(instruction.op==abc::Op::ref_local){instruction.type=abc::Type::real;changed=true;break;}
         check(changed,"Missing SF var reference");error([&]{abc::verify(program);},"E_BYTECODE");
     }
+    for(const auto name:{"ToI","ToR","ToW","ToIs","ToRs","Len"}){
+        error([&]{abc::compile("begin var s:='12';Writeln(s."+std::string(name)+");end.");});
+        error([&]{abc::compile("uses SF;begin var s:='12';Writeln(s."+std::string(name)+"(1));end.");},"E_TYPE");
+        error([&]{run("uses SF;begin var s:string:=nil;Writeln(s."+std::string(name)+");end.");},std::string_view(name)=="ToR" ? "E_ARGUMENT" : "E_NIL");
+    }
+    for(const auto source:{
+        "uses SF;begin Writeln(SF.ToI('12'));end.","uses SF;begin Writeln(ToI('12'));end.",
+        "uses SF;begin var s:='12';var f:()->integer:=s.ToI;end.",
+        "uses SF;begin var a:array[1..3] of integer;Writeln(a.Len);end.",
+        "uses SF;begin var a:=new integer[2,3];Writeln(a.Len);end.",
+        "uses SF;begin var a:array of ^integer;Writeln(a.Len);end."})error([&]{abc::compile(source);});
+    error([&]{run("uses SF;begin var a:array of integer;Writeln(a.Len);end.");},"E_NIL");
+    for(const auto name:{"ToI","ToR","ToIs","ToRs"})
+        error([&]{run("uses SF;begin var s:='bad';Writeln(s."+std::string(name)+");end.");},"E_FORMAT");
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

@@ -665,8 +665,9 @@
       "line": 140,
       "kind": "function",
       "declaration": "function ToW(Self: string): array of string; extensionmethod := Self.ToWords;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument string extensions and rank-one dynamic-array Len; UTF-16 length, short strings, known result types and nil/error distinctions; original free/qualified/saved forms and invalid generic inputs rejected",
+      "pending": "complete number-format/provider and generic overload interoperability"
     },
     {
       "line": 143,
@@ -707,29 +708,33 @@
       "line": 158,
       "kind": "function",
       "declaration": "function ToI(Self: string); extensionmethod := Self.ToInteger;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument string extensions and rank-one dynamic-array Len; UTF-16 length, short strings, known result types and nil/error distinctions; original free/qualified/saved forms and invalid generic inputs rejected",
+      "pending": "complete number-format/provider and generic overload interoperability"
     },
     {
       "line": 161,
       "kind": "function",
       "declaration": "function ToR(Self: string); extensionmethod := Self.ToReal;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument string extensions and rank-one dynamic-array Len; UTF-16 length, short strings, known result types and nil/error distinctions; original free/qualified/saved forms and invalid generic inputs rejected",
+      "pending": "complete number-format/provider and generic overload interoperability"
     },
     {
       "line": 164,
       "kind": "function",
       "declaration": "function ToIs(Self: string); extensionmethod := Self.ToIntegers;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument string extensions and rank-one dynamic-array Len; UTF-16 length, short strings, known result types and nil/error distinctions; original free/qualified/saved forms and invalid generic inputs rejected",
+      "pending": "complete number-format/provider and generic overload interoperability"
     },
     {
       "line": 167,
       "kind": "function",
       "declaration": "function ToRs(Self: string); extensionmethod := Self.ToReals;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument string extensions and rank-one dynamic-array Len; UTF-16 length, short strings, known result types and nil/error distinctions; original free/qualified/saved forms and invalid generic inputs rejected",
+      "pending": "complete number-format/provider and generic overload interoperability"
     },
     {
       "line": 169,
@@ -742,15 +747,17 @@
       "line": 172,
       "kind": "function",
       "declaration": "function Len(Self: string): integer; extensionmethod := Self.Length;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument string extensions and rank-one dynamic-array Len; UTF-16 length, short strings, known result types and nil/error distinctions; original free/qualified/saved forms and invalid generic inputs rejected",
+      "pending": "complete number-format/provider and generic overload interoperability"
     },
     {
       "line": 175,
       "kind": "function",
       "declaration": "function Len<T>(Self: array of T): integer; extensionmethod := Self.Length;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "zero-argument string extensions and rank-one dynamic-array Len; UTF-16 length, short strings, known result types and nil/error distinctions; original free/qualified/saved forms and invalid generic inputs rejected",
+      "pending": "complete number-format/provider and generic overload interoperability"
     },
     {
       "line": 178,

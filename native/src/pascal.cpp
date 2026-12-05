@@ -7965,10 +7965,31 @@ private:
             }
             if(enum_static_member(*result,source))break;
             if(!result->left)result->left=expression(*source.left);
+            if(imported_units_.contains("sf") && source.token.text=="len" && fixed(result->left->type))
+                throw Error("E_TYPE",result->location,"SF.Len requires a dynamic array or String","Для SF.Len нужен динамический массив или String");
             if(fixed(result->left->type)&&source.token.text=="clone"){if(!source.arguments.empty())throw Error("E_TYPE",result->location,"Fixed array Clone takes no arguments");const auto owner=result->left->type;std::vector<std::unique_ptr<hir::Expr>> args;args.push_back(std::move(result->left));return fixed_expression(owner,FixedMethod::copy_value,std::move(args),result->location);}
             if(fixed(result->left->type)&&source.token.text!="gettype"&&source.token.text!="tostring"&&source.token.text!="equals"&&source.token.text!="gethashcode")result->left=fixed_view(std::move(result->left));
             if (short_string(result->left->type)) result->left=convert(std::move(result->left),Type::string);
             adapt_enumerable_member(*result,source.token.text);const auto receiver=result->left->type;
+            if(imported_units_.contains("sf") && receiver==Type::string
+                && (source.token.text=="toi" || source.token.text=="tor" || source.token.text=="tow"
+                    || source.token.text=="tois" || source.token.text=="tors" || source.token.text=="len")){
+                if(!source.arguments.empty())throw Error("E_TYPE",result->location,"SF string conversion takes no arguments","Строковое преобразование SF не принимает аргументов");
+                result->arguments.push_back(std::move(result->left));result->kind=hir::ExprKind::call;
+                const auto name=source.token.text=="toi" ? "tointeger" : source.token.text=="tor" ? "toreal"
+                    : source.token.text=="tow" ? "towords" : source.token.text=="tois" ? "tointegers"
+                    : source.token.text=="tors" ? "toreals" : "$string_length";
+                if(source.token.text=="tow" || source.token.text=="tois" || source.token.text=="tors")
+                    (void)bind_string_array(*result,name,"pabcsystem");
+                else if(!bind_string_read(*result,name,"pabcsystem",true))bind_builtin(*result,name,"pabcsystem");
+                return result;
+            }
+            if(imported_units_.contains("sf") && source.token.text=="len" && compound(receiver)
+                && info(receiver,result->location).kind==CompoundKind::array && info(receiver,result->location).rank==1){
+                if(!source.arguments.empty())throw Error("E_TYPE",result->location,"SF.Len takes no arguments","SF.Len не принимает аргументов");
+                tuple_generic_argument(info(receiver,result->location).element,result->location);
+                result->kind=hir::ExprKind::length;result->type=Type::integer;result->local=1;return result;
+            }
             if(imported_units_.contains("sf") && receiver==Type::integer && (source.token.text=="d" || source.token.text=="nd")){
                 if(source.kind!=SyntaxExprKind::member_call || source.arguments.size()!=1)
                     throw Error("E_TYPE",result->location,"SF divisibility requires one Integer argument","Для проверки делимости SF нужен один аргумент integer");

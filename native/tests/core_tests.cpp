@@ -3961,7 +3961,7 @@ void string_cursor_input() {
     result("begin Writeln('42'.IsInteger,' ','bad'.IsInteger(),' ','1.5'.IsReal,' ','1,5'.IsReal()); var s:string:=nil; Writeln(s.IsReal,' ',StrToReal(s)); end.","True False True False\nFalse 0\n");
     result("function ToInteger(s:string):integer; begin Result:=99; end; begin Writeln(ToInteger('7'),' ','42'.ToInteger,' ',PABCSystem.ToInteger('7')); end.","99 42 7\n");
     result("begin var s:=#8195'🌍 x'; var p:=0; Writeln(s.ReadWord(p),' ',p); Writeln(s.ReadWord(p),' ',p); end.","🌍 3\nx 5\n");
-    runtime_error("begin var s:string:=nil; s.ToReal; end.","E_NIL");
+    runtime_error("begin var s:string:=nil; s.ToReal; end.","E_ARGUMENT");
     runtime_error("begin var s:string:=nil; s.IsInteger; end.","E_NIL");
     runtime_error("begin ToReal('bad'); end.","E_FORMAT");
     runtime_error("begin var s:='bad'; var p:=0; s.ReadReal(p); end.","E_FORMAT");
