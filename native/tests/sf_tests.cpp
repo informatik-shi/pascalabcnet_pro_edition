@@ -590,6 +590,23 @@ int main(){
     error([]{(void)abc::compile("uses SF;begin var callback:()->integer:=SF.__InitModule__;end.");},"E_TYPE");
     error([]{(void)abc::compile("begin EncodeLabels(Arr('aa'));end.");},"E_NAME");
     error([]{(void)abc::compile("begin IntsToLabels(Arr(1));end.");},"E_NAME");
+    for(const auto call:{"value.Apply(nil)","value.SubvectorBy(nil)"})
+        error([&]{run("uses LinearAlgebraML;begin var value:=new Vector(Arr(1,2));"+std::string(call)+";end.");},"E_NIL");
+    error([]{run("uses LinearAlgebraML;begin var value:=new Vector(Arr(1,2));value.SubvectorBy(Arr(-1));end.");},"E_BOUNDS");
+    error([]{run("uses LinearAlgebraML;begin var value:=new Vector(Arr(1,2));var predicate:real->boolean;var query:=value.Indices(predicate);query.ToArray;end.");},"E_NIL");
+    error([]{run("uses LinearAlgebraML;begin var value:Vector;var predicate:real->boolean;value.Indices(predicate);end.");},"E_NIL");
+    check(run("uses LinearAlgebraML;begin var value:=new Vector(0);var predicate:real->boolean;Writeln(value.Indices(predicate).ToArray.Length);end.")=="0\n","Empty Vector indices must not invoke a nil predicate");
+    for(const auto statement:{"value.Apply(x->true)","value.Indices((x,i,j)->true)","value.SubvectorBy(Arr(1.0))"})
+        error([&]{(void)abc::compile("uses LinearAlgebraML;begin var value:=new Vector(1);"+std::string(statement)+";end.");},"E_TYPE");
+    for(bool indexed:{false,true})for(bool cancelled:{false,true}){
+        const auto callback=indexed ? "value.Indices(x->begin Write('C');while True do begin end;Result:=true;end).ToArray" : "value.Apply(x->begin Write('C');while True do begin end;Result:=x;end)";
+        const auto program=abc::compile("uses LinearAlgebraML;begin var value:=new Vector(Arr(1));"+std::string(callback)+";end.");
+        abc::ExecutionOptions options;options.instruction_limit=1000;std::istringstream input;std::ostringstream output;
+        if(cancelled)options.cancelled=[&]{return !output.str().empty();};
+        error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="C","Vector callback resource checks must run after entering the user callback");
+    }
+    try{run("uses LinearAlgebraML;\nfunction Explode(x:real):real;\nbegin Result:=1 div Round(x-x);end;\nbegin var value:=new Vector(Arr(1));value.Apply(Explode);end.");check(false,"Expected Vector callback error");}
+    catch(const abc::Error& failure){check(failure.code=="E_DIV_ZERO" && failure.location.line==3 && !failure.russian.empty(),"User Vector callbacks must preserve their own source location");}
     for(const auto call:{"value.Slice(-1,-1)","value.Slice(0,-1)","value.Slice(3,0)","value.Slice(1,2)","value.Head(-1)","value.Head(3)"})
         error([&]{run("uses LinearAlgebraML;begin var value:=new Vector(Arr(1,2));"+std::string(call)+";end.");},"E_ARGUMENT");
     error([]{run("uses LinearAlgebraML;begin var value:=new Vector(2);value.Slice(MaxInt,1);end.");},"E_BOUNDS");

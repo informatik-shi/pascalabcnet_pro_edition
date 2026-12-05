@@ -7,9 +7,11 @@ struct VectorBinding {
     Type owner=Type::invalid;
     std::vector<std::size_t> constructors;
     std::map<std::string,std::size_t> methods;
+    std::map<std::string,std::vector<std::size_t>> additional_overloads;
     std::vector<PropertyMetadata> properties,static_properties;
 };
-VectorBinding make_vector_binding(hir::Module&,Type owner,Type reals,Type integers,Type builder,SourceLocation);
+struct VectorCallbackTypes {Type transform,predicate,indexed_predicate,indices;};
+VectorBinding make_vector_binding(hir::Module&,Type owner,Type reals,Type integers,Type builder,VectorCallbackTypes,SourceLocation);
 std::map<std::string,std::size_t> make_ml_vector_binding(hir::Module&,Type owner,Type reals,Type integers,
     std::size_t integer_constructor,std::size_t clone,SourceLocation);
 }

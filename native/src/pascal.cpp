@@ -795,9 +795,10 @@ private:
                         "Tuple arities above seven require nested Rest tuples","Кортежи более семи элементов требуют вложенного Rest");
                     result->fields.emplace_back(result->token,type_syntax());
                 }while(accept(","));expect(">");
-            }else if (result->kind=="func" || result->kind=="func0" || result->kind=="func2" || result->kind=="func3"
+            }else if ((result->kind=="func" || result->kind=="func0" || result->kind=="func2" || result->kind=="func3"
                 || result->kind=="action" || result->kind=="action0" || result->kind=="action2" || result->kind=="action3"
-                || result->kind=="predicate" || result->kind=="predicate2" || result->kind=="predicate3") {
+                || result->kind=="predicate" || result->kind=="predicate2" || result->kind=="predicate3")
+                && (is("<") || result->kind=="action0" || (result->system_qualified && result->kind=="action"))) {
                 result->named=false;
                 if (result->kind!="action0" && !(result->system_qualified && result->kind=="action" && !is("<"))) {
                     expect("<");
@@ -2882,11 +2883,17 @@ private:
         if(!source_signatures_ready_ || vector_binding_ready_)return;
         vector_binding_ready_=true;
         const auto reals=sequence_type(CompoundKind::array,Type::real),integers=sequence_type(CompoundKind::array,Type::integer),builder=string_builder_type(location);(void)object_type(location);
-        const auto first=module_.locals.size();auto binding=make_vector_binding(module_,*vector_type_,reals,integers,builder,location);const auto owner=binding.owner;
+        const VectorCallbackTypes callbacks{
+            function_type(Type::real,{{Type::real,false,false}},location),
+            function_type(Type::boolean,{{Type::real,false,false}},location),
+            function_type(Type::boolean,{{Type::real,false,false},{Type::integer,false,false}},location),
+            sequence_type(CompoundKind::sequence,Type::integer)};
+        const auto first=module_.locals.size();auto binding=make_vector_binding(module_,*vector_type_,reals,integers,builder,callbacks,location);const auto owner=binding.owner;
         static_class_indices_[owner]=module_.static_classes.size()-1;
         for(auto n=first;n<module_.locals.size();++n)if(!module_.locals[n].global)lambda_locals_.insert(n);
         class_constructors_[owner]=binding.constructors[0];class_constructor_overloads_[owner]=binding.constructors;
         for(const auto& [name,id]:binding.methods){class_methods_[owner][name]=id;class_method_overloads_[owner][name].push_back(id);}
+        for(const auto& [name,ids]:binding.additional_overloads){auto& overloads=class_method_overloads_[owner][name];overloads.insert(overloads.end(),ids.begin(),ids.end());}
         for(const auto& property:binding.properties){class_properties_[owner][property.name]={property.type,property.getter,property.setter,property.indices,property.default_indexer};module_.instance_properties.push_back(property);}
         // The original compiler lowers this Pascal static property to methods;
         // System.Type.GetProperties does not expose a CLR property for it.
@@ -6653,7 +6660,7 @@ private:
         const auto count=source.arguments.size();
         candidates.erase(std::remove_if(candidates.begin(),candidates.end(),[&](const auto& option){return count<option.required||(!(option.parameters.size()&&option.parameters.back().variadic)&&count>option.parameters.size());}),candidates.end());
         const auto parameter=[&](const MethodOverload& option,std::size_t i){auto p=option.parameters[std::min(i,option.parameters.size()-1)];if(p.variadic){p.type=info(p.type,source.token.location).element;p.variadic=false;}return p;};
-        for(std::size_t i=0;i<count;++i)if(source.arguments[i]->kind==SyntaxExprKind::lambda)candidates.erase(std::remove_if(candidates.begin(),candidates.end(),[&](const auto& option){return !callable_type(parameter(option,i).type);}),candidates.end());
+        for(std::size_t i=0;i<count;++i)if(source.arguments[i]->kind==SyntaxExprKind::lambda)candidates.erase(std::remove_if(candidates.begin(),candidates.end(),[&](const auto& option){const auto type=parameter(option,i).type;return !callable_type(type) || info(type,source.token.location).parameters.size()!=source.arguments[i]->lambda->parameters.size();}),candidates.end());
         if(candidates.empty())throw no_match();
         for(std::size_t i=0;i<count;++i){auto context=parameter(candidates.front(),i).type;for(const auto& option:candidates)if(parameter(option,i).type!=context)context=Type::invalid;arguments.push_back(expression(*source.arguments[i],context));}
         const auto actual_parameter=[&](const MethodOverload& option,std::size_t i){if(i+1==option.parameters.size()&&count==option.parameters.size()&&option.parameters.back().variadic&&(arguments[i]->type==option.parameters.back().type||arguments[i]->type==Type::nil))return option.parameters.back();return parameter(option,i);};
