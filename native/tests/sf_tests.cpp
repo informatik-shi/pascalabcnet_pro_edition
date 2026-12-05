@@ -167,6 +167,29 @@ int main(){
     error([&]{run("uses SF,System;type C=class(IComparable<C>) public function CompareTo(other:C):integer:=0;end;begin var values:=new C[2];values[0]:=new C;Writeln(values.IMin);end.");},"E_NIL");
     try{run("uses SF;begin\nvar values:=Arr(1);var first:=values.IMin;\nvalues:=new integer[0];Writeln(values.IMin);end.");check(false,"Expected reused extrema helper failure");}
     catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && failure.location.line==3 && !failure.russian.empty(),"Cached extrema helpers must retain the current external source location");}
+    for(const auto name:{"IndexMin","IndexMax","LastIndexMin","LastIndexMax"}){
+        for(const auto container:{"array of integer","List<integer>"})
+            error([&]{run("begin var values:"+std::string(container)+";Writeln(values."+name+");end.");},"E_NIL");
+        for(const auto factory:{"new integer[0]","new List<integer>"})
+            error([&]{run("begin var values:="+std::string(factory)+";Writeln(values."+name+"(-1));end.");},"E_ARGUMENT");
+        for(const auto factory:{"Arr(1,2)","new List<integer>(Arr(1,2))"})for(int index:{-1,2})
+            error([&]{run("begin var values:="+std::string(factory)+";Writeln(values."+name+"("+std::to_string(index)+"));end.");},"E_RANGE");
+        for(const auto factory:{"Arr(1,2)","new List<integer>(Arr(1,2))"})
+            error([&]{abc::compile("begin var values:="+std::string(factory)+";Writeln(values."+name+"(0,1));end.");},"E_TYPE");
+    }
+    for(const auto name:{"IndexMin","IndexMax"})for(const auto factory:{"words","new List<string>(words)"})
+        error([&]{run("uses SF;begin var words:=new string[2];words[0]:='a';words[1]:=nil;var values:="+std::string(factory)+";Writeln(values."+name+");end.");},"E_NIL");
+    for(const auto name:{"LastIndexMin","LastIndexMax"})for(const auto factory:{"words","new List<string>(words)"})
+        error([&]{run("uses SF;begin var words:=new string[2];words[1]:='a';words[0]:=nil;var values:="+std::string(factory)+";Writeln(values."+name+");end.");},"E_NIL");
+    for(const auto name:{"IMin","IMax"})
+        error([&]{run("uses SF;begin var words:=new string[2];words[0]:='a';words[1]:=nil;Writeln(words."+std::string(name)+");end.");},"E_NIL");
+    for(const auto name:{"IndexMin","IndexMax","LastIndexMin","LastIndexMax"})
+        error([&]{abc::compile("begin var values:=new List<Object>;Writeln(values."+std::string(name)+");end.");},"E_TYPE");
+    {
+        const auto program=abc::compile("uses System;type C=class(IComparable<C>) public function CompareTo(other:C):integer;begin while True do begin end;end;end;begin var values:=new List<C>;values.Add(new C);values.Add(new C);Writeln(values.LastIndexMin);end.");
+        abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"List comparison callback limits must precede output");
+    }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

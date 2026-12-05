@@ -7734,8 +7734,9 @@ private:
         ini_expression(*result,ini,IniMethod::initialize);
         return result;
     }
-    ABC_PASCAL_NOINLINE std::size_t array_extrema_routine(Type array,bool maximum,SourceLocation location){
-        const auto key=std::pair{array,maximum};if(const auto found=array_extrema_routines_.find(key);found!=array_extrema_routines_.end())return found->second;
+    ABC_PASCAL_NOINLINE std::size_t array_extrema_routine(Type array,bool maximum,bool reverse,bool default_start,SourceLocation location){
+        const auto key=std::tuple{array,maximum,reverse,default_start};if(const auto found=array_extrema_routines_.find(key);found!=array_extrema_routines_.end())return found->second;
+        const bool list=info(array,location).kind==CompoundKind::list;
         const auto element=info(array,location).element;tuple_generic_argument(element,location);
         bool builtin=scalar(element);if(compound(element)){
             const auto native=info(element,location).native_record;
@@ -7752,9 +7753,9 @@ private:
                 if(implementation.target==contract && !implementation.routines.empty())record_method=implementation.routines[0];
             if(!record_method)throw Error("E_TYPE",location,"Missing record CompareTo implementation","Не найдена реализация CompareTo записи");
         }
-        if(module_.routines.size()>=256 || module_.locals.size()+8>4096)throw Error("E_LIMIT",location,
+        if(module_.routines.size()>=256 || module_.locals.size()+9>4096)throw Error("E_LIMIT",location,
             "Array extrema helper limit exceeded","Превышен лимит оболочек индексов крайних элементов");
-        hir::RoutineBody helper;helper.signature.name=std::string("$stdlib.array_index_")+(maximum ? "max_" : "min_")+std::to_string(static_cast<unsigned>(array));helper.signature.result=Type::integer;
+        hir::RoutineBody helper;helper.signature.name=std::string("$stdlib.")+(list ? "list_" : "array_")+(reverse ? "last_index_" : "index_")+(maximum ? "max_" : "min_")+(default_start ? "default_" : "")+std::to_string(static_cast<unsigned>(array));helper.signature.result=Type::integer;
         const auto local=[&](Type type){const auto slot=module_.locals.size();module_.locals.push_back({"$extrema_value",type,false});helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;};
         const auto read=[&](std::size_t slot){auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::local;value->type=module_.locals[slot].type;value->local=slot;value->location=location;return value;};
         const auto integer=[&](std::int32_t number){auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::literal;value->type=Type::integer;value->value=number;value->location=location;return value;};
@@ -7764,7 +7765,8 @@ private:
         helper.signature.parameters={{self,array,false},{start,Type::integer,false}};helper.signature.result_local=best;
         const auto item=[&](std::size_t slot){auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::index;value->type=element;value->location=location;value->left=read(self);value->right=read(slot);return value;};
         auto size=std::make_unique<hir::Expr>();size->kind=hir::ExprKind::length;size->type=Type::integer;size->local=1;size->left=read(self);size->location=location;helper.body.statements.push_back(assign(length,std::move(size)));
-        hir::Stmt validate;validate.kind=hir::StmtKind::call;validate.location=location;validate.expression=std::make_unique<hir::Expr>();validate.expression->kind=hir::ExprKind::call;validate.expression->location=location;validate.expression->arguments.push_back(read(length));validate.expression->arguments.push_back(read(start));bind_builtin(*validate.expression,"$array_extrema_bounds","pabcsystem");helper.body.statements.push_back(std::move(validate));
+        if(reverse && default_start)helper.body.statements.push_back(assign(start,binary("-",read(length),integer(1))));
+        hir::Stmt validate;validate.kind=hir::StmtKind::call;validate.location=location;validate.expression=std::make_unique<hir::Expr>();validate.expression->kind=hir::ExprKind::call;validate.expression->location=location;validate.expression->arguments.push_back(read(length));validate.expression->arguments.push_back(read(start));bind_builtin(*validate.expression,list ? "$list_extrema_bounds" : "$array_extrema_bounds","pabcsystem");helper.body.statements.push_back(std::move(validate));
         helper.body.statements.push_back(assign(best,read(start)));helper.body.statements.push_back(assign(saved,item(start)));
         std::optional<std::size_t> comparer;Type comparer_contract=Type::invalid;
         if(builtin){
@@ -7772,26 +7774,40 @@ private:
             auto policy=std::make_unique<hir::Expr>();policy->kind=hir::ExprKind::comparer_create;policy->type=owner;policy->location=location;helper.body.statements.push_back(assign(*comparer,convert(std::move(policy),comparer_contract)));
         }
         auto compare=std::make_unique<hir::Expr>();compare->location=location;compare->type=Type::integer;
-        if(record_method){compare->kind=hir::ExprKind::user_call;compare->local=*record_method;compare->arguments.push_back(item(counter));compare->arguments.push_back(read(saved));}
+        std::optional<std::size_t> candidate;
+        if(record_method){
+            if(list)candidate=local(element);
+            compare->kind=hir::ExprKind::user_call;compare->local=*record_method;compare->arguments.push_back(candidate ? read(*candidate) : item(counter));compare->arguments.push_back(read(saved));
+        }
         else{
             compare->kind=hir::ExprKind::interface_call;compare->operation_type=builtin ? comparer_contract : contract;compare->local=0;
             if(builtin){compare->left=read(*comparer);compare->arguments.push_back(item(counter));}
             else compare->left=convert(item(counter),contract);
             compare->arguments.push_back(read(saved));
         }
+        if(element==Type::string){
+            auto guard=std::make_unique<hir::Expr>();guard->kind=hir::ExprKind::require_target;guard->type=element;guard->local=1;guard->left=item(counter);guard->location=location;
+            auto checked=std::make_unique<hir::Expr>();checked->kind=hir::ExprKind::evaluate_then;checked->type=Type::integer;checked->location=location;checked->left=std::move(guard);checked->right=std::move(compare);compare=std::move(checked);
+        }
         hir::Stmt choose;choose.kind=hir::StmtKind::conditional;choose.location=location;choose.expression=binary(maximum ? ">" : "<",std::move(compare),integer(0));choose.body=std::make_unique<hir::Stmt>();choose.body->statements.push_back(assign(best,read(counter)));choose.body->statements.push_back(assign(saved,item(counter)));
-        hir::Stmt loop;loop.kind=hir::StmtKind::for_loop;loop.location=location;loop.local=bound;loop.target=read(counter);loop.statements.push_back(assign(counter,binary("+",read(start),integer(1))));loop.statements.push_back(assign(bound,binary("-",read(length),integer(1))));loop.body=std::make_unique<hir::Stmt>(std::move(choose));helper.body.statements.push_back(std::move(loop));
+        hir::Stmt loop;loop.kind=hir::StmtKind::for_loop;loop.location=location;loop.newline=reverse;loop.local=bound;loop.target=read(counter);loop.statements.push_back(assign(counter,binary(reverse ? "-" : "+",read(start),integer(1))));loop.statements.push_back(assign(bound,reverse ? integer(0) : binary("-",read(length),integer(1))));loop.body=std::make_unique<hir::Stmt>();
+        if(candidate)loop.body->statements.push_back(assign(*candidate,item(counter)));
+        loop.body->statements.push_back(std::move(choose));helper.body.statements.push_back(std::move(loop));
         hir::Stmt finish;finish.kind=hir::StmtKind::return_stmt;finish.location=location;finish.expression=read(best);helper.body.statements.push_back(std::move(finish));
         const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));array_extrema_routines_.emplace(key,id);return id;
     }
     std::unique_ptr<hir::Expr> bind_array_extrema(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
         const auto& name=source.token.text;const bool short_name=name=="imin" || name=="imax";
-        if((!short_name && name!="indexmin" && name!="indexmax") || (short_name && !imported_units_.contains("sf")))return {};
+        const bool reverse=name=="lastindexmin" || name=="lastindexmax";
+        if((!short_name && !reverse && name!="indexmin" && name!="indexmax") || (short_name && !imported_units_.contains("sf")))return {};
         for(auto owner=result->left->type;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,name))return {};
         const auto array=result->left->type;
-        if(!compound(array) || info(array,result->location).kind!=CompoundKind::array || info(array,result->location).rank!=1)return {};
+        if(!compound(array))return {};
+        const auto& container=info(array,result->location);
+        if(container.kind!=CompoundKind::list && (container.kind!=CompoundKind::array || container.rank!=1))return {};
+        if(short_name && container.kind==CompoundKind::list)return {};
         if(source.arguments.size()>(short_name ? 0U : 1U))throw Error("E_TYPE",result->location,"Wrong array extrema argument count","Неверное число аргументов индексов крайних элементов");
-        const auto id=array_extrema_routine(array,name=="imax" || name=="indexmax",result->location);
+        const auto id=array_extrema_routine(array,name=="imax" || name=="indexmax" || name=="lastindexmax",reverse,reverse && source.arguments.empty(),result->location);
         result->arguments.push_back(std::move(result->left));
         if(source.arguments.empty()){auto start=std::make_unique<hir::Expr>();start->kind=hir::ExprKind::literal;start->type=Type::integer;start->value=std::int32_t{0};start->location=result->location;result->arguments.push_back(std::move(start));}
         else result->arguments.push_back(convert(expression(*source.arguments.front()),Type::integer));
@@ -13848,7 +13864,7 @@ private:
     std::set<const SyntaxExpr*> inherited_constructor_calls_;
     std::map<std::size_t,std::size_t> builtin_routines_;
     std::map<std::string,std::size_t> console_input_routines_;
-    std::map<std::pair<Type,bool>,std::size_t> array_extrema_routines_;
+    std::map<std::tuple<Type,bool,bool,bool>,std::size_t> array_extrema_routines_;
     std::map<std::pair<Type,std::string>,std::size_t> floating_predicate_routines_;
     std::map<Type,std::size_t> client_server_routines_;
     std::map<Type,std::size_t> benchmark_routines_;

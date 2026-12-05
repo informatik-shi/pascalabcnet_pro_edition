@@ -361,6 +361,7 @@ std::span<const Signature> signatures() {
                 add("$subrange_integer_cast",{source},target,Function::subrange_integer_cast);
         }
         add("$array_extrema_bounds",{Type::integer,Type::integer},Type::unit,Function::array_extrema_bounds);
+        add("$list_extrema_bounds",{Type::integer,Type::integer},Type::unit,Function::array_extrema_bounds);
         return entries;
     }();
     return catalog;
@@ -463,7 +464,10 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     const auto function = signature.function;
     if(function==Function::array_extrema_bounds){
         const auto length=std::get<std::int32_t>(arguments[0]),index=std::get<std::int32_t>(arguments[1]);
-        if(!length)throw Error("E_ARGUMENT",location,"Array cannot be empty","Массив не может быть пустым");
+        if(!length){
+            const bool list=signature.name=="$list_extrema_bounds";
+            throw Error("E_ARGUMENT",location,list ? "List cannot be empty" : "Array cannot be empty",list ? "Список не может быть пустым" : "Массив не может быть пустым");
+        }
         if(index<0 || index>=length)throw runtime_error(RuntimeError::array_search_index,location);
         return false;
     }
