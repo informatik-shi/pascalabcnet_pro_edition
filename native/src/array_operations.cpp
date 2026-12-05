@@ -1,5 +1,6 @@
 #include "array_operations.hpp"
 #include "equality.hpp"
+#include "value_hash.hpp"
 #include <array>
 
 namespace abc {
@@ -46,8 +47,21 @@ Value array_operation(Values& values,Type array,Type result_type,ArrayOperation 
         if (method==ArrayOperation::equal_matrix && (source->rows!=other->rows || source->columns!=other->columns)) return false;
         if (source->items.size()!=other->items.size()) return false;
         // ArrEqual has no identity shortcut: it still visits a shared array.
+        ValueHashWork equality_work{values,options};
+        const auto element=type_info(values.program,array).element;
+        const bool record=compound(element) && type_info(values.program,element).kind==CompoundKind::record;
         for (std::size_t i=0;i<source->items.size();++i) {
-            work(values,used,options); if (!values.equal(source->items[i]->value,other->items[i]->value)) return false;
+            work(values,used,options);
+            const auto& left=source->items[i]->value;const auto& right=other->items[i]->value;
+            if(method==ArrayOperation::equal_array){
+                const bool missing=equality_nil(left),other_missing=equality_nil(right);
+                if(missing || other_missing){if(missing!=other_missing)return false;continue;}
+                // Generic Pascal equality uses Object.Equals: shared reference
+                // elements bypass overrides; raw value records are boxed copies.
+                if(!record && std::holds_alternative<std::shared_ptr<Aggregate>>(left) && values.equal(left,right))continue;
+                if(record){if(!value_equal(equality_work,values.copy(left),values.copy(right)))return false;}
+                else if(!value_equal(equality_work,left,right))return false;
+            }else if(!values.equal(left,right))return false;
         }
         return true;
     }

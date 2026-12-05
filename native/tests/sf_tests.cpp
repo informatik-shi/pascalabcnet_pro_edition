@@ -133,6 +133,21 @@ int main(){
         abc::ExecutionOptions options;options.instruction_limit=40;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Average limit must precede output");
     }
+    error([&]{run("uses SF;begin var values:array of integer;var result:=values.Cnt;end.");},"E_ARGUMENT");
+    for(const auto source:{
+        "uses SF;begin var values:=Arr(1,2);Writeln(values.Cnt(1));end.",
+        "uses SF;begin var values:=Arr(1,2);Writeln(values.Cnt(x->x>0));end."})error([&]{abc::compile(source);},"E_UNSUPPORTED");
+    for(const auto source:{
+        "uses SF;begin var values:array[1..3] of integer;Writeln(values.H);end.",
+        "uses SF;begin var values:array[1..3] of integer;Writeln(values.Eq(Arr(0,0,0)));end.",
+        "uses SF;begin var values:array[1..3] of integer;Writeln(Arr(0,0,0).Eq(values));end.",
+        "uses SF;begin var values:=Arr(1,2);Writeln(values.H(1));end.",
+        "uses SF;begin var values:=Arr(1,2);Writeln(values.Eq(Arr(1.0,2.0)));end."})error([&]{abc::compile(source);},"E_TYPE");
+    {
+        const auto program=abc::compile("uses SF;type C=class public function Equals(other:Object):boolean;override;begin while True do begin end;end;end;begin var first:=new C;var second:=new C;Writeln(Arr(first).Eq(Arr(second)));end.");
+        abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Eq callback limits must precede output");
+    }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

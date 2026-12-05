@@ -7747,11 +7747,26 @@ private:
         const auto& name=source.token.text;
         const bool conversion=name=="toa" || name=="tol" || name=="tohs" || name=="toss" || name=="dst";
         const bool average=name=="av";
-        if(!imported_units_.contains("sf") || (!conversion && !average && name!="tos" && name!="jts" && name!="str" && name!="concat"))return {};
+        const bool count=name=="cnt",high=name=="h",equal=name=="eq";
+        if(!imported_units_.contains("sf") || (!conversion && !average && !count && !high && !equal && name!="tos" && name!="jts" && name!="str" && name!="concat"))return {};
         const auto receiver=result->left->type;
         for(auto owner=receiver;compound(owner);owner=class_parent(module_.types,owner))
             if(declared_member(owner,name))return {};
-        if(conversion || average){
+        if(high || equal){
+            if(!compound(receiver) || info(receiver,result->location).kind!=CompoundKind::array || info(receiver,result->location).rank!=1)
+                throw Error("E_TYPE",result->location,"SF array operation requires a rank-one dynamic array","Операция массива SF требует одномерный динамический массив");
+            tuple_generic_argument(info(receiver,result->location).element,result->location);
+            if(source.arguments.size()!=(equal ? 1U : 0U))throw Error("E_TYPE",result->location,
+                "Wrong SF array operation argument count","Неверное число аргументов операции массива SF");
+            if(high){result->kind=hir::ExprKind::array_high;result->type=Type::integer;return std::move(result);}
+            auto other=expression(*source.arguments.front(),receiver);
+            if(fixed(other->type))throw Error("E_TYPE",result->location,"SF.Eq requires a dynamic second array","Второй массив SF.Eq должен быть динамическим");
+            result->arguments.push_back(std::move(result->left));result->arguments.push_back(convert(std::move(other),receiver));
+            result->kind=hir::ExprKind::array_operation;result->operation_type=receiver;result->type=Type::boolean;result->local=static_cast<unsigned>(ArrayOperation::equal_array);return std::move(result);
+        }
+        if(conversion || average || count){
+            if(count && !source.arguments.empty())throw Error("E_UNSUPPORTED",result->location,
+                "SF.Cnt overloads with arguments are not ported yet","Перегрузки SF.Cnt с аргументами ещё не перенесены");
             if(!source.arguments.empty())throw Error("E_TYPE",result->location,"SF sequence conversion takes no arguments","Преобразование последовательности SF не принимает аргументов");
             if(fixed(receiver))result->left=fixed_view(std::move(result->left));
             if(short_string(receiver))result->left=convert(std::move(result->left),Type::string);
@@ -7764,7 +7779,7 @@ private:
             if(name=="toss")return sorted_set_expression(sequence_type(CompoundKind::sorted_set,element),SortedSetMethod::construct_source,std::move(result->arguments),result->location);
             if(average)(void)bind_sequence_numeric(*result,"average","pabcsystem");
             else if(name=="dst")(void)bind_sequence_set(*result,"distinct","pabcsystem");
-            else (void)bind_sequence_conversion(*result,name=="toa" ? "toarray" : name=="tol" ? "tolist" : "tohashset","pabcsystem");
+            else (void)bind_sequence_conversion(*result,count ? "count" : name=="toa" ? "toarray" : name=="tol" ? "tolist" : "tohashset","pabcsystem");
             return std::move(result);
         }
         if(name=="tos" && source.arguments.empty()){
