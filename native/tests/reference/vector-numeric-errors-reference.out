@@ -1,0 +1,7 @@
+ArgumentException|Вектор пуст
+ArgumentException|Вектор пуст
+IndexOutOfRangeException
+IndexOutOfRangeException
+MLDimensionException|Размерности не совпадают: 2 и 0
+NullReferenceException
+NullReferenceException

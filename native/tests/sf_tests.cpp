@@ -590,6 +590,22 @@ int main(){
     error([]{(void)abc::compile("uses SF;begin var callback:()->integer:=SF.__InitModule__;end.");},"E_TYPE");
     error([]{(void)abc::compile("begin EncodeLabels(Arr('aa'));end.");},"E_NAME");
     error([]{(void)abc::compile("begin IntsToLabels(Arr(1));end.");},"E_NAME");
+    for(const auto name:{"Mean","Average"})error([&]{run("uses LinearAlgebraML;begin var value:=new Vector(0);value."+std::string(name)+";end.");},"E_ARGUMENT");
+    for(const auto name:{"Min","Max"})error([&]{run("uses LinearAlgebraML;begin var value:=new Vector(0);value."+std::string(name)+";end.");},"E_BOUNDS");
+    for(const auto name:{"Sum","Mean","Average","Norm2","Norm","Min","Max"})
+        error([&]{run("uses LinearAlgebraML;begin var missing:Vector;missing."+std::string(name)+";end.");},"E_NIL");
+    error([]{run("uses LinearAlgebraML;begin var value:=new Vector(1);value.Dot(nil);end.");},"E_NIL");
+    error([]{run("uses LinearAlgebraML;begin var value:=new Vector(1);value.Dot(new Vector(2));end.");},"E_ML_DIMENSION");
+    for(const auto statement:{"value.Dot(1)","value.Sum(1)","value.Norm(1)"})
+        error([&]{(void)abc::compile("uses LinearAlgebraML;begin var value:=new Vector(1);"+std::string(statement)+";end.");},"E_TYPE");
+    for(const auto statement:{"value.Sum","value.Dot(value)","value.Norm2","value.Min","value.Max"})for(bool cancelled:{false,true}){
+        const auto program=abc::compile("uses LinearAlgebraML;begin var value:=new Vector(100);Write('R');"+std::string(statement)+";end.");
+        abc::ExecutionOptions options;options.instruction_limit=cancelled ? 10000 : 200;std::istringstream input;std::ostringstream output;std::size_t polls=0;
+        if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=40;};
+        error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","Vector numeric limits must trigger after construction inside numeric work");
+    }
+    try{run("uses LinearAlgebraML;begin\nvar value:=new Vector(0);\nvar mean:()->real:=value.Mean;\nWriteln(mean());end.");check(false,"Expected saved Vector mean failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && failure.location.line==4 && !failure.russian.empty(),"Saved numeric Vector methods must report the external invocation site");}
     for(const auto name:{"Sqrt","Exp","Ln","Abs"}){
         error([&]{run("uses LinearAlgebraML;begin var missing:Vector;missing."+std::string(name)+";end.");},"E_NIL");
         error([&]{(void)abc::compile("uses LinearAlgebraML;begin var value:=new Vector(1);value."+std::string(name)+"(1);end.");},"E_TYPE");

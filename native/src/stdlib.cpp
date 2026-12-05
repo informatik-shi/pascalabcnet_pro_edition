@@ -378,6 +378,7 @@ std::span<const Signature> signatures() {
         add("$ml_vector_lengths",{Type::integer,Type::integer},Type::unit,Function::ml_vector_lengths);
         add("$vector_integer_value",{Type::real,Type::integer},Type::integer,Function::vector_integer_value);
         add("$vector_slice_range",{Type::integer,Type::integer,Type::integer},Type::unit,Function::vector_slice_range);
+        add("$vector_nonempty",{Type::integer},Type::unit,Function::vector_nonempty);
         return entries;
     }();
     return catalog;
@@ -478,6 +479,7 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::vector_nonempty){if(std::get<std::int32_t>(arguments[0])==0)throw Error("E_ARGUMENT",location,"Vector is empty","Вектор пуст");return std::int32_t{0};}
     if(function==Function::ml_label_integer || function==Function::vector_integer_value){
         const auto value=std::get<double>(arguments[0]);const auto integer=checked_integer(round_even(value),location);
         if(std::abs(value-integer)>1e-12){
