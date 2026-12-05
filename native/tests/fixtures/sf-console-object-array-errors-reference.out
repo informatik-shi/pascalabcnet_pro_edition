@@ -1,0 +1,4 @@
+write:NullReferenceException
+writeln:NullReferenceException
+print:NullReferenceException
+println:NullReferenceException

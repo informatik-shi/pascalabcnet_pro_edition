@@ -1,0 +1,10 @@
+write:1xy
+writeln:1xy
+print:1|xy|
+println:1|xy
+boxed:[1,xy]
+mixed:[1,xy]:end
+[aa,bb]
+[aa,bb]
+empty:
+

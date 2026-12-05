@@ -1,0 +1,1 @@
+begin var values:=Arr(Object(1),Object(2));Writeln('[',values:10,']');end.

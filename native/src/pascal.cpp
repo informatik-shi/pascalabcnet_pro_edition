@@ -8059,6 +8059,28 @@ private:
         result->arguments.push_back(convert(std::move(result->left),sequence));if(selected)result->arguments.push_back(std::move(seed));result->arguments.push_back(std::move(bound.value));if(selected)result->arguments.push_back(std::move(selection));
         result->kind=hir::ExprKind::user_call;result->type=output;result->local=found->second;return std::move(result);
     }
+    bool console_params_array(Type type,SourceLocation location)const{
+        return compound(type) && !fixed(type) && info(type,location).kind==CompoundKind::array && info(type,location).rank==1 && boxed_object(info(type,location).element,location);
+    }
+    ABC_PASCAL_NOINLINE std::size_t console_params_routine(TextOutput method,SourceLocation location){
+        if(const auto found=console_params_routines_.find(method);found!=console_params_routines_.end())return found->second;
+        if(module_.routines.size()>=256 || module_.locals.size()+7>4096)throw Error("E_LIMIT",location,"Console output helper limit exceeded","Превышен лимит оболочек консольного вывода");
+        const auto object=object_type(location),array=sequence_type(CompoundKind::array,object);
+        hir::RoutineBody helper;helper.signature.name="$stdlib.console_params_"+std::to_string(static_cast<unsigned>(method));helper.signature.result=Type::unit;
+        const auto local=[&](Type type){const auto slot=module_.locals.size();module_.locals.push_back({"$console_output",type,false});helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;};
+        const auto output=[&](TextOutput operation,std::unique_ptr<hir::Expr> value={}){hir::Stmt statement;statement.kind=hir::StmtKind::call;statement.location=location;statement.expression=std::make_unique<hir::Expr>();auto& expression=*statement.expression;expression.kind=hir::ExprKind::file_output;expression.type=Type::unit;expression.location=location;expression.local=static_cast<unsigned>(operation);if(value)expression.arguments.push_back(std::move(value));return statement;};
+        const auto self=local(array),item=local(object),iterator=local(array),index=local(Type::integer),version=local(Type::int64);helper.signature.parameters={{self,array,false,true}};
+        std::optional<std::size_t> first;if(method==TextOutput::println){first=local(Type::boolean);hir::Stmt assign;assign.kind=hir::StmtKind::assign;assign.location=location;assign.local=*first;assign.expression=std::make_unique<hir::Expr>();assign.expression->kind=hir::ExprKind::literal;assign.expression->type=Type::boolean;assign.expression->value=true;assign.expression->location=location;helper.body.statements.push_back(std::move(assign));}
+        hir::Stmt loop;loop.kind=hir::StmtKind::foreach_loop;loop.location=location;loop.expression=cached_read(self,location);loop.target=cached_read(item,location);loop.sequence_local=iterator;loop.index_local=index;loop.version_local=version;loop.body=std::make_unique<hir::Stmt>();
+        if(first){hir::Stmt separator;separator.kind=hir::StmtKind::conditional;separator.location=location;separator.expression=cached_read(*first,location);separator.body=std::make_unique<hir::Stmt>();separator.body->kind=hir::StmtKind::assign;separator.body->location=location;separator.body->local=*first;separator.body->expression=std::make_unique<hir::Expr>();separator.body->expression->kind=hir::ExprKind::literal;separator.body->expression->type=Type::boolean;separator.body->expression->value=false;separator.body->expression->location=location;
+            auto empty=std::make_unique<hir::Expr>();empty->kind=hir::ExprKind::literal;empty->type=Type::string;empty->value=std::u16string{};empty->location=location;separator.alternative=std::make_unique<hir::Stmt>(output(TextOutput::print,std::move(empty)));loop.body->statements.push_back(std::move(separator));}
+        loop.body->statements.push_back(output(method==TextOutput::print ? TextOutput::print : TextOutput::write,cached_read(item,location)));helper.body.statements.push_back(std::move(loop));
+        if(method==TextOutput::writeln || method==TextOutput::println)helper.body.statements.push_back(output(TextOutput::writeln));
+        const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));console_params_routines_.emplace(method,id);return id;
+    }
+    std::unique_ptr<hir::Expr> console_params_call(std::unique_ptr<hir::Expr> values,TextOutput method,SourceLocation location){
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=Type::unit;result->location=location;result->local=console_params_routine(method,location);result->arguments.push_back(std::move(values));return result;
+    }
     ABC_PASCAL_NOINLINE std::size_t sf_output_routine(Type input,bool line,SourceLocation location){
         const auto key=std::pair{input,line};if(const auto found=sf_output_routines_.find(key);found!=sf_output_routines_.end())return found->second;
         if(module_.routines.size()>=256 || module_.locals.size()+7>4096)throw Error("E_LIMIT",location,"SF output helper limit exceeded","Превышен лимит оболочек вывода SF");
@@ -13153,8 +13175,9 @@ private:
         finish(name=="print" ? PrintMethod::sequence_print : PrintMethod::sequence_println,self);return true;
     }
     bool bind_print(hir::Expr& result, std::string_view name, std::string_view unit = {}) {
-        if(name!="print" && name!="println")return false;
-        if(unit=="oberon00system" || (unit.empty() && imported_units_.contains("oberon00system"))){
+        if(name!="print" && name!="println" && name!="write" && name!="writeln")return false;
+        const bool print=name=="print" || name=="println";
+        if(print && (unit=="oberon00system" || (unit.empty() && imported_units_.contains("oberon00system")))){
             const bool line=name=="println";
             const auto count=result.arguments.size();
             const bool pair=line && count==2 && can_widen(result.arguments[0]->type,Type::integer)
@@ -13185,7 +13208,7 @@ private:
                 "Неверные типы или число аргументов Oberon Print");
         }
         if(!unit.empty() && unit!="pabcsystem")return false;
-        (void)print_delimiter();
+        if(print)(void)print_delimiter();
         if (!result.arguments.empty() && result.arguments[0]->type==Type::text_file) {
             result.left=std::move(result.arguments[0]); result.arguments.erase(result.arguments.begin());
         }
@@ -13193,8 +13216,11 @@ private:
             if (value->type==Type::nil) value=convert(std::move(value),Type::string);
             if (!output_text_supported(value->type)) throw Error("E_TYPE",value->location,"Print for this static type is not implemented");
         }
-        result.kind=hir::ExprKind::file_output; result.type=Type::unit;
-        result.local=static_cast<std::size_t>(name=="print" ? TextOutput::print : TextOutput::println); return true;
+        const auto method=name=="write" ? TextOutput::write : name=="writeln" ? TextOutput::writeln : name=="print" ? TextOutput::print : TextOutput::println;
+        if(!result.left && result.arguments.size()==1 && console_params_array(result.arguments[0]->type,result.location)){
+            auto values=std::move(result.arguments[0]);result.arguments.clear();result=std::move(*console_params_call(std::move(values),method,result.location));return true;
+        }
+        result.kind=hir::ExprKind::file_output; result.type=Type::unit;result.local=static_cast<std::size_t>(method);return true;
     }
     bool bind_object_text(hir::Expr& result, std::string_view name, std::string_view unit = {}) {
         if(name=="typename" && (unit.empty() || unit=="pabcsystem")){
@@ -14321,6 +14347,9 @@ private:
                 if (!output_text_supported(value->type)) throw Error("E_TYPE",value->location,"Write for this static type is not implemented");
                 result.arguments.push_back(std::move(value));
             }
+            if(!result.target && result.arguments.size()==1 && console_params_array(result.arguments[0]->type,result.location)){
+                auto values=std::move(result.arguments[0]);result.arguments.clear();result.expression=console_params_call(std::move(values),result.newline ? TextOutput::writeln : TextOutput::write,result.location);result.kind=hir::StmtKind::call;
+            }
             break;
         }
         case SyntaxStmtKind::read: {
@@ -14433,6 +14462,7 @@ private:
     std::map<std::size_t,std::size_t> builtin_routines_;
     std::map<std::string,std::size_t> console_input_routines_;
     std::map<std::pair<Type,bool>,std::size_t> sf_output_routines_;
+    std::map<TextOutput,std::size_t> console_params_routines_;
     std::map<std::tuple<Type,bool,bool>,std::size_t> generic_minmax_routines_;
     std::map<std::tuple<Type,bool,bool,bool,bool,bool>,std::size_t> array_extrema_routines_;
     std::map<std::pair<Type,bool>,std::size_t> sf_array_procedures_;
