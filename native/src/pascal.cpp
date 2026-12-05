@@ -7746,20 +7746,24 @@ private:
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_member(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result) {
         const auto& name=source.token.text;
         const bool conversion=name=="toa" || name=="tol" || name=="tohs" || name=="toss" || name=="dst";
-        if(!imported_units_.contains("sf") || (!conversion && name!="tos" && name!="jts" && name!="str" && name!="concat"))return {};
+        const bool average=name=="av";
+        if(!imported_units_.contains("sf") || (!conversion && !average && name!="tos" && name!="jts" && name!="str" && name!="concat"))return {};
         const auto receiver=result->left->type;
         for(auto owner=receiver;compound(owner);owner=class_parent(module_.types,owner))
             if(declared_member(owner,name))return {};
-        if(conversion){
+        if(conversion || average){
             if(!source.arguments.empty())throw Error("E_TYPE",result->location,"SF sequence conversion takes no arguments","Преобразование последовательности SF не принимает аргументов");
             if(fixed(receiver))result->left=fixed_view(std::move(result->left));
             if(short_string(receiver))result->left=convert(std::move(result->left),Type::string);
             adapt_enumerable_member(*result,"toarray");
             const auto element=sequence_source(result->left->type,result->location).element;tuple_generic_argument(element,result->location);
+            if(average && element!=Type::integer && element!=Type::real)throw Error("E_TYPE",result->location,
+                "SF.Av requires Integer or Real elements","Для SF.Av нужны элементы Integer или Real");
             const auto sequence=sequence_type(CompoundKind::sequence,element);
             result->arguments.push_back(checked_sequence_source(convert(std::move(result->left),sequence)));
             if(name=="toss")return sorted_set_expression(sequence_type(CompoundKind::sorted_set,element),SortedSetMethod::construct_source,std::move(result->arguments),result->location);
-            if(name=="dst")(void)bind_sequence_set(*result,"distinct","pabcsystem");
+            if(average)(void)bind_sequence_numeric(*result,"average","pabcsystem");
+            else if(name=="dst")(void)bind_sequence_set(*result,"distinct","pabcsystem");
             else (void)bind_sequence_conversion(*result,name=="toa" ? "toarray" : name=="tol" ? "tolist" : "tohashset","pabcsystem");
             return std::move(result);
         }

@@ -769,15 +769,17 @@
       "line": 178,
       "kind": "function",
       "declaration": "function Av(Self: sequence of integer): real; extensionmethod := Self.Average;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "Integer/Real average returns Real; widened Integer sum, IEEE NaN/infinities, eager nil guard, empty-source error, one-time source and fixed/lazy inputs",
+      "pending": "complete mixed overload and nongeneric enumeration interoperability"
     },
     {
       "line": 180,
       "kind": "function",
       "declaration": "function Av(Self: sequence of real): real; extensionmethod := Self.Average;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "Integer/Real average returns Real; widened Integer sum, IEEE NaN/infinities, eager nil guard, empty-source error, one-time source and fixed/lazy inputs",
+      "pending": "complete mixed overload and nongeneric enumeration interoperability"
     },
     {
       "line": 183,

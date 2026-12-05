@@ -1,0 +1,4 @@
+nilI:ArgumentNullException
+nilR:ArgumentNullException
+emptyI:InvalidOperationException
+emptyR:InvalidOperationException

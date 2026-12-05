@@ -36,7 +36,7 @@ Value sequence_numeric_step(Values& values,Type type,const Value& left,const Val
     }
     if (type==Type::real) {
         const auto a=std::get<double>(left),b=std::get<double>(right);
-        return finite(product ? a*b : a+b,values.location);
+        return product ? a*b : a+b;
     }
     if (type==Type::int64) {
         const auto a=std::get<std::int64_t>(left),b=std::get<std::int64_t>(right);
@@ -79,7 +79,8 @@ Value sequence_aggregate(Values& values,const std::shared_ptr<Aggregate>& sequen
     }
     const auto sum=element==Type::big_integer ? std::get<double>(big_cast(total,Type::real,values.location))
         : accumulator==Type::real ? std::get<double>(total) : static_cast<double>(std::get<std::int64_t>(total));
-    const auto result=finite(sum/static_cast<double>(count),values.location);
+    auto result=sum/static_cast<double>(count);
+    if(element!=Type::real && element!=Type::single)result=finite(result,values.location);
     return element==Type::single ? Value{single_number(Value{result},values.location)} : Value{result};
     });
 }

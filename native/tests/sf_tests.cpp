@@ -120,6 +120,19 @@ int main(){
         abc::ExecutionOptions options;options.instruction_limit=40;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output,options);},"E_LIMIT");
     }
+    for(const auto type:{"integer","real"}){
+        error([&]{run("uses SF;begin var values:array of "+std::string(type)+";var result:=values.Av;end.");},"E_ARGUMENT");
+        error([&]{run("uses SF;begin var values:=new "+std::string(type)+"[0];var result:=values.Av;end.");},"E_EMPTY");
+    }
+    for(const auto source:{
+        "uses SF;begin var values:=Arr(int64(1),int64(2));Writeln(values.Av);end.",
+        "uses SF;begin var values:=Arr(single(1),single(2));Writeln(values.Av);end.",
+        "uses SF;begin var values:=Arr(1,2);Writeln(values.Av(1));end."})error([&]{abc::compile(source);},"E_TYPE");
+    {
+        const auto program=abc::compile("uses SF;begin Writeln(Range(1,1000).Av);end.");
+        abc::ExecutionOptions options;options.instruction_limit=40;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Average limit must precede output");
+    }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

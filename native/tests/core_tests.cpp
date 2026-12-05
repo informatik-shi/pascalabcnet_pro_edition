@@ -2896,7 +2896,7 @@ void numeric_aggregates_library() {
     result("begin Writeln((new integer[0]).Sum,' ',(new integer[0]).Product,' ',(new int64[0]).Sum,' ',(new int64[0]).Product); Writeln((new real[0]).Sum,' ',(new real[0]).Product,' ',(new BigInteger[0]).Sum,' ',(new BigInteger[0]).Product,' ',(new BigInteger[0]).Average); var a:=new List<integer>; a.Add(2); a.Add(3); Writeln(a.Sum(),' ',a.Average(),' ',a.Product()); end.","0 1 0 1\n0 1 0 1 0\n5 2.5 6\n");
     result("function Sum(a:array of integer):integer; begin Result:=99; end; begin var a:=Arr(1,2,3); Writeln(Sum(a),' ',PABCSystem.Sum(a),' ',a.Sum); end.","99 6 6\n");
     result("function A:array of integer; begin Write('A'); Result:=Arr(1,2,3); end; begin Writeln(Sum(A)); end.","A6\n");
-    for (const auto source:{"begin Arr(MaxInt,1,-1).Sum; end.","begin Arr(not(MaxInt),-1,1).Sum; end.","begin Arr(MaxInt64,int64(1)).Sum; end.","begin Arr(MaxInt64,MaxInt64).Average; end.","begin Arr(MaxInt,MaxInt,MaxInt).Product; end.","begin Arr(not MaxInt64,int64(-1)).Product; end.","begin Arr(1e308,1e308).Sum; end.","begin Arr(1e308,1e308).Average; end.","begin Arr(1e308,2.0).Product; end."}) runtime_error(source,"E_OVERFLOW");
+    for (const auto source:{"begin Arr(MaxInt,1,-1).Sum; end.","begin Arr(not(MaxInt),-1,1).Sum; end.","begin Arr(MaxInt64,int64(1)).Sum; end.","begin Arr(MaxInt64,MaxInt64).Average; end.","begin Arr(MaxInt,MaxInt,MaxInt).Product; end.","begin Arr(not MaxInt64,int64(-1)).Product; end."}) runtime_error(source,"E_OVERFLOW");
     runtime_error("begin Arr(1bi shl 2000,1bi shl 2000).Average; end.","E_OVERFLOW");
     runtime_error("begin var p:=1bi shl 65535; Arr(p,p).Sum; end.","E_LIMIT");
     runtime_error("begin var p:=1bi shl 65535; Arr(p,2bi).Product; end.","E_LIMIT");
@@ -2944,7 +2944,7 @@ void partial_sums_library() {
     runtime_error("begin var s:sequence of integer; s.PartialSum.Any; end.","E_NIL");
     runtime_error("begin var a:List<integer>:=nil; a.PartialSum.First; end.","E_NIL");
     runtime_error("begin var a:=new List<integer>; a.Add(1); foreach var x in a.PartialSum do a.Add(2); end.","E_MODIFIED");
-    runtime_error("begin Arr(1e308,1e308).PartialSum.Last; end.","E_OVERFLOW");
+    result("begin Writeln(Double.IsPositiveInfinity(Arr(1e308,1e308).PartialSum.Last));end.","True\n");
     runtime_error("begin var p:=1bi shl 65535; Arr(p,p).PartialSum.Count; end.","E_LIMIT");
     runtime_error("begin Range(MaxInt,MaxInt,1).PartialSum.Last; end.","E_OVERFLOW");
     for (const auto source:{"begin Arr(int64(1),int64(2)).PartialSum; end.","begin Arr('a','b').PartialSum; end.","begin PartialSum(Arr(1,2),7); end.","begin var s:sequence of real:=Arr(1,2).PartialSum; end."}) compile_error(source,"E_TYPE");
