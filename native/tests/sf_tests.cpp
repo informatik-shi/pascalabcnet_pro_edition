@@ -1,11 +1,12 @@
 #include "abc/core.hpp"
 #include <iostream>
 #include <sstream>
+#include <source_location>
 namespace {
 int failures=0;
 void check(bool value,const char* message){if(!value){++failures;std::cerr<<message<<'\n';}}
-template<class F> void error(F action,std::string_view code={}){
-    try{action();check(false,"Expected an SF diagnostic");}
+template<class F> void error(F action,std::string_view code={},std::source_location location=std::source_location::current()){
+    try{action();std::cerr<<"Missing diagnostic "<<code<<" at test line "<<location.line()<<'\n';check(false,"Expected an SF diagnostic");}
     catch(const abc::Error& failure){
         const bool valid=(code.empty() || failure.code==code) && !failure.russian.empty();
         if(!valid)std::cerr<<"Actual diagnostic: "<<failure.code<<" "<<failure.what()<<'\n';
@@ -501,6 +502,17 @@ int main(){
         const auto program=abc::compile("uses SF;type Item=class(IComparable<Item>) public function CompareTo(other:Item):integer;begin while True do begin end;end;end;begin var first:=new Item;var second:=new Item;var pair:=(first,second);Writeln(pair.Min);end.");
         abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Tuple Min must retain user CompareTo instruction limits");
+    }
+    for(const auto name:{"Min","Max"}){
+        error([&]{run("begin var missing:array of integer;Writeln(missing."+std::string(name)+");end.");},"E_NIL");
+        error([&]{run("begin var empty:=new integer[0];Writeln(empty."+std::string(name)+");end.");},"E_BOUNDS");
+        error([&]{run("begin var missing:string:=nil;var values:=Arr('abc',missing);Writeln(values."+std::string(name)+");end.");},"E_NIL");
+        error([&]{abc::compile("begin var values:=Arr(1,2);Writeln(values."+std::string(name)+"&<real>());end.");},"E_TYPE");
+    }
+    {
+        const auto program=abc::compile("type Item=class(IComparable<Item>) public function CompareTo(other:Item):integer;begin while True do begin end;end;end;begin var first:=new Item;var second:=new Item;var values:=Arr(first,second);Writeln(values.Min);end.");
+        abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Array Min must retain user CompareTo instruction limits");
     }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;

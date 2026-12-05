@@ -1,0 +1,8 @@
+A|B
+A|B
+1|3
+True|True
+emptyEnum:InvalidOperationException
+nilObject:ArgumentNullException
+7
+record:ArgumentException
