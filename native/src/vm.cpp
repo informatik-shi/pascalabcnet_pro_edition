@@ -128,7 +128,7 @@ template<class T> T integer_operation(T a, T b, const Instruction& instruction) 
     }
     case Op::divide_int: case Op::modulo:
         if (b == 0) trap(instruction, RuntimeError::division_zero);
-        if (a == min && b == -1) return instruction.op == Op::modulo ? T{0} : overflow();
+        if (a == min && b == -1) return overflow();
         return instruction.op == Op::modulo ? static_cast<T>(a % b) : static_cast<T>(a / b);
     default: trap(instruction, RuntimeError::invalid_bytecode);
     }

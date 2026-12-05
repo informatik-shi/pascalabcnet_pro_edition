@@ -609,43 +609,43 @@
       "line": 101,
       "kind": "function",
       "declaration": "function D(Self,b: integer): boolean; extensionmethod := Self mod b = 0;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "integer receiver extension call with one integer divisor; zero and MinInt/-1 retain bilingual native arithmetic errors; free calls and saved extension method forms rejected as in original"
     },
     {
       "line": 102,
       "kind": "function",
       "declaration": "function ND(Self,b: integer): boolean; extensionmethod := Self mod b <> 0;",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "integer receiver extension call with one integer divisor; zero and MinInt/-1 retain bilingual native arithmetic errors; free calls and saved extension method forms rejected as in original"
     },
     {
       "line": 105,
       "kind": "procedure",
       "declaration": "procedure ReMin(var min: integer; x: integer);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "integer/real var target and by-value candidate; direct/qualified and exact saved procedures; NaN comparisons retain source state"
     },
     {
       "line": 112,
       "kind": "procedure",
       "declaration": "procedure ReMax(var max: integer; x: integer);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "integer/real var target and by-value candidate; direct/qualified and exact saved procedures; NaN comparisons retain source state"
     },
     {
       "line": 119,
       "kind": "procedure",
       "declaration": "procedure ReMin(var min: real; x: real);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "integer/real var target and by-value candidate; direct/qualified and exact saved procedures; NaN comparisons retain source state"
     },
     {
       "line": 126,
       "kind": "procedure",
       "declaration": "procedure ReMax(var max: real; x: real);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "integer/real var target and by-value candidate; direct/qualified and exact saved procedures; NaN comparisons retain source state"
     },
     {
       "line": 133,
@@ -735,8 +735,8 @@
       "line": 169,
       "kind": "function",
       "declaration": "function operator-(c,c1: char): integer; extensionmethod := Ord(c) - Ord(c1);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "imported Char-Char ordinal difference as Integer, including Unicode endpoints"
     },
     {
       "line": 172,

@@ -156,6 +156,10 @@ std::span<const Signature> signatures() {
             add(readln,{},type,type==Type::string ? Function::console_line : Function::console_readln,"sf");
         }
         add("rl",{},Type::string,Function::console_token,"sf");
+        for(auto type:{Type::integer,Type::real}){
+            add("remin",{type,type},Type::unit,Function::sf_remin,"sf",0);
+            add("remax",{type,type},Type::unit,Function::sf_remax,"sf",0);
+        }
         for (auto type:{Type::integer,Type::int64,Type::real,Type::boolean,Type::character,Type::string,Type::byte,Type::shortint,Type::smallint,Type::word,Type::longword,Type::uint64,Type::big_integer})
             add("formatvalue",{type,Type::integer},Type::string,Function::format_value);
         add("formatvalue",{Type::real,Type::integer,Type::integer},Type::string,Function::format_value);
@@ -456,6 +460,16 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::sf_remin || function==Function::sf_remax){
+        const auto& target=std::get<std::shared_ptr<Cell>>(arguments[0]);
+        const auto replace=[&]<class T>(){
+            const auto before=std::get<T>(target->value),candidate=std::get<T>(arguments[1]);
+            return function==Function::sf_remin ? candidate<before : candidate>before;
+        };
+        if(signature.parameters[0]==Type::integer ? replace.operator()<std::int32_t>() : replace.operator()<double>())
+            context.values.write(target,arguments[1]);
+        return false;
+    }
     if(function==Function::framework_float_parse)
         return parse_framework_float(signature.result,arguments[0],number_settings(context.values),location);
     if(function==Function::framework_float_try_parse) {

@@ -53,6 +53,24 @@ int main(){
         abc::ExecutionOptions options;options.allocation_limit=10;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(input.tellg()==0,"Allocation failure must precede input consumption");
     }
+    for(const auto source:{
+        "begin var v:=12;Writeln(v.D(3));end.",
+        "uses SF;begin Writeln(SF.D(12,3));end.","uses SF;begin Writeln(D(12,3));end.",
+        "uses SF;begin var v:shortint:=12;Writeln(v.D(3));end.",
+        "uses SF;begin var v:=12;var f:integer->boolean:=v.D;end.",
+        "uses SF;begin var v:=12;Writeln(v.ND);end.",
+        "uses SF;begin ReMin(1,2);end.",
+        "uses SF;begin var n:shortint:=1;ReMax(n,2);end.",
+        "uses SF;begin var f:(integer,integer)->integer:=SF.ReMin;end."})error([&]{abc::compile(source);});
+    for(const auto name:{"D","ND"}){
+        error([&]{run("uses SF;begin var n:integer:=-MaxInt-1;Writeln(n."+std::string(name)+"(-1));end.");},"E_OVERFLOW");
+        error([&]{run("uses SF;begin var n:=12;Writeln(n."+std::string(name)+"(0));end.");},"E_DIV_ZERO");
+    }
+    {
+        auto program=abc::compile("uses SF;begin var n:=3;ReMin(n,2);end.");bool changed=false;
+        for(auto& instruction:program.code)if(instruction.op==abc::Op::ref_local){instruction.type=abc::Type::real;changed=true;break;}
+        check(changed,"Missing SF var reference");error([&]{abc::verify(program);},"E_BYTECODE");
+    }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

@@ -7969,6 +7969,15 @@ private:
             if(fixed(result->left->type)&&source.token.text!="gettype"&&source.token.text!="tostring"&&source.token.text!="equals"&&source.token.text!="gethashcode")result->left=fixed_view(std::move(result->left));
             if (short_string(result->left->type)) result->left=convert(std::move(result->left),Type::string);
             adapt_enumerable_member(*result,source.token.text);const auto receiver=result->left->type;
+            if(imported_units_.contains("sf") && receiver==Type::integer && (source.token.text=="d" || source.token.text=="nd")){
+                if(source.kind!=SyntaxExprKind::member_call || source.arguments.size()!=1)
+                    throw Error("E_TYPE",result->location,"SF divisibility requires one Integer argument","Для проверки делимости SF нужен один аргумент integer");
+                auto remainder=std::make_unique<hir::Expr>();remainder->kind=hir::ExprKind::binary;remainder->operation="mod";remainder->location=result->location;
+                remainder->left=std::move(result->left);remainder->right=convert(expression(*source.arguments.front()),Type::integer);
+                result->kind=hir::ExprKind::binary;result->operation=source.token.text=="d" ? "=" : "<>";result->left=bind_binary(std::move(remainder));
+                result->right=std::make_unique<hir::Expr>();result->right->kind=hir::ExprKind::literal;result->right->type=Type::integer;result->right->value=std::int32_t{0};result->right->location=result->location;
+                return bind_binary(std::move(result));
+            }
             if(source.token.text=="tostring" && compound(receiver) && info(receiver,result->location).kind==CompoundKind::tuple)
                 return object_to_string_member(source,std::move(result->left),expected);
             if((source.token.text=="equals" && (scalar(receiver) || enumeration(receiver)
@@ -9273,6 +9282,10 @@ private:
             auto left = result->left->type;
             auto right = result->right->type;
             const auto& op = result->operation;
+            if(imported_units_.contains("sf") && op=="-" && left==Type::character && right==Type::character){
+                const auto ordinal=[&](std::unique_ptr<hir::Expr> value){auto call=std::make_unique<hir::Expr>();call->kind=hir::ExprKind::call;call->location=result->location;call->arguments.push_back(std::move(value));bind_builtin(*call,"integer","pabcsystem");return call;};
+                result->left=ordinal(std::move(result->left));result->right=ordinal(std::move(result->right));left=right=Type::integer;
+            }
             if(op=="*" && (callable_type(left) || callable_type(right))) return repeat_procedure(std::move(result),callable_type(left));
             if((op=="=" || op=="<>") && left!=right){
                 if(boxed_object(left,result->location) && right==Type::type_descriptor){

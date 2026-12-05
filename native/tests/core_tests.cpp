@@ -6042,7 +6042,8 @@ void arithmetic() {
         "begin writeln(9223372036854775807 * 2); end.",
         "begin writeln(-9223372036854775808 div -1); end.",
         "begin writeln(1e308 * 1e308); end."}) runtime_error(source, "E_OVERFLOW");
-    result("begin writeln(-9223372036854775808 mod -1); end.", "0\n");
+    runtime_error("begin var n:int64:=-9223372036854775808;var divisor:=-1;writeln(n mod divisor);end.","E_OVERFLOW");
+    runtime_error("begin var n:integer:=-MaxInt-1;var divisor:=-1;writeln(n mod divisor);end.","E_OVERFLOW");
     result("begin writeln(-4611686018427387904 * 2); end.", "-9223372036854775808\n");
     result("begin writeln(-2147483648 * 0, ' ', -2 * -3); end.", "0 6\n");
     runtime_error("begin writeln(1 div 0); end.", "E_DIV_ZERO");
