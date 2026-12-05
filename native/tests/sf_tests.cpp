@@ -625,6 +625,12 @@ int main(){
     }
     for(const auto operation:{"IndexOf()","LastIndexOf()","IndexOf(1,0,1)","LastIndexOf(1,0,1)","IndexOf('text')"})
         error([&]{(void)abc::compile("begin var data:=Arr(1);data."+std::string(operation)+";end.");},"E_TYPE");
+    error([]{(void)abc::compile("begin Writeln(ER_EMPTY_DATASET);end.");},"E_NAME");
+    error([]{(void)abc::compile("uses MLExceptions;begin ER_EMPTY_DATASET();end.");},"E_TYPE");
+    error([]{(void)abc::compile("uses MLExceptions;begin MLExceptions.ER_EMPTY_DATASET();end.");},"E_TYPE");
+    error([]{(void)abc::compile("uses MLExceptions;begin var count:integer:=ER_EMPTY_DATASET;end.");},"E_TYPE");
+    error([]{(void)abc::compile("uses MLExceptions;begin ER_EMPTY_DATASET:='changed';end.");});
+    error([]{(void)abc::compile("uses MLExceptions;begin MLExceptions.ER_EMPTY_DATASET:='changed';end.");});
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

@@ -45,6 +45,7 @@
 #include "enumerator.hpp"
 #include "sequence_set.hpp"
 #include "grouping.hpp"
+#include "ml_exceptions.hpp"
 #include "interfaces.hpp"
 #include "ordinal_range.hpp"
 #include "real_interval.hpp"
@@ -412,7 +413,7 @@ public:
             do {
                 auto module = name();while(accept("."))module.text+="."+name().text;
                 if (module.text != "pabcsystem" && module.text != "pabcextensions" && module.text != "arrays" && module.text != "collections" && module.text != "system.collections.generic"
-                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "system.linq" && module.text != "sf"
+                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "system.linq" && module.text != "sf" && module.text != "mlexceptions"
                     && module.text != "filesoperations" && module.text != "events" && module.text != "pointrect" && module.text != "school" && module.text != "system" && module.text != "system.text" && module.text != "system.numerics" && module.text != "system.data.sqltypes" && module.text != "inifile" && module.text != "oberon00system" && module.text != "sockets" && module.text != "clientserver" && module.text != "utils" && module.text != "countries")
                     throw Error("E_UNSUPPORTED", module.location, "Unit is not ported yet: '" + module.text + "'");
                 if (module.text == "collections") root.collections_imported = true;
@@ -1930,7 +1931,9 @@ private:
             if(const auto constant=stdlib::constant(name))return value_type(*constant);
             if(syntax_root_)for(const auto& declaration:syntax_root_->statements)if(declaration.kind==SyntaxStmtKind::declaration&&std::any_of(declaration.names.begin(),declaration.names.end(),[&](const auto& token){return token.text==name;})){if(declaration.annotation)return resolve_type(*declaration.annotation);if(declaration.expression)return infer_field_expression(owner,*declaration.expression);}
             for(const auto& property:owner.properties)if(property->name.text==name)return resolve_type(*property->type);
+            if(imported_units_.contains("mlexceptions") && !routine_names_.contains(name) && ml_message(name))return Type::string;
         }
+        if(value.kind==SyntaxExprKind::field&&value.left&&value.left->kind==SyntaxExprKind::name&&ml_namespace(value.left->token) && ml_message(name))return Type::string;
         if(value.kind==SyntaxExprKind::field&&value.left&&value.left->kind==SyntaxExprKind::name&&value.left->token.text=="self")return resolve_field_type(owner,value.token);
         if(value.kind==SyntaxExprKind::call||value.kind==SyntaxExprKind::member_call||value.kind==SyntaxExprKind::name){
             std::set<Type> returns;
@@ -8310,6 +8313,9 @@ private:
         if(!reverse)arguments.push_back(convert(expression(*source.arguments.back(),callback),callback));
         auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=Type::unit;result->local=found->second;result->location=location;result->arguments=std::move(arguments);return result;
     }
+    bool ml_namespace(const Token& token)const{
+        return token.text=="mlexceptions" && imported_units_.contains(token.text) && !lookup(token) && !routine_names_.contains(token.text) && !aliases_.contains(token.text) && (current_owner_==Type::invalid || !declared_member(current_owner_,token.text));
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_grouping(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
         if(!imported_units_.contains("sf") || source.token.text!="grby")return {};
         for(auto owner=result->left->type;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,source.token.text))return {};
@@ -8489,6 +8495,10 @@ private:
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_member_expression(const SyntaxExpr& source,Type expected,std::unique_ptr<hir::Expr> result) {
         if(!result->left && source.token.text=="equals" && object_static_owner(*source.left))
             return bind_static_object_equals(source,expected);
+        if(source.left->kind==SyntaxExprKind::name && ml_namespace(source.left->token))if(const auto value=ml_message(source.token.text)){
+            if(source.kind!=SyntaxExprKind::field)throw Error("E_TYPE",source.token.location,"MLExceptions message constant is not callable","Строковую константу MLExceptions нельзя вызвать");
+            result->kind=hir::ExprKind::literal;result->type=Type::string;result->value=std::u16string(*value);return result;
+        }
         if(source.left->kind==SyntaxExprKind::name && !lookup(source.left->token)
             && imported_units_.contains(source.left->token.text)
             && (source.left->token.text=="pabcsystem" || source.left->token.text=="pabcextensions")){
@@ -9447,6 +9457,8 @@ private:
             } else if (collections_imported_ && (source.token.text == "min_cap" || source.token.text == "inc_cap_factor")) {
                 result->kind = hir::ExprKind::literal; result->type = Type::integer;
                 result->value = std::int32_t{source.token.text == "min_cap" ? 4 : 2};
+            } else if (const auto value = imported_units_.contains("mlexceptions") ? ml_message(source.token.text) : std::nullopt) {
+                result->kind=hir::ExprKind::literal;result->type=Type::string;result->value=std::u16string(*value);
             } else if (const auto value = stdlib::constant(source.token.text)) {
                 result->kind = hir::ExprKind::literal;
                 result->value = *value;
@@ -9768,6 +9780,7 @@ private:
         return expression_impl(source,expected,parentheses_used);
     }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> expression_impl(const SyntaxExpr& source,Type expected,unsigned parentheses_used) {
+        if(source.kind==SyntaxExprKind::call && imported_units_.contains("mlexceptions") && !lookup(source.token) && !routine_names_.contains(source.token.text) && (current_owner_==Type::invalid || !declared_member(current_owner_,source.token.text)) && ml_message(source.token.text))throw Error("E_TYPE",source.token.location,"MLExceptions message constant is not callable","Строковую константу MLExceptions нельзя вызвать");
         if(initializer_array(expected)&&source.parentheses>parentheses_used&&(source.kind!=SyntaxExprKind::tuple||source.parentheses>parentheses_used+1)){
             auto value=expression(source,Type::invalid,source.parentheses);if(value->type==expected)return value;
             const auto element=info(expected,source.token.location).element;

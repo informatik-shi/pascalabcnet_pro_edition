@@ -1,0 +1,315 @@
+{
+  "schema": 1,
+  "module": "MLExceptions",
+  "source": "bin/Lib/MLExceptions.pas",
+  "status": "partial",
+  "policy": "One entry per source declaration header; message support is not completion of the exception module.",
+  "declarations": [
+    {
+      "kind": "const",
+      "name": "ER_DIM_MISMATCH",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_TO_VECTOR_NON_NUMERIC",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_LABELS_NOT_INTEGER",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_PARAM_VALUES_EMPTY",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_EMPTY_DATASET",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_LAMBDA_NEGATIVE",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_FIT_NOT_CALLED",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_MODEL_NULL",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_SELECTKBEST_K_INVALID",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_ARG_NULL",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_EMPTY_DATA",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_COLUMN_NOT_FOUND",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_NOT_IMPLEMENTED",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_X_NULL",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_Y_NULL",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_XY_SIZE_MISMATCH",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_FEATURE_COUNT_MISMATCH",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_NAN_IN_X",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_NAN_IN_Y",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_TRAINING_DATA_CONTAINS_NAN",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_TRAINING_DATA_CONTAINS_INF",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_PREDICTION_DATA_CONTAINS_NAN",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_PREDICTION_DATA_CONTAINS_INF",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_MODEL_NOT_FITTED",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_TEST_RATIO_INVALID",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_PREDICT_NOT_SUPPORTED",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_IMAGE_WIDTH_GT_ZERO",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_IMAGE_HEIGHT_GT_ZERO",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_IMAGE_VALUES_LENGTH",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_IMAGEGRID_STARTROW_NON_NEGATIVE",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_IMAGEGRID_COUNT_GT_ZERO",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_IMAGEGRID_COLS_GT_ZERO",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_IMAGEGRID_SPACING_NON_NEGATIVE",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_IMAGEGRID_ROW_RANGE",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_IMAGEGRID_COLCOUNT",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_IMAGE_VALUES_FINITE",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_IMAGE_GRAYSCALE_ONLY",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_IMAGE_VALUE_GE_ZERO",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "const",
+      "name": "ER_IMAGE_VALUE_LE_255",
+      "status": "ported-profile",
+      "profile": "exact native String constant; imported and qualified names, constant expressions, shadowing and original RU/EN translations"
+    },
+    {
+      "kind": "type",
+      "name": "MLException",
+      "status": "pending",
+      "pending": "native typed exception object, inheritance, constructors and source-compatible raising/catching"
+    },
+    {
+      "kind": "type",
+      "name": "MLNotFittedException",
+      "status": "pending",
+      "pending": "native typed exception object, inheritance, constructors and source-compatible raising/catching"
+    },
+    {
+      "kind": "type",
+      "name": "MLDimensionException",
+      "status": "pending",
+      "pending": "native typed exception object, inheritance, constructors and source-compatible raising/catching"
+    },
+    {
+      "kind": "type",
+      "name": "MLNotImplementedException",
+      "status": "pending",
+      "pending": "native typed exception object, inheritance, constructors and source-compatible raising/catching"
+    },
+    {
+      "kind": "procedure",
+      "name": "Error",
+      "status": "pending",
+      "pending": "source-compatible typed exception and params formatting/raising behavior"
+    },
+    {
+      "kind": "procedure",
+      "name": "ArgumentError",
+      "status": "pending",
+      "pending": "source-compatible typed exception and params formatting/raising behavior"
+    },
+    {
+      "kind": "procedure",
+      "name": "NotFittedError",
+      "status": "pending",
+      "pending": "source-compatible typed exception and params formatting/raising behavior"
+    },
+    {
+      "kind": "procedure",
+      "name": "DimensionError",
+      "status": "pending",
+      "pending": "source-compatible typed exception and params formatting/raising behavior"
+    },
+    {
+      "kind": "procedure",
+      "name": "ArgumentNullError",
+      "status": "pending",
+      "pending": "source-compatible typed exception and params formatting/raising behavior"
+    },
+    {
+      "kind": "procedure",
+      "name": "ArgumentOutOfRangeError",
+      "status": "pending",
+      "pending": "source-compatible typed exception and params formatting/raising behavior"
+    },
+    {
+      "kind": "procedure",
+      "name": "NotImplementedError",
+      "status": "pending",
+      "pending": "source-compatible typed exception and params formatting/raising behavior"
+    },
+    {
+      "kind": "private function",
+      "name": "FormatSafe",
+      "status": "pending",
+      "pending": "private MLExceptions wrapper integration and full exception fallback interoperability"
+    }
+  ]
+}
