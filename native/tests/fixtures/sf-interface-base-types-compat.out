@@ -1,0 +1,14 @@
+sequence|True|False|True
+cursor|True|False|True
+collection|True|False|True
+list|True|False|True
+dictionary|True|False|True
+set|True|False|True
+comparable|True|False|True
+equatable|True|False|True
+comparer|True|False|True
+equality|True|False|True
+nongeneric|True|False|True
+group|True|False|True
+root|True|False|True
+child|True|False|True

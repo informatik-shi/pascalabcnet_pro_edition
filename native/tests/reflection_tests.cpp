@@ -51,6 +51,8 @@ int main() {
     expect_error([]{execute("type G=System.Linq.IGrouping<integer,string>;begin typeof(G).GetProperty('Key').SetValue(nil,1);end.");},"E_ARGUMENT");
     expect_error([]{execute("begin var kind:System.Type;kind.GetGenericArguments;end.");},"E_NIL");
     expect_error([]{execute("begin var kind:System.Type;Writeln(kind.IsGenericType);end.");},"E_NIL");
+    expect_error([]{execute("begin var kind:System.Type;Writeln(kind.BaseType);end.");},"E_NIL");
+    expect_error([]{(void)abc::compile("uses SF;begin var groups:=Arr(1).GrBy(x->x);groups.GetType.BaseType();end.");},"E_TYPE");
     {
         const auto program=abc::compile("type G=System.Linq.IGrouping<integer,string>;begin end.");
         for(std::size_t n=0;n<program.types.size();++n)if(abc::grouping_interface_type(program.types[n])){

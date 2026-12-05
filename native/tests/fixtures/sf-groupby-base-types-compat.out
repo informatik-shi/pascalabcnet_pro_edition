@@ -1,0 +1,5 @@
+query|False|System.Object|True|True
+group|False|System.Object|True|True
+outer|False|System.Object|True|True
+inner|False|System.Object|True|True
+contract|True|none

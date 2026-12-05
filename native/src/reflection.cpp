@@ -762,10 +762,13 @@ Value reflection_invoke(Values& values,Type owner,ReflectionMethod method,std::s
     }
     if(method==M::base_type){
         const auto target=descriptor(values,arguments[0]);
+        if(grouping_metadata(values.program,target))return ReflectedType{named_type(types,"object")};
         if(target.implementation==property_info_runtime_implementation || target.implementation==parameter_info_runtime_implementation)
             return ReflectedType{target.target};
         if(target.implementation || !compound(target.target))unsupported(values.location);
         const auto& shape=type_info(values.program,target.target);
+        // Interface inheritance is exposed through GetInterfaces, never BaseType.
+        if(interface_kind(shape))return ReflectedType{};
         if(shape.kind==CompoundKind::boxed_object)return ReflectedType{};
         if(shape.kind!=CompoundKind::object_class)unsupported(values.location);
         return ReflectedType{shape.key==Type::invalid ? named_type(types,"object") : shape.key};
