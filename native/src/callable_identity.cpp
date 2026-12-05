@@ -7,11 +7,12 @@
 namespace abc {
 namespace {
 using BoundTarget=std::variant<const Aggregate*,ReflectedType>;
-enum class BoundMethodKind { user, object_text, object_equals, object_hash, runtime_type, runtime_type_descriptor };
+enum class BoundMethodKind { user, object_text, object_equals, object_hash, runtime_type, runtime_type_descriptor, native_collection };
 struct BoundMethodIdentity {
  BoundTarget target;
  std::size_t method;
  BoundMethodKind kind=BoundMethodKind::user;
+ Op operation=Op::halt;
  bool operator==(const BoundMethodIdentity&)const=default;
 };
 std::optional<BoundTarget> intrinsic_target(const Program& program,const Value& value){
@@ -76,8 +77,57 @@ std::optional<BoundMethodIdentity> intrinsic_method_identity(const Program& prog
  if(auto target=intrinsic_target(program,value.captures[0]->value))return BoundMethodIdentity{*target,0,kind};
  return {};
 }
+std::optional<BoundMethodIdentity> collection_method_identity(const Program& program,const Aggregate& value){
+ if(!value.routine || *value.routine>=program.routines.size() || value.captures.size()!=1 || !value.captures[0])return {};
+ const auto& thunk=program.routines[*value.routine];
+ const auto tail=thunk.result==Type::unit ? 1U : 3U;
+ if(!thunk.name.starts_with("$native_bound_method_") || thunk.captures.size()!=1
+    || thunk.code.size()!=thunk.parameters.size()+tail+2)return {};
+ const auto callIndex=thunk.parameters.size()+1;
+ const auto& load=thunk.code[0];const auto& call=thunk.code[callIndex];
+ if(load.op!=Op::load || load.operand!=thunk.captures[0] || load.type!=value.captures[0]->type
+    || call.type!=load.type || !compound(call.type))return {};
+ const auto& shape=type_info(program,call.type);
+ std::vector<Type> parameters;Type result=Type::invalid;bool text=false;
+ if(call.op==Op::endpoint_call && endpoint_collection(shape.kind) && call.operand<=static_cast<std::size_t>(EndpointMethod::println)){
+  const auto method=static_cast<EndpointMethod>(call.operand);
+  if(method==EndpointMethod::add)parameters.push_back(shape.element);
+  result=endpoint_result(shape.element,method);text=method==EndpointMethod::to_string;
+ }else if(call.op==Op::buffer_call && call.operand<=static_cast<std::size_t>(BufferMethod::println)){
+  const auto method=static_cast<BufferMethod>(call.operand);
+  if(method==BufferMethod::construct || !buffer_method_allowed(shape.kind,method))return {};
+  parameters=buffer_parameters(shape.kind,shape.element,method);
+  result=buffer_result(call.type,shape.element,method);text=method==BufferMethod::to_string;
+ }else if(call.op==Op::association_call && shape.kind==CompoundKind::association
+    && call.operand<=static_cast<std::size_t>(AssociationMethod::println)){
+  const auto method=static_cast<AssociationMethod>(call.operand);
+  parameters=association_parameters(shape,method);result=association_result(shape,method);text=method==AssociationMethod::to_string;
+ }else if(call.op==Op::linked_call && (shape.kind==CompoundKind::linked_list || node_kind(shape.kind))
+    && call.operand<=static_cast<std::size_t>(LinkedMethod::println)){
+  const auto method=static_cast<LinkedMethod>(call.operand);
+  if(method==LinkedMethod::construct || !linked_method_allowed(shape.kind,method))return {};
+  parameters=linked_parameters(call.type,shape,method);result=linked_result(call.type,shape,method);text=method==LinkedMethod::to_string;
+ }else return {};
+ if(result!=thunk.result || parameters.size()!=thunk.parameters.size())return {};
+ for(std::size_t n=0;n<parameters.size();++n){
+  const auto& parameter=thunk.parameters[n];const auto& argument=thunk.code[n+1];
+  if(parameter.type!=parameters[n] || parameter.by_reference || parameter.variadic
+     || argument.op!=Op::load || argument.type!=parameter.type || argument.operand!=parameter.local)return {};
+ }
+ const auto& end=thunk.code.back();if(end.op!=Op::return_user || end.type!=result)return {};
+ if(result!=Type::unit){
+  const auto& store=thunk.code[callIndex+1];const auto& returned=thunk.code[callIndex+2];
+  if(store.op!=Op::store || store.type!=result || store.operand!=thunk.result_local
+     || returned.op!=Op::return_user || returned.type!=result)return {};
+ }
+ const auto* target=std::get_if<std::shared_ptr<Aggregate>>(&value.captures[0]->value);
+ if(!target || !*target || (*target)->nil || (*target)->type!=call.type)return {};
+ if(text)return BoundMethodIdentity{target->get(),0,BoundMethodKind::object_text};
+ return BoundMethodIdentity{target->get(),call.operand,BoundMethodKind::native_collection,call.op};
+}
 std::optional<BoundMethodIdentity> bound_method_identity(const Program& program,const Aggregate& value){
  if(const auto intrinsic=intrinsic_method_identity(program,value))return intrinsic;
+ if(const auto collection=collection_method_identity(program,value))return collection;
  if(!value.routine || *value.routine>=program.routines.size() || value.captures.size()!=1 || !value.captures[0])return {};
  const auto& thunk=program.routines[*value.routine];
  const bool interface=thunk.name.starts_with("$stdlib.bound_interface_");
@@ -161,7 +211,7 @@ std::size_t callable_hash(const Program& program,const Aggregate& value){
  const auto mix=[&](std::size_t n){result^=n+static_cast<std::size_t>(0x9e3779b9U)+(result<<6U)+(result>>2U);};
  if(value.delegate_source)mix(std::hash<const void*>{}(value.delegate_source.get()));
  else if(const auto method=bound_method_identity(program,value)){
-  mix(static_cast<std::size_t>(method->kind));mix(method->method);
+  mix(static_cast<std::size_t>(method->kind));mix(method->method);mix(static_cast<std::size_t>(method->operation));
   if(const auto* target=std::get_if<const Aggregate*>(&method->target))mix(std::hash<const void*>{}(*target));
   else{const auto& type=std::get<ReflectedType>(method->target);mix(static_cast<unsigned>(type.target));mix(type.implementation);mix(static_cast<unsigned>(type.source));}
  }

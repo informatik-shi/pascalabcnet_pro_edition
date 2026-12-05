@@ -113,6 +113,22 @@ void bound_identity(){
   std::istringstream input;std::ostringstream output;abc::execute(intrinsic,input,output);
   check(output.str()=="False\n","Modified intrinsic thunk bodies must retain separate identities");
  }
+ for(const auto& shape:std::array<std::pair<const char*,const char*>,2>{{{"ToString","()->string"},{"Push","integer->()"}}}){
+  auto native=abc::compile("uses System.Collections.Generic,Collections;type Fn="+std::string(shape.second)+";begin var owner:=new Collections.Stack<integer>;var a:Fn:=owner."+shape.first+";var b:Fn:=owner."+shape.first+";Writeln(EqualityComparer&<Fn>.Default.Equals(a,b));end.");
+  std::size_t count=0;bool modified=false;
+  for(auto& routine:native.routines)if(routine.name.starts_with("$native_bound_method_") && ++count==2){
+   if(routine.result==abc::Type::unit){
+    const auto slot=routine.captures[0];const auto type=native.locals[slot].type;const auto location=routine.code.back().location;
+    routine.code.insert(routine.code.end()-1,{{abc::Op::load,type,slot,location},{abc::Op::endpoint_call,type,static_cast<std::size_t>(abc::EndpointMethod::is_empty),location},{abc::Op::drop,abc::Type::boolean,0,location}});modified=true;
+   }else for(std::size_t n=0;n<routine.code.size();++n)if(routine.code[n].op==abc::Op::store){
+    const auto store=routine.code[n];auto load=store;load.op=abc::Op::load;
+    routine.code.insert(routine.code.begin()+n,{store,load});modified=true;break;
+   }
+  }
+  check(modified,"A native collection method thunk was modified");abc::verify(native);
+  std::istringstream input;std::ostringstream output;abc::execute(native,input,output);
+  check(output.str()=="False\n","Modified collection thunk bodies must retain separate identities");
+ }
 }
 }
 int main(){try{reference();semantics();retained_arrays();bound_methods();bound_identity();}catch(const std::exception& e){check(false,e.what());}std::cout<<checks<<" record method checks, "<<failures<<" failures\n";return failures?1:0;}
