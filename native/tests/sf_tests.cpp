@@ -437,6 +437,20 @@ int main(){
         abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"SF.PL callback limits must precede output of the first element");
     }
+    for(const auto name:{"Pr","Prln"})
+        error([&]{run("uses SF;begin var missing:array of Object;SF."+std::string(name)+"(missing);end.");},"E_NIL");
+    for(const auto source:{
+        "uses SF;begin var result:=SF.Pr(7);end.",
+        "uses SF;type StringAction=procedure(value:string);begin var action:StringAction:=SF.Prln;end.",
+        "uses SF;type RefAction=procedure(var value:Object);begin var action:RefAction:=SF.Pr;end.",
+        "uses SF;type IntegerAction=procedure(value:integer);begin var action:IntegerAction:=SF.Pr;end."})error([&]{abc::compile(source);},"E_TYPE");
+    {
+        const auto program=abc::compile("uses SF;type Item=class public function ToString:string;override;begin while True do begin end;end;end;begin var entry:=new Item;SF.Pr(entry);Writeln('done');end.");
+        abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"SF free output must retain virtual ToString instruction limits");
+    }
+    try{run("uses SF;begin\nSF.Pr(1);var missing:array of Object;\nSF.Pr(missing);end.");check(false,"Expected reused SF output helper failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_NIL" && failure.location.line==3 && !failure.russian.empty(),"Cached free SF output helpers must retain the current external error site");}
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

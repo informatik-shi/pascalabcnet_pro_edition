@@ -201,29 +201,33 @@
       "line": 29,
       "kind": "procedure",
       "declaration": "procedure Pr(params a: array of object) := Print(a);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "direct and qualified free output; Object[] params expansion versus boxed array single value, ordered boxing/evaluation, dynamic delimiter and known unit return; exact Object/String/params-array saved signatures, distinct non-params and var-array adapters and source-checked delegate equality",
+      "pending": "complete overload merging, delegate reflection/alias metadata, array covariance and whole source-unit interoperability"
     },
     {
       "line": 30,
       "kind": "procedure",
       "declaration": "procedure Pr(o: object) := Print(o);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "direct and qualified free output; Object[] params expansion versus boxed array single value, ordered boxing/evaluation, dynamic delimiter and known unit return; exact Object/String/params-array saved signatures, distinct non-params and var-array adapters and source-checked delegate equality",
+      "pending": "complete overload merging, delegate reflection/alias metadata, array covariance and whole source-unit interoperability"
     },
     {
       "line": 31,
       "kind": "procedure",
       "declaration": "procedure Pr(s: string) := Print(s);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "direct and qualified free output; Object[] params expansion versus boxed array single value, ordered boxing/evaluation, dynamic delimiter and known unit return; exact Object/String/params-array saved signatures, distinct non-params and var-array adapters and source-checked delegate equality",
+      "pending": "complete overload merging, delegate reflection/alias metadata, array covariance and whole source-unit interoperability"
     },
     {
       "line": 32,
       "kind": "procedure",
       "declaration": "procedure Prln(params a: array of object) := Println(a);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "direct and qualified free output; Object[] params expansion versus boxed array single value, ordered boxing/evaluation, dynamic delimiter and known unit return; exact Object/String/params-array saved signatures, distinct non-params and var-array adapters and source-checked delegate equality",
+      "pending": "complete overload merging, delegate reflection/alias metadata, array covariance and whole source-unit interoperability"
     },
     {
       "line": 34,

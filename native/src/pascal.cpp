@@ -2916,6 +2916,24 @@ private:
             if (lookup(source.left->token) || !imported_units_.contains(std::string(unit))) return {};
         } else return {};
         if(callable_type(expected) && hints.empty())if(auto value=bind_sf_input(source,expected))return value;
+        if(callable_type(expected) && hints.empty() && imported_units_.contains("sf") && (unit.empty() || unit=="sf")
+            && (source.token.text=="pr" || source.token.text=="prln")){
+            const auto signature=info(expected,source.token.location);const auto object=object_type(source.token.location),array=sequence_type(CompoundKind::array,object);
+            if(signature.element!=Type::unit || signature.parameters.size()!=1
+                || (signature.parameters[0].by_reference && (signature.parameters[0].type!=array || signature.parameters[0].variadic))
+                || (signature.parameters[0].variadic && signature.parameters[0].type!=array)
+                || (signature.parameters[0].type!=array && (source.token.text=="prln" || (signature.parameters[0].type!=object && signature.parameters[0].type!=Type::string))))
+                throw Error("E_TYPE",source.token.location,"SF output procedure requires an exact supported signature","Для процедуры вывода SF нужна точная поддерживаемая сигнатура");
+            auto id=sf_output_routine(signature.parameters[0].type,source.token.text=="prln",source.token.location);
+            if(signature.parameters[0].type==array && !signature.parameters[0].variadic){
+                if(module_.routines.size()>=256 || module_.locals.size()>=4096)throw Error("E_LIMIT",source.token.location,"SF output helper limit exceeded","Превышен лимит оболочек вывода SF");
+                const auto slot=module_.locals.size();module_.locals.push_back({"$sf_output_adapter",array,false});lambda_locals_.insert(slot);
+                hir::RoutineBody bridge;bridge.signature.name="$stdlib.sf_output_adapter_"+std::to_string(module_.routines.size());bridge.signature.result=Type::unit;bridge.signature.locals={slot};bridge.signature.parameters={{slot,array,signature.parameters[0].by_reference}};
+                bridge.body.kind=hir::StmtKind::call;bridge.body.location=source.token.location;bridge.body.expression=std::make_unique<hir::Expr>();auto& call=*bridge.body.expression;call.kind=hir::ExprKind::user_call;call.type=Type::unit;call.location=source.token.location;call.local=id;call.arguments.push_back(cached_read(slot,source.token.location));
+                id=module_.routines.size();module_.routines.push_back(std::move(bridge));
+            }
+            return routine_value(id,source.token.location,expected);
+        }
         if(hints.empty() && (unit.empty() || unit=="oberon00system") && imported_units_.contains("oberon00system"))
             if(auto value=oberon_print_value(source,expected,!unit.empty()))return value;
         if(source.token.text=="runserver" && hints.empty() && module_.client_server && (unit.empty() || unit=="clientserver"))
@@ -7977,6 +7995,32 @@ private:
         }
         result->arguments.push_back(convert(std::move(result->left),sequence));if(selected)result->arguments.push_back(std::move(seed));result->arguments.push_back(std::move(bound.value));if(selected)result->arguments.push_back(std::move(selection));
         result->kind=hir::ExprKind::user_call;result->type=output;result->local=found->second;return std::move(result);
+    }
+    ABC_PASCAL_NOINLINE std::size_t sf_output_routine(Type input,bool line,SourceLocation location){
+        const auto key=std::pair{input,line};if(const auto found=sf_output_routines_.find(key);found!=sf_output_routines_.end())return found->second;
+        if(module_.routines.size()>=256 || module_.locals.size()+7>4096)throw Error("E_LIMIT",location,"SF output helper limit exceeded","Превышен лимит оболочек вывода SF");
+        const auto object=object_type(location),array=sequence_type(CompoundKind::array,object);
+        hir::RoutineBody helper;helper.signature.name=std::string("$stdlib.sf_")+(line ? "prln_" : "pr_")+std::to_string(static_cast<unsigned>(input));helper.signature.result=Type::unit;
+        const auto local=[&](Type type){const auto slot=module_.locals.size();module_.locals.push_back({"$sf_output",type,false});helper.signature.locals.push_back(slot);lambda_locals_.insert(slot);return slot;};
+        const auto assign=[&](std::size_t slot,auto expression){hir::Stmt statement;statement.kind=hir::StmtKind::assign;statement.location=location;statement.local=slot;statement.expression=std::move(expression);return statement;};
+        const auto literal=[&](Type type,Value value){auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::literal;result->type=type;result->value=std::move(value);result->location=location;return result;};
+        const auto output=[&](TextOutput method,std::unique_ptr<hir::Expr> value={}){hir::Stmt statement;statement.kind=hir::StmtKind::call;statement.location=location;statement.expression=std::make_unique<hir::Expr>();auto& expression=*statement.expression;expression.kind=hir::ExprKind::file_output;expression.type=Type::unit;expression.location=location;expression.local=static_cast<unsigned>(method);if(value)expression.arguments.push_back(std::move(value));return statement;};
+        (void)print_delimiter();const auto parameter=local(input),values=input==array ? parameter : local(array),item=local(object),iterator=local(array),index=local(Type::integer),version=local(Type::int64);
+        helper.signature.parameters={{parameter,input,false,input==array}};
+        if(input!=array){auto wrapped=std::make_unique<hir::Expr>();wrapped->kind=hir::ExprKind::array_literal;wrapped->type=array;wrapped->location=location;wrapped->arguments.push_back(convert(cached_read(parameter,location),object));helper.body.statements.push_back(assign(values,std::move(wrapped)));}
+        std::optional<std::size_t> first;if(line){first=local(Type::boolean);helper.body.statements.push_back(assign(*first,literal(Type::boolean,true)));}
+        hir::Stmt loop;loop.kind=hir::StmtKind::foreach_loop;loop.location=location;loop.expression=cached_read(values,location);loop.target=cached_read(item,location);loop.sequence_local=iterator;loop.index_local=index;loop.version_local=version;loop.body=std::make_unique<hir::Stmt>();
+        if(first){hir::Stmt separator;separator.kind=hir::StmtKind::conditional;separator.location=location;separator.expression=cached_read(*first,location);separator.body=std::make_unique<hir::Stmt>(assign(*first,literal(Type::boolean,false)));separator.alternative=std::make_unique<hir::Stmt>(output(TextOutput::print,literal(Type::string,std::u16string{})));loop.body->statements.push_back(std::move(separator));}
+        loop.body->statements.push_back(output(line ? TextOutput::write : TextOutput::print,cached_read(item,location)));helper.body.statements.push_back(std::move(loop));
+        if(line)helper.body.statements.push_back(output(TextOutput::writeln));
+        const auto id=module_.routines.size();module_.routines.push_back(std::move(helper));sf_output_routines_.emplace(key,id);return id;
+    }
+    bool bind_sf_output(hir::Expr& result,std::string_view name,std::string_view unit){
+        if(!imported_units_.contains("sf") || (!unit.empty() && unit!="sf") || (name!="pr" && name!="prln"))return false;
+        const auto object=object_type(result.location),array=sequence_type(CompoundKind::array,object);std::unique_ptr<hir::Expr> values;
+        if(result.arguments.size()==1 && result.arguments.front()->type==array)values=std::move(result.arguments.front());
+        else{values=std::make_unique<hir::Expr>();values->kind=hir::ExprKind::array_literal;values->type=array;values->location=result.location;for(auto& argument:result.arguments)values->arguments.push_back(convert(std::move(argument),object));}
+        result.arguments.clear();result.arguments.push_back(std::move(values));result.kind=hir::ExprKind::user_call;result.type=Type::unit;result.local=sf_output_routine(array,name=="prln",result.location);return true;
     }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_default(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
         if(!imported_units_.contains("sf") || source.token.text!="defife")return {};
@@ -13197,6 +13241,7 @@ private:
         return true;
     }
     void bind_builtin(hir::Expr& result, std::string_view name, std::string_view unit = {}) {
+        if(bind_sf_output(result,name,unit))return;
         if(imported_units_.contains("sf") && (unit.empty() || unit=="sf") && (name=="int" || name=="bool" || name=="bi")){
             auto target=name=="int" ? Type::integer : name=="bool" ? Type::boolean : Type::big_integer;
             if(unit.empty())if(const auto alias=aliases_.find(std::string(name));alias!=aliases_.end())target=alias->second;
@@ -14251,6 +14296,7 @@ private:
     std::set<const SyntaxExpr*> inherited_constructor_calls_;
     std::map<std::size_t,std::size_t> builtin_routines_;
     std::map<std::string,std::size_t> console_input_routines_;
+    std::map<std::pair<Type,bool>,std::size_t> sf_output_routines_;
     std::map<std::tuple<Type,bool,bool,bool>,std::size_t> array_extrema_routines_;
     std::map<std::pair<Type,bool>,std::size_t> sf_array_procedures_;
     std::map<std::tuple<Type,Type,Type>,std::size_t> aggregate_routines_;
