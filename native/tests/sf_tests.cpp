@@ -378,6 +378,25 @@ int main(){
         abc::ExecutionOptions options;options.instruction_limit=150;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"SF sequence combinatorics must materialize even before Take(0)");
     }
+    for(const auto source:{
+        "uses SF;begin var values:sequence of integer;var q:=values.DefIfE(7).Take(0);end.",
+        "uses SF;begin var values:array of integer;var q:=values.DefIfE(7);end.",
+        "uses SF;begin var value:string:=nil;var q:=value.DefIfE('x');end.",
+        "begin var values:sequence of integer;var q:=values.DefaultIfEmpty;end."})error([&]{run(source);},"E_ARGUMENT");
+    for(const auto source:{
+        "uses SF;begin var q:=Arr(1,2).DefIfE;end.",
+        "uses SF;begin var q:=Arr(1,2).DefIfE(1,2);end.",
+        "uses SF;begin var q:=Arr(1,2).DefIfE(1.5);end.",
+        "uses SF;begin var q:=Arr(1.0,2.0).DefIfE(1);end.",
+        "uses SF;begin var q:=Arr(1,2).DefIfE(nil);end."})error([&]{abc::compile(source);},"E_TYPE");
+    error([&]{abc::compile("uses SF;begin var q:=SF.DefIfE(Arr(1,2),7);end.");},"E_NAME");
+    {
+        const auto program=abc::compile("uses SF;function Source:sequence of integer;begin Write('S');Result:=nil;end;function Fallback:integer;begin Write('F');Result:=7;end;begin var q:=Source.DefIfE(Fallback);end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");
+        check(output.str()=="SF","DefIfE must evaluate fallback before checking nil source");
+    }
+    check(run("uses SF;begin Writeln(Iterate(1,x->x+1).DefIfE(0).Take(0).Count);end.")=="0\n","DefIfE must keep nonempty sources lazy");
+    error([&]{run("uses SF;begin var values:=new List<integer>(Arr(1));foreach var x in values.DefIfE(7) do values.Add(2);end.");},"E_MODIFIED");
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

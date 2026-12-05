@@ -12,7 +12,7 @@ std::shared_ptr<Aggregate> sequence_slice(Values& values,Type type,const std::sh
     return result;
 }
 std::shared_ptr<Aggregate> sequence_default(Values& values,Type type,const std::shared_ptr<Aggregate>& source,Value fallback,const ExecutionOptions& options) {
-    if (!source || source->nil) throw runtime_error(RuntimeError::nil_reference,values.location);
+    if (!source || source->nil) throw Error("E_ARGUMENT",values.location,"Sequence source cannot be nil","Источник последовательности не может быть nil");
     auto result=sequence_composed(values,type,source,SequenceProvider::slice,options);
     result->sequence->slice_method=SequenceSlice::default_if_empty;
     result->sequence->seed=values.cell(type_info(values.program,type).element,values.copy(fallback)); return result;

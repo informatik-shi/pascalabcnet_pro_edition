@@ -3186,7 +3186,8 @@ void sequence_tools_library() {
     result("begin Writeln(Seq(1,2).SequenceEqual(Arr(1,2)),' ',SequenceEqual(Arr(1,2),Seq(1,3)),' ',Seq(1).SequenceEqual(Seq(1,2)),' ',Seq(1,2).SequenceEqual(Seq(1))); Writeln('abcd'.SequenceEqual('abcd'),' ',SequenceEqual('abcd','abce'),' ',Seq('a','b').SequenceEqual('ab')); Writeln((new integer[0]).SequenceEqual(new integer[0])); end.","True False False False\nTrue False True\nTrue\n");
     result("type R=record x:integer; a:array of integer; end; begin var a:R; a.x:=1; a.a:=Arr(2); var b:=a; Writeln(Seq(a).SequenceEqual(Seq(b))); b.a:=Arr(2); Writeln(Seq(a).SequenceEqual(Seq(b))); Writeln(Seq((1,'ab')).SequenceEqual(Seq((1,'ab')))); end.","True\nFalse\nTrue\n");
     result("begin Writeln(Range(MaxInt,MaxInt,1).SequenceEqual(Seq(0))); Writeln(Range(MaxInt,MaxInt,1).SequenceEqual(new integer[0])); Writeln(Range(MaxInt,MaxInt,1).DefaultIfEmpty(0).First); Writeln(Range(0,1,0.0).Reverse.Take(0).Count); end.","False\nFalse\n2147483647\n0\n");
-    for(const auto source:{"begin var a:sequence of integer; var b:=a.Reverse; end.","begin var a:sequence of integer; var b:=a.DefaultIfEmpty; end.","begin var a:sequence of integer; Seq(1).SequenceEqual(a); end.","begin var a:sequence of integer; a.SequenceEqual(Seq(1)); end."}) runtime_error(source,"E_NIL");
+    for(const auto source:{"begin var a:sequence of integer; var b:=a.Reverse; end.","begin var a:sequence of integer; Seq(1).SequenceEqual(a); end.","begin var a:sequence of integer; a.SequenceEqual(Seq(1)); end."}) runtime_error(source,"E_NIL");
+    runtime_error("begin var a:sequence of integer; var b:=a.DefaultIfEmpty; end.","E_ARGUMENT");
     runtime_error("begin Range(MaxInt,MaxInt,1).Reverse.First; end.","E_OVERFLOW");
     runtime_error("begin Range(MaxInt,MaxInt,1).DefaultIfEmpty.Count; end.","E_OVERFLOW");
     runtime_error("begin Seq(MaxInt).SequenceEqual(Range(MaxInt,MaxInt,1)); end.","E_OVERFLOW");

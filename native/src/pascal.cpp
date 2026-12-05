@@ -7978,6 +7978,20 @@ private:
         result->arguments.push_back(convert(std::move(result->left),sequence));if(selected)result->arguments.push_back(std::move(seed));result->arguments.push_back(std::move(bound.value));if(selected)result->arguments.push_back(std::move(selection));
         result->kind=hir::ExprKind::user_call;result->type=output;result->local=found->second;return std::move(result);
     }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_default(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
+        if(!imported_units_.contains("sf") || source.token.text!="defife")return {};
+        for(auto owner=result->left->type;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,source.token.text))return {};
+        if(source.arguments.size()!=1)throw Error("E_TYPE",result->location,"SF.DefIfE requires one typed fallback value","Для SF.DefIfE нужно одно типизированное запасное значение");
+        if(fixed(result->left->type))result->left=fixed_view(std::move(result->left));
+        if(short_string(result->left->type))result->left=convert(std::move(result->left),Type::string);
+        adapt_enumerable_member(*result,"toarray");
+        const auto element=sequence_source(result->left->type,result->location).element;tuple_generic_argument(element,result->location);
+        auto fallback=expression(*source.arguments.front());
+        if(fallback->type!=element && fallback->type!=Type::nil)throw Error("E_TYPE",result->location,
+            "SF.DefIfE fallback must have the exact sequence element type","Запасное значение SF.DefIfE должно иметь точный тип элемента последовательности");
+        result->arguments.push_back(std::move(result->left));result->arguments.push_back(std::move(fallback));
+        (void)bind_sequence_default(*result,"defaultifempty","pabcsystem");return std::move(result);
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_combinatorics(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
         const auto& name=source.token.text;const bool permutation=name=="prm",combination=name=="cmb",cartesian=name=="cart";
         if(!imported_units_.contains("sf") || (!permutation && !combination && !cartesian))return {};
@@ -8448,6 +8462,7 @@ private:
             if(auto extrema=bind_array_extrema(source,result))return extrema;
             if(auto count=bind_count_member(source,result))return count;
             if(auto aggregate=bind_seeded_aggregate(source,result))return aggregate;
+            if(auto fallback=bind_sf_default(source,result))return fallback;
             if(auto combinatorics=bind_sf_combinatorics(source,result))return combinatorics;
             if(auto dictionary=bind_sf_dictionary(source,result))return dictionary;
             if(auto operation=bind_sf_array_member(source,result))return operation;

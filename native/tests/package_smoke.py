@@ -785,7 +785,7 @@ def main():
                 ("Assert(False)", "E_ASSERT", "Assertion failed", "Проверка Assert не пройдена"),
                 ("Assert(False,'причина')", "E_ASSERT", "Assertion failed: причина", "Проверка Assert не пройдена: причина"),
                 ("var s:sequence of integer; var reversed:=s.Reverse", "E_NIL", "Cannot access a nil reference", "Нельзя обратиться к пустой ссылке nil"),
-                ("var s:sequence of integer; var filled:=s.DefaultIfEmpty", "E_NIL", "Cannot access a nil reference", "Нельзя обратиться к пустой ссылке nil"),
+                ("var s:sequence of integer; var filled:=s.DefaultIfEmpty", "E_ARGUMENT", "Sequence source cannot be nil", "Источник последовательности не может быть nil"),
                 ("var s:string:=nil; s.ToArray", "E_NIL", "Cannot access a nil reference", "Нельзя обратиться к пустой ссылке nil"),
                 ("var s:sequence of integer; var joined:=Seq(1).Concat(s)", "E_NIL", "Cannot access a nil reference", "Нельзя обратиться к пустой ссылке nil"),
                 ("var s:sequence of integer; s.TakeLast(1).First", "E_NIL", "Cannot access a nil reference", "Нельзя обратиться к пустой ссылке nil"),

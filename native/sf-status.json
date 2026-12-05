@@ -1139,8 +1139,9 @@
       "line": 335,
       "kind": "function",
       "declaration": "function DefIfE<T>(Self: sequence of T; def: T): sequence of T; extensionmethod := Self.DefaultIfEmpty(def);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "member typed DefaultIfEmpty alias; lazy live source, one-time eager fallback evaluation, value-record copy with shared nested references, eager E_ARGUMENT nil validation and exact fallback element type",
+      "pending": "complete reference/delegate variance, contextual collection fallback inference and source-unit interoperability"
     },
     {
       "line": 338,
