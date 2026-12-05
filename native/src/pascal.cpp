@@ -7888,6 +7888,14 @@ private:
                 return big_integer_bytes_expression(BigIntegerBytesMethod::to_bytes,std::move(arguments),result->location);
             }
             if(bind_reflection_member(*result,source,expected))break;
+            if(compound(receiver) && collections_reference_kind(info(receiver,result->location).kind)){
+                if(source.token.text=="equals" || source.token.text=="gethashcode"){
+                    result->left=convert(std::move(result->left),object_type(result->location));
+                    if(bind_reflection_member(*result,source,expected))break;
+                }
+                if(node_kind(info(receiver,result->location).kind) && source.token.text=="tostring")
+                    return object_to_string_member(source,std::move(result->left),expected);
+            }
             if(receiver==Type::type_descriptor){
                 const auto operation=source.token.text=="name" ? TypeOperation::name : source.token.text=="fullname" ? TypeOperation::full_name
                     : source.token.text=="namespace" ? TypeOperation::name_space : source.token.text=="assemblyqualifiedname" ? TypeOperation::assembly_qualified_name : TypeOperation::value_name;

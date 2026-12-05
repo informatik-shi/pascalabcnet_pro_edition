@@ -1,0 +1,9 @@
+identity|True|True|False|True
+methods|True|True
+saved|True|False|True
+record|True
+keys|True|False|True|2
+cycle|((...),3)
+cycle-object|((...),3)
+node|4|Collections.SingleNode`1[System.Int32]
+nil|True|True

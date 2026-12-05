@@ -45,6 +45,11 @@ public:
         const auto target=*reference;
         if(!target || target->nil)throw runtime_error(RuntimeError::nil_reference,location);
         if(target->type!=type)throw runtime_error(RuntimeError::invalid_bytecode,location);
+        const auto& shape=type_info(values.program,type);
+        if(!collection_element_text_supported(values.program.types,shape.element)
+            || (shape.kind==CompoundKind::association && !collection_element_text_supported(values.program.types,shape.key)))
+            throw Error("E_UNSUPPORTED",location,"Formatting these collection element types is not supported",
+                "Форматирование коллекции с этими типами элементов ещё не перенесено");
         step();std::u16string text;const auto kind=type_info(values.program,type).kind;
         if(endpoint_collection(kind)){
             if(!target->ends)throw runtime_error(RuntimeError::invalid_bytecode,location);

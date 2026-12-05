@@ -4136,7 +4136,7 @@ void structural_output() {
     result("type R=record x:integer; end; begin var r:R; r.x:=7; Writeln(r,'|',Arr(1,2),'|',nil); end.","(7)|[1,2]|nil\n");
     result("var a:array of integer; function Change:integer; begin a[0]:=7; Result:=2; end; begin a:=Arr(1); Writeln(a,' ',Change()); end.","[7] 2\n");
     result("type R=record x:integer; end; var r:R; function Change:integer; begin r.x:=7; Result:=2; end; begin r.x:=1; Writeln(r,' ',Change()); end.","(1) 2\n");
-    compile_error("uses Collections; begin Writeln('never'); Writeln(new Stack<integer>); end.","E_TYPE");
+    result("uses Collections; begin Writeln('never'); Writeln(new Stack<integer>); end.","never\n\n");
     result("begin Writeln(ObjectToString(7),'|',ObjectToString(true),'|',ObjectToString(nil),'|',PABCSystem.ObjectToString('🌍')); end.","7|True|nil|🌍\n");
     result("type R=record x:integer; s:string; a:array of integer; end; begin var r:R; r.x:=4; r.s:='Я'; r.a:=Arr(1,2); Writeln(ObjectToString(r)); Writeln('[',FormatValue(r,16),']'); end.","(4,Я,[1,2])\n[     (4,Я,[1,2])]\n");
     result("type E=record end; type R=record e:E; b:boolean; end; begin var r:R; Writeln(ObjectToString(r)); end.","((),False)\n");
@@ -4157,7 +4157,7 @@ void structural_output() {
     runtime_error("begin ObjectToString(Arr(StringOfChar('x',600000),StringOfChar('y',600000))); end.","E_LIMIT");
     compile_error("begin ObjectToString(1,2); end.","E_TYPE");
     compile_error("begin FormatValue(Arr(1),0,2); end.","E_TYPE");
-    compile_error("uses Collections; begin var s:=new Stack<integer>; ObjectToString(s); end.","E_UNSUPPORTED");
+    result("uses Collections; begin var s:=new Stack<integer>; ObjectToString(s); end.","");
     compile_error("type R=record f:Text; end; begin var r:R; ObjectToString(r); end.","E_UNSUPPORTED");
     auto program=abc::compile("begin Writeln(ObjectToString(Arr(1))); end.");
     for (auto& instruction:program.code) if (instruction.op==abc::Op::object_text) instruction.operand=3;

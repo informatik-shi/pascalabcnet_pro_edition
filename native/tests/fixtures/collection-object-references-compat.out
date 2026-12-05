@@ -1,0 +1,13 @@
+stack|1 |True|True
+queue|2 |True|True
+data|3 |True|True
+set|4 |True|True
+map|1 5
+|True|True
+linked|6 |True|True
+single|Collections.SingleNode`1[System.Int32]|True|True
+node|Collections.LinkedListNode`1[System.Int32]|True|True
+cast|9 1 |True
+saved|10 9 1 
+direct|10 9 1 
+object|10 9 1 

@@ -61,6 +61,8 @@ bool supports(const std::vector<TypeInfo>& types,Type type,unsigned depth,const 
     if (index>=types.size()) return false;
     const auto& info=types[index];
     if(dictionary_enumerator_type(info) || collection_enumerator_type(info))return false;
+    if(collection_text_kind(info.kind))return collection_element_text_supported(types,info.element)
+        && (info.kind!=CompoundKind::association || collection_element_text_supported(types,info.key));
     if(info.kind==CompoundKind::empty_collection || info.kind==CompoundKind::boxed_object
         || info.kind==CompoundKind::object_class || info.kind==CompoundKind::ini_file
         || info.kind==CompoundKind::user_interface)return true;
@@ -144,7 +146,12 @@ class ObjectWriter {
         if(info.kind==CompoundKind::empty_collection){append(u"{}");return;}
         if (std::find(path.begin(),path.end(),object.get())!=path.end()) { append(u"(...)"); return; }
         path.push_back(object.get());
-        if(info.kind==CompoundKind::object_class || info.kind==CompoundKind::ini_file){
+        if(collection_text_kind(info.kind))append(collections_text(values,data,type,options));
+        else if(node_kind(info.kind)){
+            throw Error("E_UNSUPPORTED",location,"Pascal node property rendering is not implemented",
+                "Паскальное отображение свойств узла ещё не перенесено");
+        }
+        else if(info.kind==CompoundKind::object_class || info.kind==CompoundKind::ini_file){
             const auto& actual=type_info(program,object->type);
             if(const auto rendered=class_to_string_override(values,Value{object},object->type,options))
                 append(string_text(*rendered));
@@ -244,7 +251,7 @@ bool collection_element_text_supported(const std::vector<TypeInfo>& types,Type t
         visited[index]=true;const auto& shape=types[index];
         if(shape.kind==CompoundKind::enumeration || shape.kind==CompoundKind::object_class
             || shape.kind==CompoundKind::boxed_object || shape.kind==CompoundKind::user_interface
-            || shape.kind==CompoundKind::array || native_object_reference_payload(types,current)
+            || shape.kind==CompoundKind::array || (native_object_reference_payload(types,current) && !collection_text_kind(shape.kind))
             || shape.kind==CompoundKind::record)continue;
         if(!collection_text_kind(shape.kind))return false;
         pending.push_back(shape.element);
