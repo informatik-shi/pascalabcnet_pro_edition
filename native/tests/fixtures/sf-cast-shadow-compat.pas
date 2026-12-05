@@ -1,0 +1,1 @@
+uses SF;type int=real;begin Writeln(int(3.75),'|',SF.int(3.75));end.

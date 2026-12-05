@@ -1,0 +1,1 @@
+uses SF; begin var a:=int(3.75);var b:=SF.int(-3.75);var c:=PABCSystem.Int(3.75);Writeln(a,'|',b,'|',c);Writeln(a.GetType.Name,'|',b.GetType.Name,'|',c.GetType.Name);Writeln(SF.bool(True),'|',bool(False),'|',SF.bi(12),'|',bi(3.75));end.

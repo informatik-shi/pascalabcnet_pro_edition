@@ -1,0 +1,1 @@
+uses SF;function int(x:real):string:='local';begin Writeln(SF.int(3.75));end.

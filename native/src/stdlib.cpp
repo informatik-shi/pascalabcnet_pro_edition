@@ -149,6 +149,13 @@ std::span<const Signature> signatures() {
             }
         }
         add("readlexem",{},Type::string,Function::console_token);
+        for(auto [read,readln,type]:{ConsoleEntry{"ri","rlni",Type::integer},
+            {"ri64","rlni64",Type::int64},{"rbi","rlnbi",Type::big_integer},{"rr","rlnr",Type::real},
+            {"rc","rlnc",Type::character},{"rs","rlns",Type::string}}){
+            add(read,{},type,type==Type::string ? Function::console_line : Function::console_read,"sf");
+            add(readln,{},type,type==Type::string ? Function::console_line : Function::console_readln,"sf");
+        }
+        add("rl",{},Type::string,Function::console_token,"sf");
         for (auto type:{Type::integer,Type::int64,Type::real,Type::boolean,Type::character,Type::string,Type::byte,Type::shortint,Type::smallint,Type::word,Type::longword,Type::uint64,Type::big_integer})
             add("formatvalue",{type,Type::integer},Type::string,Function::format_value);
         add("formatvalue",{Type::real,Type::integer,Type::integer},Type::string,Function::format_value);

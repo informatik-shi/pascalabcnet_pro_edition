@@ -396,7 +396,7 @@ public:
             do {
                 auto module = name();while(accept("."))module.text+="."+name().text;
                 if (module.text != "pabcsystem" && module.text != "pabcextensions" && module.text != "arrays" && module.text != "collections" && module.text != "system.collections.generic"
-                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices"
+                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "sf"
                     && module.text != "filesoperations" && module.text != "events" && module.text != "pointrect" && module.text != "school" && module.text != "system" && module.text != "system.text" && module.text != "system.numerics" && module.text != "system.data.sqltypes" && module.text != "inifile" && module.text != "oberon00system" && module.text != "sockets" && module.text != "clientserver" && module.text != "utils" && module.text != "countries")
                     throw Error("E_UNSUPPORTED", module.location, "Unit is not ported yet: '" + module.text + "'");
                 if (module.text == "collections") root.collections_imported = true;
@@ -699,6 +699,10 @@ private:
                 result->unit="countries";
                 result->kind=name().text;
             }
+            if(result->kind=="sf" && accept(".")){
+                result->unit="sf";
+                result->kind=name().text;
+            }
             if (result->kind=="pabcsystem" && is(".") && [&]{
                 auto probe=lexer_;
                 const auto name=probe.next().text;
@@ -793,7 +797,7 @@ private:
                         if(is(".") && [&]{auto probe=lexer_;return probe.next().text=="enumerator";}()){expect(".");const auto member=name();if(member.text!="enumerator")throw Error("E_UNSUPPORTED",member.location,"Unknown Dictionary nested type");result->kind=nested.text=="keycollection" ? "dictionary_key_enumerator" : "dictionary_value_enumerator";}
                     }else throw Error("E_UNSUPPORTED",nested.location,"Unknown Dictionary nested type");
                 }
-            } else if ((result->kind=="icomparable" || result->kind=="icomparer" || result->kind=="comparer" || result->kind=="iequatable" || result->kind=="iequalitycomparer" || result->kind=="equalitycomparer" || result->kind=="icollection" || result->kind=="ilist" || result->kind=="iset" || result->kind=="ienumerable" || result->kind=="ienumerator" || result->kind == "list" || result->kind == "hashset" || result->kind=="sortedset" || result->kind=="newset" || result->kind == "stack" || result->kind == "queue" || result->kind == "dynarray" || result->kind == "simpleset" || result->kind == "linkedlist" || result->kind == "linkedlistnode" || result->kind == "singlenode") && accept("<")) {
+            } else if ((result->kind=="icomparable" || result->kind=="icomparer" || result->kind=="comparer" || result->kind=="iequatable" || result->kind=="iequalitycomparer" || result->kind=="equalitycomparer" || result->kind=="icollection" || result->kind=="ilist" || result->kind=="iset" || result->kind=="ienumerable" || result->kind=="ienumerator" || result->kind == "list" || result->kind == "hashset" || result->kind=="hs" || result->kind=="sortedset" || result->kind=="newset" || result->kind == "stack" || result->kind == "queue" || result->kind == "dynarray" || result->kind == "simpleset" || result->kind == "linkedlist" || result->kind == "linkedlistnode" || result->kind == "singlenode") && accept("<")) {
                 result->named=false; result->element = type_syntax(); expect(">");
             }
         }
@@ -2889,7 +2893,7 @@ private:
             const bool floating_parser=signature.function==stdlib::Function::framework_float_parse
                 || signature.function==stdlib::Function::framework_float_try_parse;
             hir::RoutineBody body;
-            body.signature.name=(floating_parser ? "$stdlib.floating_parser_" : "$builtin_")+std::to_string(id);
+            body.signature.name=(signature.unit=="sf" ? "$stdlib.sf_reader_" : floating_parser ? "$stdlib.floating_parser_" : "$builtin_")+std::to_string(id);
             body.signature.result=signature.result;
             auto local=[&](std::string name,Type type) {
                 const auto n=module_.locals.size();module_.locals.push_back({std::move(name),type,false});body.signature.locals.push_back(n);lambda_locals_.insert(n);return n;
@@ -5719,6 +5723,33 @@ private:
             const auto type=oberon_type(syntax.kind,qualified);
             if(type!=Type::invalid)return type;
             if(qualified)throw Error("E_TYPE",syntax.token.location,"Unknown Oberon00System type","Неизвестный тип Oberon00System");
+        }
+        if(!syntax.system_qualified && (syntax.unit=="sf" || (syntax.unit.empty() && imported_units_.contains("sf")))){
+            if(!imported_units_.contains("sf"))throw Error("E_TYPE",syntax.token.location,"SF is not imported","Модуль SF не подключён");
+            const auto& name=syntax.kind;
+            if(name=="hs" && syntax.element)return sequence_type(CompoundKind::hash_set,resolve_type(*syntax.element));
+            if(syntax.named && !syntax.element && syntax.fields.empty()){
+                if(name=="int")return Type::integer;
+                if(name=="bool")return Type::boolean;
+                if(name=="bi")return Type::big_integer;
+                const auto scalar=[](char code){return code=='i' ? Type::integer : code=='r' ? Type::real : code=='s' ? Type::string : Type::invalid;};
+                if(name=="act"){
+                    const auto type=function_type(Type::unit,{},syntax.token.location,"$delegate:sf.act");
+                    module_.types[static_cast<unsigned>(type)-64].display_name="SF.Act";
+                    return type;
+                }
+                if(name=="pred")return function_type(Type::boolean,{},syntax.token.location);
+                if(name.starts_with("fun") && (name.size()==4 || name.size()==5)){
+                    const auto result=scalar(name.back()),argument=name.size()==5 ? scalar(name[3]) : Type::unit;
+                    if(result!=Type::invalid && argument!=Type::invalid)
+                        return function_type(result,name.size()==5 ? std::vector<CallableParameter>{{argument}} : std::vector<CallableParameter>{},syntax.token.location);
+                }
+                if((name.starts_with("pred") || name.starts_with("proc")) && name.size()==5){
+                    const auto argument=scalar(name.back());
+                    if(argument!=Type::invalid)return function_type(name.starts_with("pred") ? Type::boolean : Type::unit,{{argument}},syntax.token.location);
+                }
+            }
+            if(syntax.unit=="sf")throw Error("E_TYPE",syntax.token.location,"Unknown SF type","Неизвестный тип модуля SF");
         }
         if (syntax.kind=="object" && syntax.named && syntax.unit.empty()) return object_type(syntax.token.location);
         if(syntax.named && !syntax.system_qualified && (syntax.unit=="countries" || syntax.unit.empty())){
@@ -12515,6 +12546,18 @@ private:
         return true;
     }
     void bind_builtin(hir::Expr& result, std::string_view name, std::string_view unit = {}) {
+        if(imported_units_.contains("sf") && (unit.empty() || unit=="sf") && (name=="int" || name=="bool" || name=="bi")){
+            auto target=name=="int" ? Type::integer : name=="bool" ? Type::boolean : Type::big_integer;
+            if(unit.empty())if(const auto alias=aliases_.find(std::string(name));alias!=aliases_.end())target=alias->second;
+            if(!scalar(target) || result.arguments.size()!=1)throw Error("E_TYPE",result.location,
+                "SF scalar conversion requires one scalar value","Преобразование скалярного типа SF требует одно значение");
+            if(boxed_object(result.arguments.front()->type,result.location)){
+                const auto object=result.arguments.front()->type;
+                auto converted=object_conversion(std::move(result.arguments.front()),target,object);result=std::move(*converted);return;
+            }
+            if(result.arguments.front()->type==target){auto converted=std::move(result.arguments.front());result=std::move(*converted);return;}
+            bind_builtin(result,target==Type::big_integer ? "biginteger" : type_name(target),"pabcsystem");return;
+        }
         if((name=="low"||name=="high")&&result.arguments.size()==1&&fixed(result.arguments[0]->type)&&(unit.empty()||unit=="pabcsystem")){const auto& shape=fixed_shape(result.arguments[0]->type);const auto bound=name=="low"?shape.lower:shape.upper;result.arguments.clear();result.kind=hir::ExprKind::literal;result.type=Type::integer;result.value=bound;return;}
         if(bind_binary_function(result,name,unit))return;
         if(name=="boolean"&&(unit.empty()||unit=="pabcsystem")){

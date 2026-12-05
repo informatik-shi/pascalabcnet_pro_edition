@@ -1,0 +1,1216 @@
+{
+  "schema": 1,
+  "module": "SF",
+  "source": "bin/Lib/SF.pas",
+  "status": "partial",
+  "policy": "One entry per source declaration header, including overloads and internal lifecycle procedures. ported-profile describes a checked subset and is not whole-module completion.",
+  "declarations": [
+    {
+      "line": 4,
+      "kind": "type",
+      "declaration": "int = integer;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions; scalar cast names, qualified calls and local type-alias shadowing",
+      "pending": "complete alias metadata and local Int(Real) routine ambiguity"
+    },
+    {
+      "line": 5,
+      "kind": "type",
+      "declaration": "bool = boolean;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions; scalar cast names, qualified calls and local type-alias shadowing",
+      "pending": "complete alias metadata and local Int(Real) routine ambiguity"
+    },
+    {
+      "line": 6,
+      "kind": "type",
+      "declaration": "bi = BigInteger;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions; scalar cast names, qualified calls and local type-alias shadowing",
+      "pending": "complete alias metadata and local Int(Real) routine ambiguity"
+    },
+    {
+      "line": 7,
+      "kind": "type",
+      "declaration": "FunI = () -> int;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 8,
+      "kind": "type",
+      "declaration": "FunR = () -> real;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 9,
+      "kind": "type",
+      "declaration": "FunS = () -> string;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 10,
+      "kind": "type",
+      "declaration": "FunII = int -> int;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 11,
+      "kind": "type",
+      "declaration": "FunIR = int -> real;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 12,
+      "kind": "type",
+      "declaration": "FunIS = int -> string;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 13,
+      "kind": "type",
+      "declaration": "FunRI = real -> int;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 14,
+      "kind": "type",
+      "declaration": "FunRR = real -> real;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 15,
+      "kind": "type",
+      "declaration": "FunRS = real -> string;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 16,
+      "kind": "type",
+      "declaration": "FunSI = string -> int;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 17,
+      "kind": "type",
+      "declaration": "FunSR = string -> real;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 18,
+      "kind": "type",
+      "declaration": "FunSS = string -> string;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 19,
+      "kind": "type",
+      "declaration": "Pred = () -> bool;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 20,
+      "kind": "type",
+      "declaration": "PredI = int -> bool;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 21,
+      "kind": "type",
+      "declaration": "PredR = real -> bool;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 22,
+      "kind": "type",
+      "declaration": "PredS = string -> bool;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 23,
+      "kind": "type",
+      "declaration": "Act = procedure;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 24,
+      "kind": "type",
+      "declaration": "ProcI = int -> ();",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 25,
+      "kind": "type",
+      "declaration": "ProcR = real -> ();",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 26,
+      "kind": "type",
+      "declaration": "ProcS = string -> ();",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 27,
+      "kind": "type",
+      "declaration": "HS<T> = HashSet<T>;",
+      "status": "partial",
+      "profile": "type annotations, qualified aliases and callable conversions",
+      "pending": "complete alias expression and metadata compatibility"
+    },
+    {
+      "line": 29,
+      "kind": "procedure",
+      "declaration": "procedure Pr(params a: array of object) := Print(a);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 30,
+      "kind": "procedure",
+      "declaration": "procedure Pr(o: object) := Print(o);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 31,
+      "kind": "procedure",
+      "declaration": "procedure Pr(s: string) := Print(s);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 32,
+      "kind": "procedure",
+      "declaration": "procedure Prln(params a: array of object) := Println(a);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 34,
+      "kind": "function",
+      "declaration": "function RI := ReadInteger;",
+      "status": "ported-profile",
+      "profile": "zero-argument direct and saved reader; existing native console semantics"
+    },
+    {
+      "line": 35,
+      "kind": "function",
+      "declaration": "function RBI := ReadBigInteger;",
+      "status": "ported-profile",
+      "profile": "zero-argument direct and saved reader; existing native console semantics"
+    },
+    {
+      "line": 36,
+      "kind": "function",
+      "declaration": "function RI64 := ReadInt64;",
+      "status": "ported-profile",
+      "profile": "zero-argument direct and saved reader; existing native console semantics"
+    },
+    {
+      "line": 37,
+      "kind": "function",
+      "declaration": "function RR := ReadReal;",
+      "status": "ported-profile",
+      "profile": "zero-argument direct and saved reader; existing native console semantics"
+    },
+    {
+      "line": 38,
+      "kind": "function",
+      "declaration": "function RC := ReadChar;",
+      "status": "ported-profile",
+      "profile": "zero-argument direct and saved reader; existing native console semantics"
+    },
+    {
+      "line": 39,
+      "kind": "function",
+      "declaration": "function RS := ReadString;",
+      "status": "ported-profile",
+      "profile": "zero-argument direct and saved reader; existing native console semantics"
+    },
+    {
+      "line": 40,
+      "kind": "function",
+      "declaration": "function RL := ReadLexem;",
+      "status": "ported-profile",
+      "profile": "zero-argument direct and saved reader; existing native console semantics"
+    },
+    {
+      "line": 42,
+      "kind": "function",
+      "declaration": "function RlnI := ReadlnInteger;",
+      "status": "ported-profile",
+      "profile": "zero-argument direct and saved reader; existing native console semantics"
+    },
+    {
+      "line": 43,
+      "kind": "function",
+      "declaration": "function RlnBI := ReadlnBigInteger;",
+      "status": "ported-profile",
+      "profile": "zero-argument direct and saved reader; existing native console semantics"
+    },
+    {
+      "line": 44,
+      "kind": "function",
+      "declaration": "function RlnI64 := ReadlnInt64;",
+      "status": "ported-profile",
+      "profile": "zero-argument direct and saved reader; existing native console semantics"
+    },
+    {
+      "line": 45,
+      "kind": "function",
+      "declaration": "function RlnR := ReadlnReal;",
+      "status": "ported-profile",
+      "profile": "zero-argument direct and saved reader; existing native console semantics"
+    },
+    {
+      "line": 46,
+      "kind": "function",
+      "declaration": "function RlnC := ReadlnChar;",
+      "status": "ported-profile",
+      "profile": "zero-argument direct and saved reader; existing native console semantics"
+    },
+    {
+      "line": 47,
+      "kind": "function",
+      "declaration": "function RlnS := ReadlnString;",
+      "status": "ported-profile",
+      "profile": "zero-argument direct and saved reader; existing native console semantics"
+    },
+    {
+      "line": 49,
+      "kind": "function",
+      "declaration": "function RI2 := ReadInteger2;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 50,
+      "kind": "function",
+      "declaration": "function RR2 := ReadReal2;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 51,
+      "kind": "function",
+      "declaration": "function RC2 := ReadChar2;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 52,
+      "kind": "function",
+      "declaration": "function RS2 := ReadString2;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 54,
+      "kind": "function",
+      "declaration": "function RlnI2 := ReadlnInteger2;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 55,
+      "kind": "function",
+      "declaration": "function RlnR2 := ReadlnReal2;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 56,
+      "kind": "function",
+      "declaration": "function RlnC2 := ReadlnChar2;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 57,
+      "kind": "function",
+      "declaration": "function RlnS2 := ReadlnString2;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 59,
+      "kind": "function",
+      "declaration": "function RI3 := ReadInteger3;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 60,
+      "kind": "function",
+      "declaration": "function RR3 := ReadReal3;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 61,
+      "kind": "function",
+      "declaration": "function RC3 := ReadChar3;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 62,
+      "kind": "function",
+      "declaration": "function RS3 := ReadString3;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 64,
+      "kind": "function",
+      "declaration": "function RlnI3 := ReadlnInteger3;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 65,
+      "kind": "function",
+      "declaration": "function RlnR3 := ReadlnReal3;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 66,
+      "kind": "function",
+      "declaration": "function RlnC3 := ReadlnChar3;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 67,
+      "kind": "function",
+      "declaration": "function RlnS3 := ReadlnString3;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 69,
+      "kind": "function",
+      "declaration": "function RI4 := ReadInteger4;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 70,
+      "kind": "function",
+      "declaration": "function RR4 := ReadReal4;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 71,
+      "kind": "function",
+      "declaration": "function RC4 := ReadChar4;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 72,
+      "kind": "function",
+      "declaration": "function RS4 := ReadString4;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 74,
+      "kind": "function",
+      "declaration": "function RlnI4 := ReadlnInteger4;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 75,
+      "kind": "function",
+      "declaration": "function RlnR4 := ReadlnReal4;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 76,
+      "kind": "function",
+      "declaration": "function RlnC4 := ReadlnChar4;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 77,
+      "kind": "function",
+      "declaration": "function RlnS4 := ReadlnString4;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 79,
+      "kind": "function",
+      "declaration": "function RAI(n: integer) := ReadArrInteger(n);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 80,
+      "kind": "function",
+      "declaration": "function RAR(n: integer) := ReadArrReal(n);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 82,
+      "kind": "function",
+      "declaration": "function Pr(Self: integer): integer; extensionmethod := Self.Print;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 83,
+      "kind": "function",
+      "declaration": "function Pr(Self: int64): int64; extensionmethod := Self.Print;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 84,
+      "kind": "function",
+      "declaration": "function Pr(Self: real): real; extensionmethod := Self.Print;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 85,
+      "kind": "function",
+      "declaration": "function Pr(Self: Biginteger): Biginteger; extensionmethod := Self.Print;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 86,
+      "kind": "function",
+      "declaration": "function Pr(Self: char): char; extensionmethod := Self.Print;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 87,
+      "kind": "function",
+      "declaration": "function Pr(Self: boolean): boolean; extensionmethod := Self.Print;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 88,
+      "kind": "function",
+      "declaration": "function Pr(Self: string): string; extensionmethod := Self.Print;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 90,
+      "kind": "function",
+      "declaration": "function Pr<T>(Self: array [,] of T; w: integer := 4): array [,] of T; extensionmethod := Self.Print(w);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 92,
+      "kind": "function",
+      "declaration": "function Prln(Self: integer): integer; extensionmethod := Self.Println;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 93,
+      "kind": "function",
+      "declaration": "function Prln(Self: int64): int64; extensionmethod := Self.Println;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 94,
+      "kind": "function",
+      "declaration": "function Prln(Self: real): real; extensionmethod := Self.Println;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 95,
+      "kind": "function",
+      "declaration": "function Prln(Self: Biginteger): Biginteger; extensionmethod := Self.Println;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 96,
+      "kind": "function",
+      "declaration": "function Prln(Self: char): char; extensionmethod := Self.Println;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 97,
+      "kind": "function",
+      "declaration": "function Prln(Self: boolean): boolean; extensionmethod := Self.Println;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 98,
+      "kind": "function",
+      "declaration": "function Prln(Self: string): string; extensionmethod := Self.Println;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 101,
+      "kind": "function",
+      "declaration": "function D(Self,b: integer): boolean; extensionmethod := Self mod b = 0;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 102,
+      "kind": "function",
+      "declaration": "function ND(Self,b: integer): boolean; extensionmethod := Self mod b <> 0;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 105,
+      "kind": "procedure",
+      "declaration": "procedure ReMin(var min: integer; x: integer);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 112,
+      "kind": "procedure",
+      "declaration": "procedure ReMax(var max: integer; x: integer);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 119,
+      "kind": "procedure",
+      "declaration": "procedure ReMin(var min: real; x: real);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 126,
+      "kind": "procedure",
+      "declaration": "procedure ReMax(var max: real; x: real);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 133,
+      "kind": "function",
+      "declaration": "function Cmb<T>(Self: array of T; m: integer): sequence of array of T; extensionmethod",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 137,
+      "kind": "function",
+      "declaration": "function ToS(Self: Object): string; extensionmethod := Self.ToString;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 140,
+      "kind": "function",
+      "declaration": "function ToW(Self: string): array of string; extensionmethod := Self.ToWords;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 143,
+      "kind": "function",
+      "declaration": "function Dst<T>(Self: sequence of T): sequence of T; extensionmethod := Self.Distinct;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 146,
+      "kind": "function",
+      "declaration": "function ToS<T>(Self: sequence of T; delim: string): string; extensionmethod := Self.JoinToString(delim);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 149,
+      "kind": "function",
+      "declaration": "function JtS<T>(Self: sequence of T; delim: string): string; extensionmethod := Self.JoinToString(delim);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 152,
+      "kind": "function",
+      "declaration": "function JtS<T>(Self: sequence of T): string; extensionmethod := Self.JoinToString();",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 155,
+      "kind": "function",
+      "declaration": "function Concat(Self: sequence of string): string; extensionmethod := Self.JoinToString('');",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 158,
+      "kind": "function",
+      "declaration": "function ToI(Self: string); extensionmethod := Self.ToInteger;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 161,
+      "kind": "function",
+      "declaration": "function ToR(Self: string); extensionmethod := Self.ToReal;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 164,
+      "kind": "function",
+      "declaration": "function ToIs(Self: string); extensionmethod := Self.ToIntegers;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 167,
+      "kind": "function",
+      "declaration": "function ToRs(Self: string); extensionmethod := Self.ToReals;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 169,
+      "kind": "function",
+      "declaration": "function operator-(c,c1: char): integer; extensionmethod := Ord(c) - Ord(c1);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 172,
+      "kind": "function",
+      "declaration": "function Len(Self: string): integer; extensionmethod := Self.Length;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 175,
+      "kind": "function",
+      "declaration": "function Len<T>(Self: array of T): integer; extensionmethod := Self.Length;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 178,
+      "kind": "function",
+      "declaration": "function Av(Self: sequence of integer): real; extensionmethod := Self.Average;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 180,
+      "kind": "function",
+      "declaration": "function Av(Self: sequence of real): real; extensionmethod := Self.Average;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 183,
+      "kind": "function",
+      "declaration": "function Cnt<T>(Self: sequence of T): integer; extensionmethod := Self.Count;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 185,
+      "kind": "function",
+      "declaration": "function Cnt<T>(Self: sequence of T; pred: T->boolean): integer; extensionmethod := Self.Count(pred);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 187,
+      "kind": "function",
+      "declaration": "function Cnt<T>(Self: sequence of T; elem: T): integer; extensionmethod := Self.CountOf(elem);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 189,
+      "kind": "function",
+      "declaration": "function Ord<T>(Self: sequence of T): sequence of T; extensionmethod := Self.Order;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 190,
+      "kind": "function",
+      "declaration": "function OrdD<T>(Self: sequence of T): sequence of T; extensionmethod := Self.OrderDescending;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 193,
+      "kind": "function",
+      "declaration": "function Str<T>(Self: sequence of T): string; extensionmethod := Self.JoinToString;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 196,
+      "kind": "function",
+      "declaration": "function Pr<T>(Self: sequence of T): sequence of T; extensionmethod := Self.Print;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 198,
+      "kind": "function",
+      "declaration": "function Prln<T>(Self: sequence of T): sequence of T; extensionmethod := Self.Println;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 201,
+      "kind": "function",
+      "declaration": "function PL<T>(Self: sequence of T); extensionmethod := Self.PrintLines;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 203,
+      "kind": "function",
+      "declaration": "function PL<T,T1>(Self: sequence of T; map: T->T1); extensionmethod := Self.PrintLines(map);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 206,
+      "kind": "function",
+      "declaration": "function Rev<T>(Self: sequence of T): sequence of T; extensionmethod := Self.Reverse;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 209,
+      "kind": "function",
+      "declaration": "function SelM<T,T1>(Self: sequence of T; transform: T->sequence of T1): sequence of T1; extensionmethod := Self.SelectMany(transform);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 212,
+      "kind": "function",
+      "declaration": "function Sel<T,T1>(Self: sequence of T; transform: T->T1): sequence of T1; extensionmethod := Self.Select(transform);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 215,
+      "kind": "function",
+      "declaration": "function Sel<T,T1>(Self: sequence of T; transform: (T,int)->T1): sequence of T1; extensionmethod := Self.Select(transform);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 218,
+      "kind": "function",
+      "declaration": "function ToD<T,TKey,TValue>(Self: sequence of T; keySelector: T->TKey; valueSelector: T->TValue): Dictionary<TKey,TValue>; extensionmethod :=",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 222,
+      "kind": "function",
+      "declaration": "function ToD<T,TKey>(Self: sequence of T; keySelector: T->TKey): Dictionary<TKey,T>; extensionmethod :=",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 226,
+      "kind": "function",
+      "declaration": "function Agr<T,TAcc>(Self: sequence of T; seed: TAcc; func: (TAcc,T)->TAcc): TAcc; extensionmethod",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 230,
+      "kind": "function",
+      "declaration": "function Wh<T>(Self: sequence of T; cond: T->boolean): sequence of T; extensionmethod := Self.Where(cond);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 233,
+      "kind": "function",
+      "declaration": "function Wh<T>(Self: sequence of T; cond: (T,integer)->boolean); extensionmethod := Self.Where(cond);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 236,
+      "kind": "function",
+      "declaration": "function GrBy<T,TKey>(Self: sequence of T; selector: T->TKey): sequence of System.Linq.IGrouping<TKey,T>; extensionmethod := Self.GroupBy(selector);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 240,
+      "kind": "function",
+      "declaration": "function ToA<T>(Self: sequence of T): array of T; extensionmethod := Self.ToArray;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 243,
+      "kind": "function",
+      "declaration": "function ToL<T>(Self: sequence of T): List<T>; extensionmethod := Self.ToList;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 246,
+      "kind": "function",
+      "declaration": "function ToHS<T>(Self: sequence of T): HashSet<T>; extensionmethod := Self.ToHashSet;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 248,
+      "kind": "function",
+      "declaration": "function ToSS<T>(Self: sequence of T): SortedSet<T>; extensionmethod := Self.ToSortedSet;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 252,
+      "kind": "procedure",
+      "declaration": "procedure Rev<T>(a: array of T) := Reverse(a);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 255,
+      "kind": "function",
+      "declaration": "function IMin<T>(Self: array of T): integer; extensionmethod; where T: IComparable<T>;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 261,
+      "kind": "function",
+      "declaration": "function IMax<T>(Self: array of T): integer; extensionmethod; where T: IComparable<T>;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 267,
+      "kind": "function",
+      "declaration": "function Eq<T>(Self,b: array of T): boolean; extensionmethod := Self.ArrEqual(b);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 270,
+      "kind": "function",
+      "declaration": "function Filt<T>(Self: array of T; cond: T->boolean): array of T; extensionmethod := Self.FindAll(cond);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 273,
+      "kind": "function",
+      "declaration": "function Tr<T>(Self: array of T; transform: T->T): array of T; extensionmethod := Self.ConvertAll(transform);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 276,
+      "kind": "procedure",
+      "declaration": "procedure Tr<T>(a: array of T; transform: T->T) := a.Transform(transform);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 279,
+      "kind": "function",
+      "declaration": "function H<T>(Self: array of T): integer; extensionmethod := Self.High;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 282,
+      "kind": "function",
+      "declaration": "function Prm<T>(Self: array of T): sequence of array of T; extensionmethod",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 286,
+      "kind": "function",
+      "declaration": "function Prm<T>(Self: sequence of T): sequence of array of T; extensionmethod",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 290,
+      "kind": "function",
+      "declaration": "function Prm<T>(Self: array of T; m: integer): sequence of array of T; extensionmethod",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 294,
+      "kind": "function",
+      "declaration": "function Prm<T>(Self: sequence of T; m: integer): sequence of array of T; extensionmethod",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 298,
+      "kind": "function",
+      "declaration": "function Prm(Self: string): sequence of string; extensionmethod",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 302,
+      "kind": "function",
+      "declaration": "function Prm(Self: string; m: integer): sequence of string; extensionmethod",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 306,
+      "kind": "function",
+      "declaration": "function Cart<T>(Self: array of T; n: integer): sequence of array of T; extensionmethod",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 310,
+      "kind": "function",
+      "declaration": "function Cart<T>(Self: sequence of T; n: integer): sequence of array of T; extensionmethod",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 314,
+      "kind": "function",
+      "declaration": "function Cart(Self: string; n: integer): sequence of string; extensionmethod",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 318,
+      "kind": "function",
+      "declaration": "function Cart<T, T1>(Self: sequence of T; b: sequence of T1): sequence of (T, T1); extensionmethod",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 322,
+      "kind": "function",
+      "declaration": "function Cart<T, T1, T2>(Self: sequence of T; b: sequence of T1; func: (T,T1)->T2): sequence of T2; extensionmethod",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 326,
+      "kind": "function",
+      "declaration": "function Cmb<T>(Self: sequence of T; m: integer): sequence of array of T; extensionmethod",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 330,
+      "kind": "function",
+      "declaration": "function Cmb(Self: string; m: integer): sequence of string; extensionmethod",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 335,
+      "kind": "function",
+      "declaration": "function DefIfE<T>(Self: sequence of T; def: T): sequence of T; extensionmethod := Self.DefaultIfEmpty(def);",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 338,
+      "kind": "function",
+      "declaration": "function Pr<T1,T2>(Self: (T1,T2)): (T1,T2); extensionmethod;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 345,
+      "kind": "function",
+      "declaration": "function Pr<T1,T2,T3>(Self: (T1,T2,T3)): (T1,T2,T3); extensionmethod;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 352,
+      "kind": "function",
+      "declaration": "function Pr<T1,T2,T3,T4>(Self: (T1,T2,T3,T4)): (T1,T2,T3,T4); extensionmethod;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 359,
+      "kind": "function",
+      "declaration": "function Pr<T1,T2,T3,T4,T5>(Self: (T1,T2,T3,T4,T5)): (T1,T2,T3,T4,T5); extensionmethod;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 366,
+      "kind": "function",
+      "declaration": "function Prln<T1,T2>(Self: (T1,T2)): (T1,T2); extensionmethod;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 373,
+      "kind": "function",
+      "declaration": "function Prln<T1,T2,T3>(Self: (T1,T2,T3)): (T1,T2,T3); extensionmethod;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 380,
+      "kind": "function",
+      "declaration": "function Prln<T1,T2,T3,T4>(Self: (T1,T2,T3,T4)): (T1,T2,T3,T4); extensionmethod;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 387,
+      "kind": "function",
+      "declaration": "function Prln<T1,T2,T3,T4,T5>(Self: (T1,T2,T3,T4,T5)): (T1,T2,T3,T4,T5); extensionmethod;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 394,
+      "kind": "function",
+      "declaration": "function Min<T>(Self: (T,T)): T; extensionmethod;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 401,
+      "kind": "function",
+      "declaration": "function Max<T>(Self: (T,T)): T; extensionmethod;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 408,
+      "kind": "function",
+      "declaration": "function Min<T>(Self: (T,T,T)): T; extensionmethod;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 415,
+      "kind": "function",
+      "declaration": "function Max<T>(Self: (T,T,T)): T; extensionmethod;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 422,
+      "kind": "function",
+      "declaration": "function Min<T>(Self: (T,T,T,T)): T; extensionmethod;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 429,
+      "kind": "function",
+      "declaration": "function Max<T>(Self: (T,T,T,T)): T; extensionmethod;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 436,
+      "kind": "function",
+      "declaration": "function Min<T>(Self: (T,T,T,T,T)): T; extensionmethod;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 443,
+      "kind": "function",
+      "declaration": "function Max<T>(Self: (T,T,T,T,T)): T; extensionmethod;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 450,
+      "kind": "procedure",
+      "declaration": "procedure __InitModule__;",
+      "status": "pending",
+      "profile": ""
+    },
+    {
+      "line": 455,
+      "kind": "procedure",
+      "declaration": "procedure __FinalizeModule__;",
+      "status": "pending",
+      "profile": ""
+    }
+  ]
+}
