@@ -787,21 +787,23 @@
       "declaration": "function Cnt<T>(Self: sequence of T): integer; extensionmethod := Self.Count;",
       "status": "ported-profile",
       "profile": "zero-argument Cnt, dynamic rank-one array H/Eq; static element types, eager Count nil error, nil-safe H, Object.Equals element policy and boxed record copies",
-      "pending": "remaining Cnt overloads, explicit generics and complete element/operator interoperability"
+      "pending": "explicit generics and complete element/operator interoperability"
     },
     {
       "line": 185,
       "kind": "function",
       "declaration": "function Cnt<T>(Self: sequence of T; pred: T->boolean): integer; extensionmethod := Self.Count(pred);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "typed unary predicates, lambdas and saved functions; eager nil checks after evaluation of both expressions, fixed/string/lazy inputs and callback limits",
+      "pending": "complete generic coercion, overloaded callback/callable-element lambda inference, Object payload and source-unit interoperability"
     },
     {
       "line": 187,
       "kind": "function",
       "declaration": "function Cnt<T>(Self: sequence of T; elem: T): integer; extensionmethod := Self.CountOf(elem);",
-      "status": "pending",
-      "profile": ""
+      "status": "ported-profile",
+      "profile": "exact typed value capture and standard CountOf dependency; Object.Equals semantics, nil/reference shortcuts, NaN, record copies and delegate method identity",
+      "pending": "complete generic coercion, overloaded callback/callable-element lambda inference, Object payload and source-unit interoperability"
     },
     {
       "line": 189,
@@ -984,7 +986,7 @@
       "declaration": "function Eq<T>(Self,b: array of T): boolean; extensionmethod := Self.ArrEqual(b);",
       "status": "ported-profile",
       "profile": "zero-argument Cnt, dynamic rank-one array H/Eq; static element types, eager Count nil error, nil-safe H, Object.Equals element policy and boxed record copies",
-      "pending": "remaining Cnt overloads, explicit generics and complete element/operator interoperability"
+      "pending": "explicit generics and complete element/operator interoperability"
     },
     {
       "line": 270,
@@ -1013,7 +1015,7 @@
       "declaration": "function H<T>(Self: array of T): integer; extensionmethod := Self.High;",
       "status": "ported-profile",
       "profile": "zero-argument Cnt, dynamic rank-one array H/Eq; static element types, eager Count nil error, nil-safe H, Object.Equals element policy and boxed record copies",
-      "pending": "remaining Cnt overloads, explicit generics and complete element/operator interoperability"
+      "pending": "explicit generics and complete element/operator interoperability"
     },
     {
       "line": 282,

@@ -135,8 +135,8 @@ int main(){
     }
     error([&]{run("uses SF;begin var values:array of integer;var result:=values.Cnt;end.");},"E_ARGUMENT");
     for(const auto source:{
-        "uses SF;begin var values:=Arr(1,2);Writeln(values.Cnt(1));end.",
-        "uses SF;begin var values:=Arr(1,2);Writeln(values.Cnt(x->x>0));end."})error([&]{abc::compile(source);},"E_UNSUPPORTED");
+        "uses SF;begin var values:=Arr(1,2);Writeln(values.Cnt(1,2));end.",
+        "uses SF;begin var values:=Arr(1,2);Writeln(values.Cnt(x->x));end."})error([&]{abc::compile(source);},"E_TYPE");
     for(const auto source:{
         "uses SF;begin var values:array[1..3] of integer;Writeln(values.H);end.",
         "uses SF;begin var values:array[1..3] of integer;Writeln(values.Eq(Arr(0,0,0)));end.",
@@ -189,6 +189,30 @@ int main(){
         const auto program=abc::compile("uses System;type C=class(IComparable<C>) public function CompareTo(other:C):integer;begin while True do begin end;end;end;begin var values:=new List<C>;values.Add(new C);values.Add(new C);Writeln(values.LastIndexMin);end.");
         abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"List comparison callback limits must precede output");
+    }
+    for(const auto factory:{"Arr(1,2)","new integer[0]"}){
+        error([&]{run("uses SF;begin var values:="+std::string(factory)+";var p:integer->boolean;Writeln(values.Cnt(p));end.");},"E_ARGUMENT");
+        error([&]{run("uses SF;begin var values:="+std::string(factory)+";Writeln(values.Cnt(nil));end.");},"E_ARGUMENT");
+    }
+    for(const auto name:{"Cnt","CountOf"})
+        error([&]{run("uses SF;begin var values:array of integer;Writeln(values."+std::string(name)+"(2));end.");},"E_NIL");
+    error([&]{run("uses SF;begin var values:array of integer;Writeln(values.Cnt(x->True));end.");},"E_ARGUMENT");
+    {
+        const auto program=abc::compile("uses SF;function Source:array of integer;begin Writeln('source');Result:=nil;end;function Predicate:integer->boolean;begin Writeln('predicate');Result:=nil;end;begin Writeln(Source.Cnt(Predicate));end.");
+        std::istringstream input;std::ostringstream output;
+        try{abc::execute(program,input,output);check(false,"Expected nil Cnt source");}
+        catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && std::string(failure.what()).find("source")!=std::string::npos && !failure.russian.empty(),"Cnt must validate source before predicate after both expressions");}
+        check(output.str()=="source\npredicate\n","Cnt must evaluate both argument expressions once before validation");
+    }
+    {
+        const auto program=abc::compile("uses SF;type C=class public function Equals(other:Object):boolean;override;begin while True do begin end;end;end;begin var a:=new C;var b:=new C;Writeln(Arr(a).Cnt(b));end.");
+        abc::ExecutionOptions options;options.instruction_limit=100;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Count value Equals callbacks must retain resource limits");
+    }
+    {
+        const auto program=abc::compile("uses SF;begin Writeln(Range(1,1000).Cnt(x->True));end.");
+        abc::ExecutionOptions options;options.instruction_limit=40;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str().empty(),"Count predicate limits must precede output");
     }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;

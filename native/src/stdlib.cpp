@@ -362,6 +362,7 @@ std::span<const Signature> signatures() {
         }
         add("$array_extrema_bounds",{Type::integer,Type::integer},Type::unit,Function::array_extrema_bounds);
         add("$list_extrema_bounds",{Type::integer,Type::integer},Type::unit,Function::array_extrema_bounds);
+        add("$nil_sequence_predicate",{},Type::unit,Function::nil_sequence_source);
         return entries;
     }();
     return catalog;
@@ -490,8 +491,11 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
         return parsed.has_value();
     }
     if(function==Function::string_slice)return abc::string_slice(arguments,location,context.options);
-    if(function==Function::nil_sequence_source)throw Error("E_ARGUMENT",location,
-        "Sequence source cannot be nil","Источник последовательности не может быть nil");
+    if(function==Function::nil_sequence_source){
+        const bool predicate=signature.name=="$nil_sequence_predicate";
+        throw Error("E_ARGUMENT",location,predicate ? "Sequence predicate cannot be nil" : "Sequence source cannot be nil",
+            predicate ? "Предикат последовательности не может быть nil" : "Источник последовательности не может быть nil");
+    }
     if(function==Function::slice_from){
         const auto length=std::get<std::int32_t>(arguments[0]),step=std::get<std::int32_t>(arguments[1]);
         return slices::first(length,step);

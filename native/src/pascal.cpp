@@ -3170,9 +3170,8 @@ private:
         return target.kind==SyntaxExprKind::field && target.token.text=="object" && target.left
             && target.left->kind==SyntaxExprKind::name && target.left->token.text=="system" && !lookup(target.left->token);
     }
-    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_static_object_equals(const SyntaxExpr& source,Type expected){
-        if(!source.left || source.token.text!="equals" || !object_static_owner(*source.left))return {};
-        const auto location=source.token.location;const auto owner=object_type(location);
+    ABC_PASCAL_NOINLINE std::size_t object_static_equals_routine(SourceLocation location){
+        const auto owner=object_type(location);
         std::optional<std::size_t> routine;
         for(std::size_t id=0;id<module_.routines.size();++id)
             if(module_.routines[id].signature.name=="$stdlib.object_static_equals"){routine=id;break;}
@@ -3217,11 +3216,17 @@ private:
             helper.body.kind=hir::StmtKind::return_stmt;helper.body.location=location;helper.body.expression=std::move(body);
             routine=module_.routines.size();module_.routines.push_back(std::move(helper));
         }
-        if(source.kind==SyntaxExprKind::field)return routine_value(*routine,location,expected);
+        return *routine;
+    }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_static_object_equals(const SyntaxExpr& source,Type expected){
+        if(!source.left || source.token.text!="equals" || !object_static_owner(*source.left))return {};
+        const auto location=source.token.location;const auto owner=object_type(location);
+        const auto routine=object_static_equals_routine(location);
+        if(source.kind==SyntaxExprKind::field)return routine_value(routine,location,expected);
         if(source.arguments.size()!=2)throw Error("E_TYPE",location,"Static Object.Equals requires two arguments",
             "Статический Object.Equals требует два аргумента");
         auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;
-        result->type=Type::boolean;result->location=location;result->local=*routine;
+        result->type=Type::boolean;result->location=location;result->local=routine;
         for(const auto& argument:source.arguments)result->arguments.push_back(convert(expression(*argument,owner),owner));
         return result;
     }
@@ -7813,14 +7818,67 @@ private:
         else result->arguments.push_back(convert(expression(*source.arguments.front()),Type::integer));
         result->kind=hir::ExprKind::user_call;result->type=Type::integer;result->local=id;return std::move(result);
     }
-    std::unique_ptr<hir::Expr> checked_sequence_source(std::unique_ptr<hir::Expr> input) {
+    std::unique_ptr<hir::Expr> checked_sequence_source(std::unique_ptr<hir::Expr> input,std::string_view failure_name="$nil_sequence_source") {
         const auto type=input->type;const auto location=input->location;
         auto cached=cache_argument(std::move(input));const auto slot=cached->local;
         const auto nil=[&]{auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::default_value;value->type=type;value->operation="default";value->location=location;return value;};
         auto test=std::make_unique<hir::Expr>();test->kind=hir::ExprKind::binary;test->type=Type::boolean;test->operation="<>";test->left=std::move(cached);test->right=nil();test->location=location;
         auto failure=std::make_unique<hir::Expr>();failure->kind=hir::ExprKind::evaluate_then;failure->type=type;failure->location=location;
-        failure->left=std::make_unique<hir::Expr>();failure->left->kind=hir::ExprKind::call;failure->left->location=location;bind_builtin(*failure->left,"$nil_sequence_source","pabcsystem");failure->right=nil();
+        failure->left=std::make_unique<hir::Expr>();failure->left->kind=hir::ExprKind::call;failure->left->location=location;bind_builtin(*failure->left,failure_name,"pabcsystem");failure->right=nil();
         auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::conditional;result->type=type;result->location=location;result->left=std::move(test);result->right=cached_read(slot,location);result->arguments.push_back(std::move(failure));return result;
+    }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_count_member(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result){
+        const auto& name=source.token.text;const bool sf=name=="cnt" && imported_units_.contains("sf");
+        if((!sf && name!="countof") || (sf && source.arguments.empty()))return {};
+        for(auto owner=result->left->type;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,name))return {};
+        if(source.arguments.size()!=1)throw Error("E_TYPE",result->location,"Count operation requires one argument","Операция подсчёта требует один аргумент");
+        if(!sf && string_type(result->left->type))return {};
+        if(fixed(result->left->type))result->left=fixed_view(std::move(result->left));
+        if(short_string(result->left->type))result->left=convert(std::move(result->left),Type::string);
+        adapt_enumerable_member(*result,"toarray");
+        const auto element=sequence_source(result->left->type,result->location).element;tuple_generic_argument(element,result->location);
+        const auto predicate=function_type(Type::boolean,{{element,false,false}},result->location);
+        const auto& syntax=*source.arguments.front();
+        if(sf && callable_type(element) && syntax.kind==SyntaxExprKind::lambda)throw Error("E_UNSUPPORTED",result->location,
+            "Lambda overload inference for callable elements is not ported yet","Вывод перегрузки лямбды для элементов-подпрограмм ещё не перенесён");
+        auto argument=expression(syntax,sf && syntax.kind==SyntaxExprKind::lambda ? predicate : Type::invalid);
+        const bool element_value=argument->type==element || callable_compatible(module_.types,argument->type,element);
+        const bool callback=sf && (argument->type==Type::nil || (callable_type(argument->type) && !element_value));
+        const auto sequence=sequence_type(CompoundKind::sequence,element);
+        auto input=cache_argument(convert(std::move(result->left),sequence));const auto input_slot=input->local;
+        result->left=cached_read(input_slot,result->location);
+        if(callback){
+            argument=convert(std::move(argument),predicate);
+            auto saved=cache_argument(std::move(argument));const auto callback_slot=saved->local;
+            result->left=checked_sequence_source(std::move(result->left));
+            result->right=checked_sequence_source(cached_read(callback_slot,result->location),"$nil_sequence_predicate");
+            result->kind=hir::ExprKind::sequence_predicate;result->type=Type::integer;result->local=static_cast<std::size_t>(PredicateQuery::count)<<8;
+            auto operation=std::make_unique<hir::Expr>();operation->kind=hir::ExprKind::evaluate_then;operation->type=Type::integer;operation->location=result->location;operation->left=std::move(saved);operation->right=std::move(result);
+            result=std::move(operation);
+        }else{
+            if(!element_value && argument->type!=Type::nil)throw Error("E_TYPE",result->location,
+                "CountOf value must have the exact sequence element type","Значение CountOf должно иметь точный тип элемента последовательности");
+            argument=convert(std::move(argument),element);
+            const bool delegate=callable_type(element);const auto location=result->location;
+            const auto equals=delegate ? 0U : object_static_equals_routine(location);const auto object=object_type(location);
+            const auto policy=delegate ? comparison_type(CompoundKind::equality_comparer,element) : Type::invalid;
+            const auto contract=delegate ? comparison_type(CompoundKind::equality_comparer_interface,element) : Type::invalid;
+            result->right=native_method_value(std::move(argument),{{element,false,false}},Type::boolean,predicate,location,
+                [=,this](std::unique_ptr<hir::Expr> value,std::vector<std::unique_ptr<hir::Expr>> parameters){
+                    if(delegate){
+                        auto comparer=std::make_unique<hir::Expr>();comparer->kind=hir::ExprKind::comparer_create;comparer->type=policy;comparer->location=location;
+                        auto compare=std::make_unique<hir::Expr>();compare->kind=hir::ExprKind::interface_call;compare->type=Type::boolean;compare->operation_type=contract;compare->local=0;compare->location=location;compare->left=convert(std::move(comparer),contract);
+                        compare->arguments.push_back(std::move(parameters.front()));compare->arguments.push_back(std::move(value));return compare;
+                    }
+                    auto compare=std::make_unique<hir::Expr>();compare->kind=hir::ExprKind::user_call;compare->type=Type::boolean;compare->location=location;compare->local=equals;
+                    compare->arguments.push_back(convert(std::move(parameters.front()),object));compare->arguments.push_back(convert(std::move(value),object));return compare;
+                });
+            module_.routines[result->right->local].signature.name="$stdlib.count_value_"+std::to_string(result->right->local);
+            // CountOf closes over the typed value; nil is a valid captured value.
+            result->right->operation="$capture_value";
+            result->kind=hir::ExprKind::sequence_predicate;result->type=Type::integer;result->local=static_cast<std::size_t>(PredicateQuery::count)<<8;
+        }
+        auto operation=std::make_unique<hir::Expr>();operation->kind=hir::ExprKind::evaluate_then;operation->type=Type::integer;operation->location=result->location;operation->left=std::move(input);operation->right=std::move(result);return operation;
     }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_sf_member(const SyntaxExpr& source,std::unique_ptr<hir::Expr>& result) {
         const auto& name=source.token.text;
@@ -7844,8 +7902,6 @@ private:
             result->kind=hir::ExprKind::array_operation;result->operation_type=receiver;result->type=Type::boolean;result->local=static_cast<unsigned>(ArrayOperation::equal_array);return std::move(result);
         }
         if(conversion || average || count){
-            if(count && !source.arguments.empty())throw Error("E_UNSUPPORTED",result->location,
-                "SF.Cnt overloads with arguments are not ported yet","Перегрузки SF.Cnt с аргументами ещё не перенесены");
             if(!source.arguments.empty())throw Error("E_TYPE",result->location,"SF sequence conversion takes no arguments","Преобразование последовательности SF не принимает аргументов");
             if(fixed(receiver))result->left=fixed_view(std::move(result->left));
             if(short_string(receiver))result->left=convert(std::move(result->left),Type::string);
@@ -8116,6 +8172,7 @@ private:
             if(enum_static_member(*result,source))break;
             if(!result->left)result->left=expression(*source.left);
             if(auto extrema=bind_array_extrema(source,result))return extrema;
+            if(auto count=bind_count_member(source,result))return count;
             if(auto member=bind_sf_member(source,result))return member;
             if(imported_units_.contains("sf") && source.token.text=="len" && fixed(result->left->type))
                 throw Error("E_TYPE",result->location,"SF.Len requires a dynamic array or String","Для SF.Len нужен динамический массив или String");
