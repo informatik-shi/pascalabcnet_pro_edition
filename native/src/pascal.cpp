@@ -50,6 +50,7 @@
 #include "vector_binding.hpp"
 #include "matrix_binding.hpp"
 #include "linear_solver_binding.hpp"
+#include "metrics_binding.hpp"
 #include "interfaces.hpp"
 #include "ordinal_range.hpp"
 #include "real_interval.hpp"
@@ -417,7 +418,7 @@ public:
             do {
                 auto module = name();while(accept("."))module.text+="."+name().text;
                 if (module.text != "pabcsystem" && module.text != "pabcextensions" && module.text != "arrays" && module.text != "collections" && module.text != "system.collections.generic"
-                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "system.linq" && module.text != "sf" && module.text != "mlexceptions" && module.text != "mlutilsabc" && module.text != "linearalgebraml"
+                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "system.linq" && module.text != "sf" && module.text != "mlexceptions" && module.text != "mlutilsabc" && module.text != "linearalgebraml" && module.text != "metricsabc"
                     && module.text != "filesoperations" && module.text != "events" && module.text != "pointrect" && module.text != "school" && module.text != "system" && module.text != "system.text" && module.text != "system.numerics" && module.text != "system.data.sqltypes" && module.text != "inifile" && module.text != "oberon00system" && module.text != "sockets" && module.text != "clientserver" && module.text != "utils" && module.text != "countries")
                     throw Error("E_UNSUPPORTED", module.location, "Unit is not ported yet: '" + module.text + "'");
                 if (module.text == "collections") root.collections_imported = true;
@@ -3083,6 +3084,34 @@ private:
         auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=signature.result;result->local=id;result->location=location;
         for(std::size_t n=0;n<source.arguments.size();++n)result->arguments.push_back(convert(expression(*source.arguments[n],signature.parameters[n].type),signature.parameters[n].type));
         add_default_arguments(*result,id);
+        return result;
+    }
+    bool metrics_receiver(const SyntaxExpr& receiver)const{
+        if(!imported_units_.contains("metricsabc"))return false;
+        const auto shadowed=[&](const Token& token){
+            if(lookup(token) || routine_names_.contains(token.text) || aliases_.contains(token.text))return true;
+            for(auto owner=current_owner_;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,token.text))return true;
+            return false;
+        };
+        const bool short_name=receiver.kind==SyntaxExprKind::name && receiver.token.text=="metrics" && !shadowed(receiver.token);
+        const bool qualified=receiver.kind==SyntaxExprKind::field && receiver.token.text=="metrics" && receiver.left && receiver.left->kind==SyntaxExprKind::name && receiver.left->token.text=="metricsabc" && !shadowed(receiver.left->token);
+        return short_name || qualified;
+    }
+    std::unique_ptr<hir::Expr> bind_metrics_regression(const SyntaxExpr& source,Type expected){
+        if((source.kind!=SyntaxExprKind::field && source.kind!=SyntaxExprKind::member_call) || !source.left || !metrics_receiver(*source.left))return {};
+        const auto location=source.token.location;
+        if(!is_metrics_regression_name(source.token.text))throw Error("E_UNSUPPORTED",location,"This MetricsABC method is not ported","Этот метод MetricsABC ещё не перенесён");
+        if(!source.type_arguments.empty())throw Error("E_TYPE",location,"Metrics regression methods have no generic type arguments","Метрики регрессии не принимают аргументы generic-типов");
+        if(metrics_regression_routines_.empty()){
+            const auto vector=vector_type(location),reals=sequence_type(CompoundKind::array,Type::real);const auto first=module_.locals.size();
+            metrics_regression_routines_=make_metrics_regression_binding(module_,vector,reals,location);
+            for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+        }
+        const auto id=metrics_regression_routines_.at(source.token.text);const auto signature=module_.routines[id].signature;
+        if(source.kind==SyntaxExprKind::field)return routine_value(id,location,expected);
+        if(source.arguments.size()!=2)throw Error("E_TYPE",location,"Metrics regression method requires two vectors","Метрике регрессии нужны два вектора");
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=Type::real;result->local=id;result->location=location;
+        for(std::size_t n=0;n<2;++n)result->arguments.push_back(convert(expression(*source.arguments[n],signature.parameters[n].type),signature.parameters[n].type));
         return result;
     }
     std::unique_ptr<hir::Expr> bind_sf_lifecycle(const SyntaxExpr& source,Type expected){
@@ -7926,6 +7955,7 @@ private:
             if(!base->type_arguments.empty())break;
             if(linear_algebra_cast_owner(*base)!=Type::invalid)break;
             if(linear_algebra_static_owner(*base->left)!=Type::invalid)break;
+            if(metrics_receiver(*base->left))break;
             if(base->token.text=="tickcount" && environment_tick_owner(*base->left))break;
             if(base->token.text=="groupby" && linq_enumerable_namespace(*base->left))break;
             if(reflection_enum_name(*base->left) || (base->kind==SyntaxExprKind::member_call && reflection_enum_name(*base)))break;
@@ -10171,6 +10201,7 @@ private:
         return result;
     }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> expression(const SyntaxExpr& source,Type expected=Type::invalid,unsigned parentheses_used=0) {
+        if(auto metric=bind_metrics_regression(source,expected))return metric;
         // Member chains recursively bind their arguments. Keep the large general
         // expression frame off that path so valid nested queries fit a Windows
         // thread stack even when MSVC changes its inlining decisions.
@@ -14975,6 +15006,7 @@ private:
     std::map<ArrayOperation,std::size_t> ml_label_routines_;
     std::map<std::string,std::size_t> ml_vector_routines_;
     std::map<std::string,std::size_t> linear_solver_routines_;
+    std::map<std::string,std::size_t> metrics_regression_routines_;
     std::optional<Type> vector_type_;
     std::optional<Type> matrix_type_;
     bool matrix_binding_ready_=false;

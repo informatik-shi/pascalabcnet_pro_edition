@@ -411,6 +411,9 @@ std::span<const Signature> signatures() {
         add("$matrix_solver_lambda",{},Type::unit,Function::matrix_solver_argument);
         add("$matrix_qr_shape",{},Type::unit,Function::matrix_solver_argument);
         add("$matrix_qr_singular",{},Type::unit,Function::matrix_solver_argument);
+        add("$metrics_nil",{Type::integer},Type::unit,Function::metrics_argument);
+        add("$metrics_empty",{Type::string},Type::unit,Function::metrics_argument);
+        add("$metrics_finite",{Type::real,Type::integer,Type::integer},Type::unit,Function::metrics_argument);
         return entries;
     }();
     return catalog;
@@ -511,6 +514,15 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::metrics_argument){
+        if(signature.name=="$metrics_empty"){const auto name=to_utf8(std::get<std::u16string>(arguments[0]));throw Error("E_ARGUMENT",location,"Empty dataset for "+name,"Пустой набор данных для "+name);}
+        const bool finite=signature.name=="$metrics_finite";
+        if(finite && std::isfinite(std::get<double>(arguments[0])))return std::int32_t{0};
+        const auto name=std::get<std::int32_t>(arguments[finite ? 1 : 0])==0 ? "yTrue" : "yPred";
+        if(!finite)throw Error("E_ARGUMENT",location,"Argument "+std::string(name)+" is null","Аргумент "+std::string(name)+" равен nil");
+        const auto index=std::to_string(std::get<std::int32_t>(arguments[2]));
+        throw Error("E_ARGUMENT",location,"Invalid value in "+std::string(name)+" at index "+index,"Некорректное значение "+std::string(name)+" на позиции "+index);
+    }
     if(function==Function::matrix_solver_argument){
         if(signature.name=="$matrix_solver_lambda")throw Error("E_ARGUMENT",location,"Lambda parameter must be >= 0","Параметр lambda должен быть >= 0");
         if(signature.name=="$matrix_qr_shape")throw Error("E_ARGUMENT",location,"QR decomposition requires m >= n","Для QR-разложения требуется m >= n");

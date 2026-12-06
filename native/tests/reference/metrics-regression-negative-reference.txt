@@ -1,0 +1,8 @@
+Rejected: Metrics.MSE()
+Rejected: Metrics.MSE(one)
+Rejected: Metrics.MSE(one,two,3)
+Rejected: Metrics.MSE('bad',two)
+Rejected: Metrics.MSE&<integer>(one,two)
+Rejected: var saved:Vector->real:=Metrics.MSE
+Rejected: var saved:(Vector,Vector)->integer:=Metrics.MSE
+Rejected: Metrics.MAE:=nil
