@@ -1,0 +1,18 @@
+rectangle|ArgumentException|Матрица должна быть квадратной
+length|MLDimensionException|Несоответствие длины вектора: 1 и 2
+order|MLDimensionException|Несоответствие длины вектора: 1 и 2
+zero|MLException|Матрица вырождена
+rank1|MLException|Матрица вырождена
+nan|MLException|Матрица вырождена
+infinite|MLException|Матрица вырождена
+nil-a|NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+nil-b|NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+rectangle|ArgumentException|Matrix must be square
+length|MLDimensionException|Vector size mismatch: 1 and 2
+order|MLDimensionException|Vector size mismatch: 1 and 2
+zero|MLException|Matrix is singular
+rank1|MLException|Matrix is singular
+nan|MLException|Matrix is singular
+infinite|MLException|Matrix is singular
+nil-a|NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+nil-b|NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.

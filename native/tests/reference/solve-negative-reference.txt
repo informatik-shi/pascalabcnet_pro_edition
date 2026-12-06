@@ -1,0 +1,8 @@
+Rejected: Solve()
+Rejected: Solve(a)
+Rejected: Solve(a,b,1)
+Rejected: Solve(b,a)
+Rejected: Solve&<integer>(a,b)
+Rejected: var saved:Vector->Vector:=Solve
+Rejected: var saved:(Vector,Matrix)->Vector:=Solve
+Rejected: LUDecompose(a)

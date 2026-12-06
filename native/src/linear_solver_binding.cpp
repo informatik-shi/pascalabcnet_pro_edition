@@ -3,7 +3,7 @@
 
 namespace abc {
 std::map<std::string,std::size_t> make_linear_solver_binding(hir::Module& module,LinearSolverTypes types,SourceLocation at){
-    if(module.routines.size()+4>256 || module.locals.size()+40>4096)
+    if(module.routines.size()+5>256 || module.locals.size()+70>4096)
         throw Error("E_LIMIT",at,"Linear solver helper limit exceeded","Превышен лимит помощников решателя линейных систем");
     NativeClassBuilder b{module,at,types.matrix,types.matrix_data,Type::invalid,0,0};b.prefix="linearalgebraml";
     using Expr=NativeExpr;using Statements=std::vector<hir::Stmt>;
@@ -68,6 +68,52 @@ std::map<std::string,std::size_t> make_linear_solver_binding(hir::Module& module
     solve.body.statements.push_back(b.assign(b.read(factor),call(cholesky_id,types.matrix,b.read(input))));
     solve.body.statements.push_back(b.assign(b.read(intermediate),call(lower_id,types.vector,b.read(factor),b.read(rhs))));
     solve.body.statements.push_back(b.returned(call(upper_id,types.vector,call(types.transpose,types.matrix,b.read(factor)),b.read(intermediate))));
-    return {{"solvespd",b.add(std::move(solve))}};
+    std::size_t solve_id;
+    {
+        auto routine=b.routine("solve",types.vector,{{types.matrix,"A"},{types.vector,"b"}},false);
+        const auto input=routine.signature.parameters[0].local,rhs=routine.signature.parameters[1].local;
+        const auto count=b.local(routine,Type::integer),lu=b.local(routine,types.matrix),permutation=b.local(routine,types.indices);
+        const auto row=b.local(routine,Type::integer),column=b.local(routine,Type::integer),pivot=b.local(routine,Type::integer);
+        const auto max_row=b.local(routine,Type::integer),max_value=b.local(routine,Type::real),temporary=b.local(routine,Type::real),temporary_index=b.local(routine,Type::integer);
+        const auto permuted=b.local(routine,types.vector),intermediate=b.local(routine,types.vector),total=b.local(routine,Type::real);
+        const auto index=[&](Expr position){auto out=b.node(hir::ExprKind::index,Type::integer);out->left=b.read(permutation);out->right=std::move(position);return out;};
+        const auto absolute=[&](Expr value){return b.builtin("abs",args(std::move(value)));};
+        routine.body.statements.push_back(b.call(b.builtin("$matrix_square",args(dimension(input,0),dimension(input,1)))));
+        routine.body.statements.push_back(b.call(b.builtin("$matrix_solver_lengths",args(b.length(vector_data(rhs)),dimension(input,0)))));
+        // LUDecompose repeats the square check before cloning the input.
+        routine.body.statements.push_back(b.call(b.builtin("$matrix_square",args(dimension(input,0),dimension(input,1)))));
+        routine.body.statements.push_back(b.assign(b.read(count),dimension(input,0)));
+        routine.body.statements.push_back(b.assign(b.read(lu),call(types.clone,types.matrix,b.read(input))));
+        auto allocated=b.node(hir::ExprKind::array_new,types.indices);allocated->arguments=args(b.read(count));
+        routine.body.statements.push_back(b.assign(b.read(permutation),std::move(allocated)));
+        routine.body.statements.push_back(loop(row,b.integer(0),b.read(count),list(b.assign(index(b.read(row)),b.read(row)))));
+        auto candidates=loop(row,b.binary("+",b.read(pivot),b.integer(1),Type::integer),b.read(count),list(
+            when(b.binary(">",absolute(cell(lu,b.read(row),b.read(pivot))),b.read(max_value),Type::boolean),list(
+                b.assign(b.read(max_value),absolute(cell(lu,b.read(row),b.read(pivot)))),b.assign(b.read(max_row),b.read(row))))));
+        auto swap_row=loop(column,b.integer(0),b.read(count),list(
+            b.assign(b.read(temporary),cell(lu,b.read(pivot),b.read(column))),
+            b.assign(cell(lu,b.read(pivot),b.read(column)),cell(lu,b.read(max_row),b.read(column))),
+            b.assign(cell(lu,b.read(max_row),b.read(column)),b.read(temporary))));
+        auto swap=when(b.binary("<>",b.read(max_row),b.read(pivot),Type::boolean),list(std::move(swap_row),
+            b.assign(b.read(temporary_index),index(b.read(pivot))),b.assign(index(b.read(pivot)),index(b.read(max_row))),b.assign(index(b.read(max_row)),b.read(temporary_index))));
+        auto update_columns=loop(column,b.binary("+",b.read(pivot),b.integer(1),Type::integer),b.read(count),list(
+            b.assign(cell(lu,b.read(row),b.read(column)),subtract(cell(lu,b.read(row),b.read(column)),multiply(cell(lu,b.read(row),b.read(pivot)),cell(lu,b.read(pivot),b.read(column)))))));
+        auto update_rows=loop(row,b.binary("+",b.read(pivot),b.integer(1),Type::integer),b.read(count),list(
+            b.assign(cell(lu,b.read(row),b.read(pivot)),divide(cell(lu,b.read(row),b.read(pivot)),cell(lu,b.read(pivot),b.read(pivot)))),std::move(update_columns)));
+        auto pivots=list(b.assign(b.read(max_row),b.read(pivot)),b.assign(b.read(max_value),absolute(cell(lu,b.read(pivot),b.read(pivot)))),std::move(candidates),
+            when(b.binary("=",b.read(max_value),number(0),Type::boolean),list(b.call(b.builtin("$matrix_solver_singular")))),
+            when(b.binary("<=",absolute(cell(lu,b.read(max_row),b.read(pivot))),multiply(number(1e-12),b.read(max_value)),Type::boolean),list(b.call(b.builtin("$matrix_solver_singular")))),
+            std::move(swap),std::move(update_rows));
+        routine.body.statements.push_back(loop(pivot,b.integer(0),b.read(count),std::move(pivots)));
+        routine.body.statements.push_back(b.assign(b.read(permuted),allocate_vector(b.length(vector_data(rhs)))));
+        routine.body.statements.push_back(loop(row,b.integer(0),b.length(vector_data(rhs)),list(b.assign(vector_cell(permuted,b.read(row)),vector_cell(rhs,index(b.read(row)))))));
+        routine.body.statements.push_back(b.assign(b.read(intermediate),allocate_vector(dimension(lu,0))));
+        auto terms=loop(column,b.integer(0),b.read(row),list(b.assign(b.read(total),subtract(b.read(total),multiply(cell(lu,b.read(row),b.read(column)),vector_cell(intermediate,b.read(column)))))));
+        routine.body.statements.push_back(loop(row,b.integer(0),dimension(lu,0),list(b.assign(b.read(total),vector_cell(permuted,b.read(row))),std::move(terms),b.assign(vector_cell(intermediate,b.read(row)),b.read(total)))));
+        routine.body.statements.push_back(b.returned(call(upper_id,types.vector,b.read(lu),b.read(intermediate))));
+        solve_id=b.add(std::move(routine));
+    }
+
+    return {{"solvespd",b.add(std::move(solve))},{"solve",solve_id}};
 }
 }

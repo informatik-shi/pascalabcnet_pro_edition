@@ -3060,7 +3060,7 @@ private:
         return result;
     }
     std::unique_ptr<hir::Expr> bind_linear_solver(const SyntaxExpr& source,Type expected){
-        if(!imported_units_.contains("linearalgebraml") || source.token.text!="solvespd")return {};
+        if(!imported_units_.contains("linearalgebraml") || (source.token.text!="solvespd" && source.token.text!="solve"))return {};
         const auto shadowed=[&](const Token& token){
             if(lookup(token) || routine_names_.contains(token.text) || aliases_.contains(token.text))return true;
             for(auto owner=current_owner_;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,token.text))return true;
@@ -3072,8 +3072,8 @@ private:
         if(!source.type_arguments.empty())throw Error("E_TYPE",location,"Linear solver functions have no generic type arguments","Решатели линейных систем не принимают аргументы generic-типов");
         if(linear_solver_routines_.empty()){
             const auto matrix=matrix_type(location),vector=vector_type(location);
-            const LinearSolverTypes types{matrix,vector,sequence_type(CompoundKind::array,Type::real),sequence_type(CompoundKind::array,Type::real,2),
-                class_constructor_overloads_.at(matrix)[0],class_constructor_overloads_.at(vector)[0],class_methods_.at(matrix).at("transpose"),class_methods_.at(matrix).at("issymmetric")};
+            const LinearSolverTypes types{matrix,vector,sequence_type(CompoundKind::array,Type::real),sequence_type(CompoundKind::array,Type::real,2),sequence_type(CompoundKind::array,Type::integer),
+                class_constructor_overloads_.at(matrix)[0],class_constructor_overloads_.at(vector)[0],class_methods_.at(matrix).at("transpose"),class_methods_.at(matrix).at("issymmetric"),class_methods_.at(matrix).at("clone")};
             const auto first=module_.locals.size();linear_solver_routines_=make_linear_solver_binding(module_,types,location);
             for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
         }
