@@ -38,12 +38,60 @@ bool turtle_images(const QTemporaryDir& directory,const QByteArray& output){
     return true;
 }
 
+bool arc_image(const QTemporaryDir& directory){
+    const QImage image(directory.filePath("graph-wpf-arcs.png"));
+    if(image.size()!=QSize(240,160)){
+        std::cerr<<"GraphWPF arc image has incorrect dimensions\n";
+        return false;
+    }
+    struct Pixel {
+        int x,y;
+        QColor color;
+    };
+    const QColor white(Qt::white),purple(128,0,128),red(Qt::red);
+    const Pixel reference[]{
+        {10,10,white}, {48,55,white}, {66,37,Qt::blue}, {66,73,white},
+        {135,43,QColor(50,205,50)}, {106,40,white}, {178,55,purple},
+        {174,72,purple}, {181,65,white}, {45,108,QColor(255,215,0)},
+        {60,110,white}, {125,115,red}, {111,111,red}, {146,116,red},
+        {207,108,QColor(135,206,235)}, {204,126,white},
+    };
+    for(const auto& pixel:reference){
+        if(image.pixelColor(pixel.x,pixel.y)==pixel.color)continue;
+        std::cerr<<"GraphWPF arc image differs at "<<pixel.x<<','<<pixel.y<<'\n';
+        return false;
+    }
+    return true;
+}
+
+bool point_image(const QTemporaryDir& directory,const QByteArray& output){
+    if(output!="25|28|110|3\n3\n"){
+        std::cerr<<"GraphWPF point fields or evaluation counts differ\n"<<output.constData();
+        return false;
+    }
+    const QImage image(directory.filePath("graph-wpf-points.png"));
+    if(image.size()!=QSize(240,160)){
+        std::cerr<<"GraphWPF point image has incorrect dimensions\n";
+        return false;
+    }
+    const bool match=image.pixelColor(15,15)==QColor(Qt::white) &&
+        image.pixelColor(35,28)==QColor(128,0,128) &&
+        image.pixelColor(50,74)==QColor(255,165,0) &&
+        image.pixelColor(120,74)==QColor(34,139,34) &&
+        image.pixelColor(207,96)==QColor(Qt::blue) &&
+        image.pixelColor(207,129)==QColor(Qt::white);
+    if(!match)std::cerr<<"GraphWPF point image geometry or colors differ\n";
+    return match;
+}
+
 int main(int argc,char** argv){
     QCoreApplication app(argc,argv);
     const auto args=app.arguments();
     const bool pen=args.size()==4 && args[3]=="pen";
     const bool turtle=args.size()==4 && args[3]=="turtle";
-    if(args.size()!=3 && !pen && !turtle)return 1;
+    const bool arc=args.size()==4 && args[3]=="arc";
+    const bool point=args.size()==4 && args[3]=="point";
+    if(args.size()!=3 && !pen && !turtle && !arc && !point)return 1;
     QTemporaryDir directory;
     if(!directory.isValid())return 1;
     QProcess runner;
@@ -64,6 +112,8 @@ int main(int argc,char** argv){
         return 1;
     }
     if(turtle)return turtle_images(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
+    if(arc)return arc_image(directory) ? 0 : 1;
+    if(point)return point_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     const QImage image(directory.filePath("graph-wpf.png"));
     if(image.size()!=QSize(240,160)){
         std::cerr<<"GraphWPF image has incorrect dimensions\n";

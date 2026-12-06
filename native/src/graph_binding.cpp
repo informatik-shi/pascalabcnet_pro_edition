@@ -14,24 +14,37 @@ std::optional<std::uint32_t> graph_named_color(std::string_view name){
     return {};
 }
 
-std::size_t add_graph_color_factory(hir::Module& module, Type color, SourceLocation at) {
-    if(module.routines.size()>=256 || module.locals.size()+6>4096)
-        throw Error("E_LIMIT",at,"GraphWPF color helper limit exceeded",
-            "Превышен лимит помощников цвета GraphWPF");
-    NativeClassBuilder builder{module,at,color,Type::invalid,Type::invalid,0,0};
+namespace {
+
+std::size_t add_graph_record_factory(hir::Module& module, Type type, SourceLocation at,
+    std::string name, std::vector<std::pair<Type,std::string>> parameters) {
+    if(module.routines.size()>=256 || module.locals.size()+parameters.size()+2>4096)
+        throw Error("E_LIMIT",at,"GraphWPF record helper limit exceeded",
+            "Превышен лимит помощников записей GraphWPF");
+    NativeClassBuilder builder{module,at,type,Type::invalid,Type::invalid,0,0};
     builder.prefix="graphwpf";
-    auto factory=builder.routine("argb",color,{{Type::byte,"a"},{Type::byte,"r"},
-        {Type::byte,"g"},{Type::byte,"b"}},false);
-    const auto value=builder.local(factory,color,"$graph_color");
-    for(std::size_t channel=0;channel<4;++channel){
-        auto field=builder.node(hir::ExprKind::field,Type::byte);
+    auto factory=builder.routine(std::move(name),type,std::move(parameters),false);
+    const auto value=builder.local(factory,type,"$graph_record");
+    for(std::size_t index=0;index<factory.signature.parameters.size();++index){
+        const auto& parameter=factory.signature.parameters[index];
+        auto field=builder.node(hir::ExprKind::field,parameter.type);
         field->left=builder.read(value);
-        field->local=channel;
-        factory.body.statements.push_back(builder.assign(std::move(field),
-            builder.read(factory.signature.parameters[channel].local)));
+        field->local=index;
+        factory.body.statements.push_back(builder.assign(std::move(field),builder.read(parameter.local)));
     }
     factory.body.statements.push_back(builder.returned(builder.read(value)));
     return builder.add(std::move(factory));
+}
+
+} // namespace
+
+std::size_t add_graph_color_factory(hir::Module& module, Type color, SourceLocation at) {
+    return add_graph_record_factory(module,color,at,"argb",
+        {{Type::byte,"a"},{Type::byte,"r"},{Type::byte,"g"},{Type::byte,"b"}});
+}
+
+std::size_t add_graph_point_factory(hir::Module& module, Type point, SourceLocation at) {
+    return add_graph_record_factory(module,point,at,"pnt",{{Type::real,"x"},{Type::real,"y"}});
 }
 
 std::size_t add_graph_color_packer(hir::Module& module, Type color, SourceLocation at) {

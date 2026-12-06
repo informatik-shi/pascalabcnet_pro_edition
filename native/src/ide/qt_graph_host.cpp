@@ -6,6 +6,7 @@
 #include <QImageWriter>
 #include <QLabel>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPixmap>
 #include <QSaveFile>
 #include <QVBoxLayout>
@@ -119,6 +120,20 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
     case Kind::ellipse:
         painter.drawEllipse(QPointF(command.x,command.y),command.a,command.b);
         break;
+    case Kind::arc:
+    case Kind::sector: {
+        const auto radius=command.a;
+        const QRectF bounds(command.x-radius,command.y-radius,2*radius,2*radius);
+        QPainterPath path;
+        path.arcMoveTo(bounds,command.start_angle);
+        path.arcTo(bounds,command.start_angle,command.sweep_angle);
+        if(command.kind==Kind::sector){
+            path.lineTo(command.x,command.y);
+            path.closeSubpath();
+        }
+        painter.drawPath(path);
+        break;
+    }
     default:
         throw Error("E_UI",location,"Unknown GraphWPF operation","Неизвестная операция GraphWPF");
     }

@@ -3122,13 +3122,51 @@ private:
     }
 
     template<class Factory>
-    std::size_t graph_helper(std::optional<std::size_t>& slot,Factory factory,SourceLocation location){
+    std::size_t graph_helper(std::optional<std::size_t>& slot,Type type,Factory factory,SourceLocation location){
         if(!slot){
             const auto first=module_.locals.size();
-            slot=factory(module_,graph_color_type(location),location);
+            slot=factory(module_,type,location);
             for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
         }
         return *slot;
+    }
+
+    Type graph_point_type(SourceLocation location){
+        if(graph_point_type_)return *graph_point_type_;
+        if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+        graph_point_type_=static_cast<Type>(64+module_.types.size());
+        TypeInfo shape{"$graphwpf_point",CompoundKind::record,Type::invalid,
+            {{"x",Type::real},{"y",Type::real}}};
+        shape.display_name="System.Windows.Point";
+        module_.types.push_back(std::move(shape));
+        return *graph_point_type_;
+    }
+
+    std::unique_ptr<hir::Expr> make_graph_point(const SyntaxExpr& source){
+        const auto location=source.token.location;
+        if(source.arguments.size()!=2 || !source.type_arguments.empty())
+            throw Error("E_TYPE",location,"A GraphWPF point requires two coordinates",
+                "Точка GraphWPF требует две координаты");
+        auto value=std::make_unique<hir::Expr>();
+        value->kind=hir::ExprKind::user_call;value->type=graph_point_type(location);value->location=location;
+        value->local=graph_helper(graph_point_factory_,value->type,add_graph_point_factory,location);
+        for(const auto& argument:source.arguments)
+            value->arguments.push_back(convert(expression(*argument,Type::real),Type::real));
+        return value;
+    }
+
+    void graph_point_coordinates(hir::Expr& call,std::unique_ptr<hir::Expr> point){
+        point=cache_argument(std::move(point));
+        const auto slot=point->local;
+        for(std::size_t n=0;n<2;++n){
+            auto coordinate=std::make_unique<hir::Expr>();
+            coordinate->kind=hir::ExprKind::field;
+            coordinate->type=Type::real;
+            coordinate->location=call.location;
+            coordinate->left=n==0 ? std::move(point) : cached_read(slot,call.location);
+            coordinate->local=n;
+            call.arguments.push_back(std::move(coordinate));
+        }
     }
 
     bool graph_owner(const SyntaxExpr& syntax,std::string_view name)const{
@@ -3141,7 +3179,7 @@ private:
     std::unique_ptr<hir::Expr> graph_color_call(std::vector<std::unique_ptr<hir::Expr>> channels,SourceLocation location){
         auto value=std::make_unique<hir::Expr>();
         value->kind=hir::ExprKind::user_call;value->type=graph_color_type(location);value->location=location;
-        value->local=graph_helper(graph_color_factory_,add_graph_color_factory,location);
+        value->local=graph_helper(graph_color_factory_,value->type,add_graph_color_factory,location);
         value->arguments=std::move(channels);
         return value;
     }
@@ -3165,7 +3203,7 @@ private:
         const auto color=graph_color_type(location);
         auto result=std::make_unique<hir::Expr>();
         result->kind=hir::ExprKind::user_call;result->type=Type::int64;result->location=location;
-        result->local=graph_helper(graph_color_packer_,add_graph_color_packer,location);
+        result->local=graph_helper(graph_color_packer_,color,add_graph_color_packer,location);
         result->arguments.push_back(convert(std::move(value),color));
         return result;
     }
@@ -3290,6 +3328,7 @@ private:
             return graph_color_call(std::move(channels),location);
         }
         if(!graph)return {};
+        if((global || qualified) && name=="pnt")return make_graph_point(source);
         if((global || qualified) && (name=="rgb" || name=="argb")){
             const bool rgb=name=="rgb";
             if(source.arguments.size()!=(rgb ? 3U : 4U) || !source.type_arguments.empty())invalid();
@@ -3342,22 +3381,36 @@ private:
         if(!global && !qualified)return {};
         const auto shape=graph_shape(name);
         if(!shape)return {};
-        const auto dimensions=shape->circle ? 3U : 4U;
-        if(source.arguments.size()<dimensions || source.arguments.size()>dimensions+1 ||
-            !source.type_arguments.empty())invalid();
-        for(std::size_t index=0;index<dimensions;++index)
-            result->arguments.push_back(convert(expression(*source.arguments[index],Type::real),Type::real));
+        const auto dimensions=shape->angular ? 5U : shape->circle ? 3U : 4U;
+        const auto count=source.arguments.size();
+        if(!count || count>dimensions+1 || !source.type_arguments.empty())invalid();
+        auto first=expression(*source.arguments.front(),Type::real);
+        const bool point=graph_point_type_ && first->type==*graph_point_type_;
+        const bool line=shape->primitive=="$graph_line";
+        if(point && (shape->primitive=="$graph_rectangle" || shape->primitive=="$graph_sector"))invalid();
+        const auto arguments=point ? (line ? 2U : dimensions-1) : dimensions;
+        if(count<arguments || count>arguments+1)invalid();
+        std::size_t next=1;
+        if(point){
+            graph_point_coordinates(*result,std::move(first));
+            if(line){
+                auto second=expression(*source.arguments[next++],*graph_point_type_);
+                graph_point_coordinates(*result,convert(std::move(second),*graph_point_type_));
+            }
+        }else result->arguments.push_back(convert(std::move(first),Type::real));
+        for(;next<arguments;++next)
+            result->arguments.push_back(convert(expression(*source.arguments[next],Type::real),Type::real));
         if(shape->circle){
-            // A circle evaluates its radius once and shares it between both axes.
+            // Both radii share the result of a single evaluation.
             auto radius=cache_argument(std::move(result->arguments.back()));
             const auto slot=radius->local;
             result->arguments.back()=std::move(radius);
             result->arguments.push_back(cached_read(slot,location));
         }
-        result->arguments.push_back(source.arguments.size()==dimensions
+        result->arguments.push_back(count==arguments
             ? graph_literal(Type::int64,shape->flags&2 ? std::int64_t{0xffffffff} : std::int64_t{0xff000000},location)
             : color_word(*source.arguments.back()));
-        result->arguments.push_back(graph_literal(Type::integer,shape->flags|(source.arguments.size()>dimensions ? 4 : 0),location));
+        result->arguments.push_back(graph_literal(Type::integer,shape->flags|(count>arguments ? 4 : 0),location));
         bind_builtin(*result,shape->primitive,"graphwpf");
         return result;
     }
@@ -6580,6 +6633,9 @@ private:
             if(syntax.unit=="sf")throw Error("E_TYPE",syntax.token.location,"Unknown SF type","Неизвестный тип модуля SF");
         }
         if(syntax.named && (syntax.kind=="averaging" || syntax.kind=="matrixnormalization") && (syntax.unit.empty() || syntax.unit=="metricsabc") && imported_units_.contains("metricsabc"))return metrics_enum_type(syntax.kind,syntax.token.location);
+        if(syntax.named && (syntax.kind=="point" || syntax.kind=="gpoint")
+            && (syntax.unit=="graphwpf" || (syntax.unit.empty() && !aliases_.contains(syntax.kind)))
+            && imported_units_.contains("graphwpf"))return graph_point_type(syntax.token.location);
         if(syntax.named && (syntax.kind=="color" || syntax.kind=="gcolor") && (syntax.unit.empty() || syntax.unit=="graphwpf") && imported_units_.contains("graphwpf"))return graph_color_type(syntax.token.location);
         if(syntax.named && syntax.kind=="confusionmatrix" && (syntax.unit.empty() || syntax.unit=="metricsabc") && imported_units_.contains("metricsabc"))return confusion_type(syntax.token.location);
         if (syntax.kind=="object" && syntax.named && syntax.unit.empty()) return object_type(syntax.token.location);
@@ -8055,6 +8111,8 @@ private:
         do {
  {
             auto type = resolve_type(*source.constructed);
+            if(!source.array_construction && graph_point_type_ && type==*graph_point_type_ && !source.arguments.empty())
+                return make_graph_point(source);
             if(!source.array_construction && compound(type) && info(type,result->location).kind==CompoundKind::tuple){
                 const auto fields=info(type,result->location).fields;
                 if(source.arguments.size()!=fields.size())throw Error("E_TYPE",result->location,
@@ -8357,6 +8415,8 @@ private:
         while((base->kind==SyntaxExprKind::field || base->kind==SyntaxExprKind::member_call) && base->left){
             if(!base->type_arguments.empty())break;
             if(graph_style_member(*base) || graph_palette_owner(*base->left))break;
+            if(imported_units_.contains("graphwpf") && base->token.text=="pnt"
+                && graph_owner(*base->left,"graphwpf"))break;
             if(linear_algebra_cast_owner(*base)!=Type::invalid)break;
             if(confusion_cast_owner(*base)!=Type::invalid)break;
             if(linear_algebra_static_owner(*base->left)!=Type::invalid)break;
@@ -15442,8 +15502,8 @@ private:
     std::map<std::string,std::size_t> metrics_regression_routines_;
     std::optional<Type> vector_type_;
     std::optional<Type> matrix_type_;
-    std::optional<Type> graph_color_type_;
-    std::optional<std::size_t> graph_color_factory_,graph_color_packer_;
+    std::optional<Type> graph_color_type_,graph_point_type_;
+    std::optional<std::size_t> graph_color_factory_,graph_color_packer_,graph_point_factory_;
     std::optional<Type> confusion_type_;
     bool confusion_binding_ready_=false;
     bool matrix_binding_ready_=false;

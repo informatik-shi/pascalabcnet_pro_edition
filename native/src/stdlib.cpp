@@ -110,6 +110,9 @@ std::span<const Signature> signatures() {
         for(const auto name:{"$graph_line","$graph_rectangle","$graph_ellipse"})
             add(name,{Type::real,Type::real,Type::real,Type::real,Type::int64,Type::integer},
                 Type::unit,Function::graph_wpf,"graphwpf");
+        for(const auto name:{"$graph_arc","$graph_sector"})
+            add(name,{Type::real,Type::real,Type::real,Type::real,Type::real,Type::int64,Type::integer},
+                Type::unit,Function::graph_wpf,"graphwpf");
         add("$graph_resize",{Type::real,Type::real},Type::unit,Function::graph_wpf,"graphwpf");
         add("$graph_clear",{Type::int64},Type::unit,Function::graph_wpf,"graphwpf");
         add("$graph_caption",{Type::string},Type::unit,Function::graph_wpf,"graphwpf");

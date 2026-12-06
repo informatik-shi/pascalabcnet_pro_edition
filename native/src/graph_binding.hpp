@@ -9,10 +9,15 @@ struct GraphShape {
     std::string_view primitive;
     std::int32_t flags;
     bool circle=false;
+    bool angular=false;
 };
 
 inline std::optional<GraphShape> graph_shape(std::string_view name){
     if(name=="line")return GraphShape{"$graph_line",1};
+    if(name=="arc")return GraphShape{"$graph_arc",1,false,true};
+    if(name=="sector" || name=="pie")return GraphShape{"$graph_sector",3,false,true};
+    if(name=="drawsector")return GraphShape{"$graph_sector",1,false,true};
+    if(name=="fillsector")return GraphShape{"$graph_sector",2,false,true};
     struct ShapeFamily {
         std::string_view name,outline,fill,primitive;
         bool circle;
@@ -32,6 +37,7 @@ inline std::optional<GraphShape> graph_shape(std::string_view name){
 
 std::optional<std::uint32_t> graph_named_color(std::string_view name);
 std::size_t add_graph_color_factory(hir::Module&,Type,SourceLocation);
+std::size_t add_graph_point_factory(hir::Module&,Type,SourceLocation);
 std::size_t add_graph_color_packer(hir::Module&,Type,SourceLocation);
 
 } // namespace abc

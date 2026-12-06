@@ -145,15 +145,32 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
         if(name=="$graph_resize"){
             command.kind=Kind::resize;
         }else{
-            command.kind=name=="$graph_line" ? Kind::line
+            const bool angular=name=="$graph_arc" || name=="$graph_sector";
+            command.kind=angular ? (name=="$graph_arc" ? Kind::arc : Kind::sector)
+                : name=="$graph_line" ? Kind::line
                 : name=="$graph_rectangle" ? Kind::rectangle : Kind::ellipse;
             command.a=coordinate(2);
-            command.b=coordinate(3);
+            if(angular){
+                command.b=command.a;
+                auto start=coordinate(3);
+                auto end=coordinate(4);
+                if(start>end)std::swap(start,end);
+                // WPF swaps the endpoints and leaves a tiny gap for full turns.
+                const auto sweep=end-start;
+                command.start_angle=sweep>=360 ? 0 : std::fmod(start,360);
+                command.sweep_angle=sweep>=360 ? 359.9999 : sweep;
+                finite_coordinate(2*command.a,location);
+                finite_coordinate(command.x-command.a,location);
+                finite_coordinate(command.y-command.a,location);
+            }else{
+                command.b=coordinate(3);
+            }
             if(command.kind!=Kind::line && (command.a<0 || command.b<0))
                 throw Error("E_RANGE",location,"GraphWPF shape dimensions must be nonnegative",
                     "Размеры фигур GraphWPF должны быть неотрицательными");
-            const auto argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[4]));
-            const auto flags=std::get<std::int32_t>(arguments[5]);
+            const auto color_index=angular ? 5U : 4U;
+            const auto argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[color_index]));
+            const auto flags=std::get<std::int32_t>(arguments[color_index+1]);
             const auto explicit_color=(flags&4)!=0;
             command.stroke=(flags&1)!=0;
             command.fill=(flags&2)!=0;
