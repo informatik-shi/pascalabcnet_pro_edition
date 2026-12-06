@@ -1,0 +1,8 @@
+Rejected: Metrics.MAPE()
+Rejected: Metrics.MAPE(one)
+Rejected: Metrics.MAPE(one,two,3)
+Rejected: Metrics.MAPE&<integer>(one,two)
+Rejected: var saved:Vector->real:=Metrics.MAPE
+Rejected: var saved:(Vector,Vector)->integer:=Metrics.MAPE
+Rejected: Metrics.R2(one)
+Rejected: Metrics.R2&<integer>(one,two)

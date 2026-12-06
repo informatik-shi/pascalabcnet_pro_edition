@@ -1,0 +1,24 @@
+mape-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент yTrue равен nil
+mape-pred-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент yPred равен nil
+mape-length|MLDimensionException|Размерности не совпадают: 0 и 1
+mape-empty|MLException|Все значения целевой переменной равны нулю — MAPE не определена
+mape-zero|MLException|Все значения целевой переменной равны нулю — MAPE не определена
+mape-before-zero-skip|ArgumentException|Аргумент yPred содержит NaN или Infinity
+mape-true|ArgumentException|Аргумент yTrue содержит NaN или Infinity
+r2-empty|ArgumentException|Пустой набор данных для R2
+r2-two-pass|ArgumentException|Некорректное значение yTrue на позиции 1
+r2-pred|ArgumentException|Некорректное значение yPred на позиции 1
+mape-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument yTrue is null
+mape-pred-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument yPred is null
+mape-length|MLDimensionException|Dimension mismatch: 0 and 1
+mape-empty|MLException|All target values are zero — MAPE is undefined
+mape-zero|MLException|All target values are zero — MAPE is undefined
+mape-before-zero-skip|ArgumentException|Argument yPred contains NaN or Infinity
+mape-true|ArgumentException|Argument yTrue contains NaN or Infinity
+r2-empty|ArgumentException|Empty dataset for R2
+r2-two-pass|ArgumentException|Invalid value in yTrue at index 1
+r2-pred|ArgumentException|Invalid value in yPred at index 1

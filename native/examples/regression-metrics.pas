@@ -5,4 +5,6 @@ begin
  Writeln('MSE: ',Metrics.MSE(actual,predicted).ToString('G17'));
  Writeln('RMSE: ',Metrics.RMSE(actual,predicted).ToString('G17'));
  Writeln('MAE: ',Metrics.MAE(actual,predicted).ToString('G17'));
+ Writeln('MAPE: ',Metrics.MAPE(actual,predicted).ToString('G17'));
+ Writeln('R2: ',Metrics.R2(actual,predicted).ToString('G17'));
 end.

@@ -414,6 +414,8 @@ std::span<const Signature> signatures() {
         add("$metrics_nil",{Type::integer},Type::unit,Function::metrics_argument);
         add("$metrics_empty",{Type::string},Type::unit,Function::metrics_argument);
         add("$metrics_finite",{Type::real,Type::integer,Type::integer},Type::unit,Function::metrics_argument);
+        add("$metrics_mape_finite",{Type::real,Type::integer},Type::unit,Function::metrics_argument);
+        add("$metrics_mape_zero",{},Type::unit,Function::metrics_argument);
         return entries;
     }();
     return catalog;
@@ -515,11 +517,13 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
     if(function==Function::metrics_argument){
+        if(signature.name=="$metrics_mape_zero")throw Error("E_ML",location,"All target values are zero — MAPE is undefined","Все значения целевой переменной равны нулю — MAPE не определена");
         if(signature.name=="$metrics_empty"){const auto name=to_utf8(std::get<std::u16string>(arguments[0]));throw Error("E_ARGUMENT",location,"Empty dataset for "+name,"Пустой набор данных для "+name);}
-        const bool finite=signature.name=="$metrics_finite";
+        const bool indexed=signature.name=="$metrics_finite",finite=indexed || signature.name=="$metrics_mape_finite";
         if(finite && std::isfinite(std::get<double>(arguments[0])))return std::int32_t{0};
         const auto name=std::get<std::int32_t>(arguments[finite ? 1 : 0])==0 ? "yTrue" : "yPred";
         if(!finite)throw Error("E_ARGUMENT",location,"Argument "+std::string(name)+" is null","Аргумент "+std::string(name)+" равен nil");
+        if(!indexed)throw Error("E_ARGUMENT",location,"Argument "+std::string(name)+" contains NaN or Infinity","Аргумент "+std::string(name)+" содержит NaN или Infinity");
         const auto index=std::to_string(std::get<std::int32_t>(arguments[2]));
         throw Error("E_ARGUMENT",location,"Invalid value in "+std::string(name)+" at index "+index,"Некорректное значение "+std::string(name)+" на позиции "+index);
     }

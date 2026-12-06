@@ -37,7 +37,7 @@ int main(){
         error([&]{(void)abc::compile(prefix+statement+";end.");},"E_TYPE");
     error([&]{(void)abc::compile(prefix+"Metrics.MAE:=nil;end.");});
     error([]{(void)abc::compile("uses LinearAlgebraML;begin Metrics.MSE(Arr(1.0),Arr(1.0));end.");},"E_NAME");
-    error([&]{(void)abc::compile(prefix+"Metrics.R2(one,one);end.");},"E_UNSUPPORTED");
+    error([&]{(void)abc::compile(prefix+"Metrics.LogLoss(one,one);end.");},"E_UNSUPPORTED");
     {
         const auto program=abc::compile("uses MetricsABC,LinearAlgebraML;function First:Vector;begin Write('A');Result:=nil;end;function Second:Vector;begin Write('B');Result:=nil;end;begin Metrics.RMSE(First(),Second());end.");
         std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");check(output.str()=="AB","Metrics must evaluate both arguments before validating nil");
@@ -58,6 +58,37 @@ int main(){
         abc::ExecutionOptions options;options.allocation_limit=64;std::istringstream input;std::ostringstream output;
         try{abc::execute(program,input,output,options);check(output.str()=="0\n","MSE must read its two vectors without allocating a result vector");}
         catch(const abc::Error& failure){check(false,"MSE should fit the bounded input-only allocation budget");std::cerr<<failure.what()<<'\n';}
+    }
+    for(const auto& expected:std::initializer_list<Failure>{
+        {"Metrics.MAPE(nil,nil)","E_ARGUMENT","Argument yTrue is null","Аргумент yTrue равен nil"},
+        {"Metrics.MAPE(one,nil)","E_ARGUMENT","Argument yPred is null","Аргумент yPred равен nil"},
+        {"Metrics.MAPE(empty,one)","E_ML_DIMENSION","Dimension mismatch: 0 and 1","Размерности не совпадают: 0 и 1"},
+        {"Metrics.MAPE(empty,empty)","E_ML","All target values are zero — MAPE is undefined","Все значения целевой переменной равны нулю — MAPE не определена"},
+        {"Metrics.MAPE(two,two)","E_ML","All target values are zero — MAPE is undefined","Все значения целевой переменной равны нулю — MAPE не определена"},
+        {"Metrics.MAPE(nan,badPred)","E_ARGUMENT","Argument yPred contains NaN or Infinity","Аргумент yPred содержит NaN или Infinity"},
+        {"Metrics.MAPE(nan,two)","E_ARGUMENT","Argument yTrue contains NaN or Infinity","Аргумент yTrue содержит NaN или Infinity"},
+        {"Metrics.R2(empty,empty)","E_ARGUMENT","Empty dataset for R2","Пустой набор данных для R2"},
+        {"Metrics.R2(nan,badPred)","E_ARGUMENT","Invalid value in yTrue at index 1","Некорректное значение yTrue на позиции 1"},
+        {"Metrics.R2(two,nan)","E_ARGUMENT","Invalid value in yPred at index 1","Некорректное значение yPred на позиции 1"}}){
+        try{run(prefix+expected.call+";end.");check(false,"Expected a MAPE/R2 failure");}
+        catch(const abc::Error& failure){check(failure.code==expected.code && std::string(failure.what())==expected.english && failure.russian==expected.russian,"MAPE and R2 must retain source-specific validation order and localized messages");}
+    }
+    for(const auto statement:{"Metrics.MAPE()","Metrics.MAPE(one)","Metrics.MAPE(one,two,3)","Metrics.MAPE&<integer>(one,two)","var saved:Vector->real:=Metrics.MAPE","var saved:(Vector,Vector)->integer:=Metrics.MAPE","Metrics.R2(one)","Metrics.R2&<integer>(one,two)"})
+        error([&]{(void)abc::compile(prefix+statement+";end.");},"E_TYPE");
+    {
+        const auto program=abc::compile("uses MetricsABC,LinearAlgebraML;function First:Vector;begin Write('A');Result:=nil;end;function Second:Vector;begin Write('B');Result:=nil;end;begin Metrics.MAPE(First(),Second());end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");check(output.str()=="AB","MAPE must evaluate both inputs before validation");
+    }
+    for(const auto method:{"MAPE","R2"}){
+        try{run("uses MetricsABC,LinearAlgebraML;\nbegin\nvar saved:(Vector,Vector)->real:=Metrics."+std::string(method)+";\nsaved(new Vector(0),new Vector(0));\nend.");check(false,"Expected a saved MAPE/R2 failure");}
+        catch(const abc::Error& failure){check(failure.location.line==4 && failure.code==(std::string_view(method)=="MAPE" ? "E_ML" : "E_ARGUMENT"),"Saved MAPE/R2 must retain the external invocation source site");}
+        const auto program=abc::compile("uses MetricsABC,LinearAlgebraML;begin var a:=new Vector(2000);var b:=new Vector(2000);Write('R');Metrics."+std::string(method)+"(a,b);end.");
+        for(bool cancelled:{false,true}){
+            abc::ExecutionOptions options;options.instruction_limit=cancelled ? 1000000 : 1000;
+            std::istringstream input;std::ostringstream output;std::size_t polls=0;
+            if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=80;};
+            error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","MAPE/R2 loops must honor instruction limits and cancellation");
+        }
     }
     if(!failures)std::cout<<"Metrics static calls, validations, call sites and resources checked\n";
     return failures ? 1 : 0;
