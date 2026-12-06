@@ -1,0 +1,26 @@
+ch-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент X равен nil
+db-labels-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент labels равен nil
+ch-empty|ArgumentException|Пустой набор данных для CalinskiHarabaszScore
+db-length-empty|MLDimensionException|Размерности не совпадают: 1 и 0
+db-empty|ArgumentException|Для Calinski–Harabasz требуется минимум 2 кластера
+ch-length|MLDimensionException|Размерности не совпадают: 1 и 3
+ch-clusters|ArgumentException|Для Calinski–Harabasz требуется минимум 2 кластера
+ch-n-k|ArgumentException|Для Calinski–Harabasz требуется n > k
+ch-finite|ArgumentException|Некорректное значение в X на позиции 0
+db-finite-before-clusters|ArgumentException|Некорректное значение в X на позиции 0
+ch-result|ArgumentException|Некорректное значение {0} на позиции {1}
+ch-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument X is null
+db-labels-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument labels is null
+ch-empty|ArgumentException|Empty dataset for CalinskiHarabaszScore
+db-length-empty|MLDimensionException|Dimension mismatch: 1 and 0
+db-empty|ArgumentException|Calinski–Harabasz requires at least 2 clusters
+ch-length|MLDimensionException|Dimension mismatch: 1 and 3
+ch-clusters|ArgumentException|Calinski–Harabasz requires at least 2 clusters
+ch-n-k|ArgumentException|Calinski–Harabasz requires n > k
+ch-finite|ArgumentException|Invalid value in X at index 0
+db-finite-before-clusters|ArgumentException|Invalid value in X at index 0
+ch-result|ArgumentException|Invalid value in {0} at index {1}

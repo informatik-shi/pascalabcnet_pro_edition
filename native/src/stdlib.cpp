@@ -421,6 +421,9 @@ std::span<const Signature> signatures() {
         add("$metrics_roc_classes",{},Type::unit,Function::metrics_argument);
         add("$metrics_binary_only",{},Type::unit,Function::metrics_argument);
         add("$metrics_silhouette_clusters",{},Type::unit,Function::metrics_argument);
+        add("$metrics_ch_clusters",{},Type::unit,Function::metrics_argument);
+        add("$metrics_ch_n",{},Type::unit,Function::metrics_argument);
+        add("$metrics_ch_result",{},Type::unit,Function::metrics_argument);
         add("$metrics_class_range",{Type::integer},Type::unit,Function::metrics_argument);
         add("$metrics_names_size",{Type::integer,Type::integer},Type::unit,Function::metrics_argument);
         return entries;
@@ -528,6 +531,11 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
         if(signature.name=="$metrics_names_size"){const auto supplied=std::to_string(std::get<std::int32_t>(arguments[0])),classes=std::to_string(std::get<std::int32_t>(arguments[1]));throw Error("E_ARGUMENT",location,"Class names count ("+supplied+") does not match class count ("+classes+")","Число имён классов ("+supplied+") не совпадает с числом классов ("+classes+")");}
         if(signature.name=="$metrics_binary_only")throw Error("E_ML",location,"This metric is available only for binary classification","Метрика доступна только для бинарной классификации");
         if(signature.name=="$metrics_silhouette_clusters")throw Error("E_ARGUMENT",location,"Silhouette requires at least 2 clusters","Для вычисления Silhouette требуется минимум 2 кластера");
+        if(signature.name=="$metrics_ch_clusters")throw Error("E_ARGUMENT",location,"Calinski–Harabasz requires at least 2 clusters","Для Calinski–Harabasz требуется минимум 2 кластера");
+        if(signature.name=="$metrics_ch_n")throw Error("E_ARGUMENT",location,"Calinski–Harabasz requires n > k","Для Calinski–Harabasz требуется n > k");
+        // The source final-result call supplies one argument to this two-slot
+        // template; FormatSafe returns the original untranslated placeholders.
+        if(signature.name=="$metrics_ch_result")throw Error("E_ARGUMENT",location,"Invalid value in {0} at index {1}","Некорректное значение {0} на позиции {1}");
         if(signature.name=="$metrics_roc_classes")throw Error("E_ARGUMENT",location,"Division by zero in ROC","Деление на ноль в ROC");
         if(signature.name=="$metrics_label" || signature.name=="$metrics_probability"){
             const auto value=to_utf8(format_vector_number(arguments[0],u"G",pabc_number_settings(context.values),location));
