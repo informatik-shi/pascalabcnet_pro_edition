@@ -607,6 +607,24 @@ int main(){
     error([]{(void)abc::compile("uses SF;begin var callback:()->integer:=SF.__InitModule__;end.");},"E_TYPE");
     error([]{(void)abc::compile("begin EncodeLabels(Arr('aa'));end.");},"E_NAME");
     error([]{(void)abc::compile("begin IntsToLabels(Arr(1));end.");},"E_NAME");
+    {
+        const std::string prefix="uses LinearAlgebraML;type RealRow=array of real;IntRow=array of integer;begin var realMissing:array of RealRow;var integerMissing:array of IntRow;var rectangularMissing:array[,] of real;var vectorsMissing:array of Vector;";
+        for(const auto source:{"realMissing","integerMissing","rectangularMissing","vectorsMissing","new IntRow[1]"})error([&]{run(prefix+"var result:Matrix:="+source+";end.");},"E_ARGUMENT");
+        error([&]{run(prefix+"var result:Matrix:=new RealRow[1];end.");},"E_NIL");
+        for(const auto source:{"new RealRow[0]","new IntRow[0]"})error([&]{run(prefix+"var result:Matrix:="+source+";end.");},"E_EMPTY");
+    }
+    error([]{run("uses LinearAlgebraML;begin var source:Object:=new real[1,1];var value:=Matrix(source);end.");},"E_CAST");
+    for(const auto statement:{"var value:Matrix:=new integer[1,1]","var value:Matrix:=Arr(1.0,2.0)","var value:=new Matrix(Arr(Arr(1),Arr(2)))","var value:Matrix:=new ByteRow[1]"})
+        error([&]{(void)abc::compile("uses LinearAlgebraML;type ByteRow=array of byte;begin "+std::string(statement)+";end.");},"E_TYPE");
+    error([]{(void)abc::compile("uses LinearAlgebraML;procedure Keep(var value:Matrix);begin end;begin var source:=new real[1,1];Keep(source);end.");},"E_TYPE");
+    for(bool cancelled:{false,true}){
+        const auto program=abc::compile("uses LinearAlgebraML;begin var row:=new integer[100];var rows:=Arr(row,row);Write('R');var value:Matrix:=rows;end.");
+        abc::ExecutionOptions options;options.instruction_limit=cancelled ? 10000 : 400;std::istringstream input;std::ostringstream output;std::size_t polls=0;
+        if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=80;};
+        error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","Jagged Matrix conversions must retain limits inside numeric row conversion");
+    }
+    try{run("uses LinearAlgebraML;type Row=array of integer;begin\nvar missing:array of Row;\nvar other:Matrix:=Arr(Arr(1),Arr(2));\nvar value:Matrix:=missing;end.");check(false,"Expected cached Matrix conversion failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && failure.location.line==4 && !failure.russian.empty(),"Cached Matrix conversion helpers must retain the current external source site");}
     for(const auto expression:{"new Matrix(-1,0)","new Matrix(0,-1)"})error([&]{run("uses LinearAlgebraML;begin var result:="+std::string(expression)+";end.");},"E_RANGE");
     for(const auto expression:{"new Matrix(missingData)","new Matrix(missingRows)","new Matrix(new Vector[0])","new Matrix(new Vector[1])","new Matrix(Arr(new Vector(0)))","new Matrix(Arr(new Vector(1),missingVector))","new Matrix(Arr(new Vector(1),new Vector(2)))"})
         error([&]{run("uses LinearAlgebraML;begin var missingData:array[,] of real;var missingRows:array of Vector;var missingVector:Vector;var result:="+std::string(expression)+";end.");},"E_ARGUMENT");

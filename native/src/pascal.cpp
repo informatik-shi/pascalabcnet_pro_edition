@@ -1924,6 +1924,14 @@ private:
         struct Leave{std::set<const SyntaxExpr*>& expressions;const SyntaxExpr* value;~Leave(){expressions.erase(value);}} leave{inferring_expressions_,&value};
         const auto& name=value.token.text;
         if(value.kind==SyntaxExprKind::field && name=="tickcount" && value.left && environment_tick_owner(*value.left,&owner))return Type::integer;
+        if(imported_units_.contains("linearalgebraml") && (name=="vector" || name=="matrix") && (value.kind==SyntaxExprKind::call || value.kind==SyntaxExprKind::member_call)){
+            const auto occupied=[&](std::string_view candidate){return aliases_.contains(std::string(candidate)) || lookup(Token{TokenKind::name,std::string(candidate),value.token.location})
+                || std::any_of(owner.fields.begin(),owner.fields.end(),[&](const auto& field){return field.first.text==candidate;})
+                || (syntax_root_ && std::any_of(syntax_root_->routines.begin(),syntax_root_->routines.end(),[&](const auto& method){return method->owner.empty() && method->name.text==candidate && method->name.location.offset<value.token.location.offset;}));};
+            const bool imported=value.kind==SyntaxExprKind::call && !occupied(name);
+            const bool qualified=value.kind==SyntaxExprKind::member_call && value.left && value.left->kind==SyntaxExprKind::name && value.left->token.text=="linearalgebraml" && !occupied("linearalgebraml");
+            if(imported || qualified)return name=="vector" ? vector_type(value.token.location) : matrix_type(value.token.location);
+        }
         if(imported_units_.contains("mlutilsabc") && (value.kind==SyntaxExprKind::call || value.kind==SyntaxExprKind::member_call)
             && (name=="intstolabels" || name=="cloneornil" || name=="labelstoints")){
             const auto occupied=[&](std::string_view candidate){
@@ -2892,7 +2900,8 @@ private:
     void prepare_matrix_binding(SourceLocation location){
         if(!source_signatures_ready_ || matrix_binding_ready_)return;matrix_binding_ready_=true;
         const auto vector=vector_type(location),reals=sequence_type(CompoundKind::array,Type::real),vectors=sequence_type(CompoundKind::array,vector),matrix=sequence_type(CompoundKind::array,Type::real,2);
-        const auto first=module_.locals.size();auto binding=make_matrix_binding(module_,*matrix_type_,matrix,reals,vector,vectors,location);const auto owner=binding.owner;
+        const MatrixLibraryTypes types{matrix,reals,vector,vectors,sequence_type(CompoundKind::array,reals),sequence_type(CompoundKind::array,sequence_type(CompoundKind::array,Type::integer))};
+        const auto first=module_.locals.size();auto binding=make_matrix_binding(module_,*matrix_type_,types,location);const auto owner=binding.owner;matrix_conversions_=std::move(binding.conversions);
         for(auto n=first;n<module_.locals.size();++n)if(!module_.locals[n].global)lambda_locals_.insert(n);
         class_constructors_[owner]=binding.constructors[0];class_constructor_overloads_[owner]=binding.constructors;
         for(const auto& [name,id]:binding.methods){class_methods_[owner][name]=id;class_method_overloads_[owner][name].push_back(id);}
@@ -2929,22 +2938,29 @@ private:
         if(value.kind==SyntaxExprKind::field && value.token.text=="vector" && value.left && value.left->kind==SyntaxExprKind::name && value.left->token.text=="linearalgebraml" && !lookup(value.left->token) && !aliases_.contains(value.left->token.text) && imported_units_.contains("linearalgebraml"))return vector_type(value.token.location);
         return Type::invalid;
     }
-    Type vector_cast_owner(const SyntaxExpr& value){
-        if(value.token.text!="vector")return Type::invalid;
+    Type linear_algebra_cast_owner(const SyntaxExpr& value){
+        if(value.token.text!="vector" && value.token.text!="matrix")return Type::invalid;
         const auto shadowed=[&](const Token& token){
-            if(lookup(token) || routine_names_.contains(token.text) || aliases_.contains(token.text))return true;
-            for(auto owner=current_owner_;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,token.text))return true;
+            if(lookup(token) || aliases_.contains(token.text))return true;
+            if(routine_names_.contains(token.text) && (!binding_field_initializer_ || (syntax_root_ && std::any_of(syntax_root_->routines.begin(),syntax_root_->routines.end(),[&](const auto& routine){return routine->owner.empty() && routine->name.text==token.text && routine->name.location.offset<value.token.location.offset;}))))return true;
+            for(auto owner=current_owner_;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,token.text)){
+                // Fields are initialized in their declaration scope, before
+                // the later methods of this class become visible.
+                if(binding_field_initializer_ && owner==current_owner_ && class_methods_.contains(owner) && class_methods_.at(owner).contains(token.text))continue;
+                return true;
+            }
             return false;
         };
-        if(value.kind==SyntaxExprKind::call && !shadowed(value.token) && imported_units_.contains("linearalgebraml"))return vector_type(value.token.location);
+        const auto owner=[&]{return value.token.text=="vector" ? vector_type(value.token.location) : matrix_type(value.token.location);};
+        if(value.kind==SyntaxExprKind::call && !shadowed(value.token) && imported_units_.contains("linearalgebraml"))return owner();
         if(value.kind==SyntaxExprKind::member_call && value.left && value.left->kind==SyntaxExprKind::name
-            && value.left->token.text=="linearalgebraml" && !shadowed(value.left->token) && imported_units_.contains("linearalgebraml"))return vector_type(value.token.location);
+            && value.left->token.text=="linearalgebraml" && !shadowed(value.left->token) && imported_units_.contains("linearalgebraml"))return owner();
         return Type::invalid;
     }
-    std::unique_ptr<hir::Expr> bind_vector_cast(const SyntaxExpr& source){
-        const auto owner=vector_cast_owner(source);if(owner==Type::invalid)return {};
+    std::unique_ptr<hir::Expr> bind_linear_algebra_cast(const SyntaxExpr& source){
+        const auto owner=linear_algebra_cast_owner(source);if(owner==Type::invalid)return {};
         const auto location=source.token.location;
-        if(source.arguments.size()!=1 || !source.type_arguments.empty())throw Error("E_TYPE",location,"Vector conversion requires one value and no generic arguments","Преобразованию Vector нужно одно значение без аргументов generic-типов");
+        if(source.arguments.size()!=1 || !source.type_arguments.empty()){const auto name=info(owner,location).display_name;throw Error("E_TYPE",location,name+" conversion requires one value and no generic arguments","Преобразованию "+name+" нужно одно значение без аргументов generic-типов");}
         auto value=expression(*source.arguments[0],owner);
         if(boxed_object(value->type,location)){const auto object=value->type;return object_conversion(std::move(value),owner,object);}
         if(class_reference_compatible(module_.types,owner,value->type))return interface_conversion(std::move(value),owner,true);
@@ -6421,6 +6437,13 @@ private:
         return shape.element==Type::integer && (shape.kind==CompoundKind::new_set
             || (shape.kind==CompoundKind::array && shape.rank==1));
     }
+    bool matrix_array_conversion(Type from,Type to)const{
+        if(!compound(from) || !compound(to) || info(to,{}).name!=matrix_class_name)return false;
+        const auto& source=info(from,{});if(source.kind!=CompoundKind::array)return false;
+        if(source.rank==2)return source.element==Type::real;
+        if(source.rank!=1 || !compound(source.element))return false;
+        const auto& item=info(source.element,{});return item.name==vector_class_name || (item.kind==CompoundKind::array && item.rank==1 && (item.element==Type::integer || item.element==Type::real));
+    }
     bool is_native_vector(Type type)const{return compound(type) && info(type,{}).name==vector_class_name;}
     std::unique_ptr<hir::Expr> vector_operator(const std::string& operation,std::unique_ptr<hir::Expr> left,std::unique_ptr<hir::Expr> right,SourceLocation location){
         // Field type inference precedes source routine signatures; helper
@@ -6448,6 +6471,11 @@ private:
             && (source.element==Type::integer || source.element==Type::real);
     }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> convert(std::unique_ptr<hir::Expr> expression, Type type,bool assignment=false,bool copy=true) {
+        if(matrix_array_conversion(expression->type,type)){
+            const auto location=expression->location;
+            if(!source_signatures_ready_){auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::default_value;result->type=type;result->location=location;return result;}
+            prepare_matrix_binding(location);auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=type;result->location=location;result->local=matrix_conversions_.at(expression->type);result->arguments.push_back(std::move(expression));return result;
+        }
         if(vector_array_conversion(expression->type,type)){
             const auto location=expression->location;prepare_vector_binding(location);
             const auto integer=info(expression->type,location).element==Type::integer;
@@ -6674,6 +6702,7 @@ private:
             && supported(shape.fields[0]) && supported(shape.fields[1]);
     }
     bool overload_conversion(Type from,Type to,bool global=false,bool numeric_arguments=true)const{
+        if(matrix_array_conversion(from,to))return true;
         if(vector_array_conversion(from,to))return true;
         if(structured_numeric_conversion(from,to))return true;
         if(boxed_object(to,{}) && object_payload_type(from))return true;
@@ -7811,7 +7840,7 @@ private:
         std::vector<const SyntaxExpr*> chain;const auto* base=&source;
         while((base->kind==SyntaxExprKind::field || base->kind==SyntaxExprKind::member_call) && base->left){
             if(!base->type_arguments.empty())break;
-            if(vector_cast_owner(*base)!=Type::invalid)break;
+            if(linear_algebra_cast_owner(*base)!=Type::invalid)break;
             if(vector_static_owner(*base->left)!=Type::invalid)break;
             if(base->token.text=="tickcount" && environment_tick_owner(*base->left))break;
             if(base->token.text=="groupby" && linq_enumerable_namespace(*base->left))break;
@@ -10076,7 +10105,7 @@ private:
         }
         if((source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call))
             if(auto tuple=bind_tuple_factory(source,expected))return tuple;
-        if(auto vector=bind_vector_cast(source))return vector;
+        if(auto vector=bind_linear_algebra_cast(source))return vector;
         if (!source.type_arguments.empty()) {
             if(auto labels=bind_ml_labels(source,expected))return labels;
             if(auto vectors=bind_ml_vectors(source,expected))return vectors;
@@ -14533,7 +14562,10 @@ private:
                 result.target=expression(*source.target); result.expression=std::move(initial); break;
             }
             result.target = expression(*source.target);
-            return bind_assignment(std::move(result.target),[&](Type context){return expression(*source.expression,context);},result.location,false,source.field_initialization);
+            return bind_assignment(std::move(result.target),[&](Type context){
+                struct Restore{bool& flag;bool previous;~Restore(){flag=previous;}} restore{binding_field_initializer_,binding_field_initializer_};binding_field_initializer_=source.field_initialization;
+                return expression(*source.expression,context);
+            },result.location,false,source.field_initialization);
         case SyntaxStmtKind::call:
             if(bind_short_string_mutation(*source.expression,result))break;
             result.kind = hir::StmtKind::call; result.expression = expression(*source.expression);
@@ -14852,6 +14884,8 @@ private:
     std::optional<Type> vector_type_;
     std::optional<Type> matrix_type_;
     bool matrix_binding_ready_=false;
+    bool binding_field_initializer_=false;
+    std::map<Type,std::size_t> matrix_conversions_;
     std::map<std::string,std::vector<std::size_t>> vector_operators_;
     bool source_signatures_ready_=false,vector_binding_ready_=false;
     std::map<TextOutput,std::size_t> console_params_routines_;

@@ -1,0 +1,10 @@
+ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: source
+ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: array
+NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: array
+InvalidOperationException|Последовательность не содержит элементов
+InvalidOperationException|Последовательность не содержит элементов
+InvalidCastException|Не удалось привести тип объекта "System.Double[,]" к типу "LinearAlgebraML.Matrix".

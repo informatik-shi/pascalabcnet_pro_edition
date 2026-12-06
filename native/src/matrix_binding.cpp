@@ -1,8 +1,9 @@
 #include "matrix_binding.hpp"
 #include "native_class_builder.hpp"
 namespace abc {
-ClassLibraryBinding make_matrix_binding(hir::Module& module,Type owner,Type matrix,Type reals,Type vector,Type vectors,SourceLocation at){
-    if(module.routines.size()+12>256 || module.locals.size()+55>4096)throw Error("E_LIMIT",at,"Matrix binding resource limit exceeded","Превышен лимит ресурсов типа Matrix");
+ClassLibraryBinding make_matrix_binding(hir::Module& module,Type owner,MatrixLibraryTypes types,SourceLocation at){
+    const auto [matrix,reals,vector,vectors,jagged_reals,jagged_integers]=types;
+    if(module.routines.size()+16>256 || module.locals.size()+80>4096)throw Error("E_LIMIT",at,"Matrix binding resource limit exceeded","Превышен лимит ресурсов типа Matrix");
     NativeClassBuilder b{module,at,owner,matrix,Type::invalid,0,0};b.prefix="matrix";ClassLibraryBinding result;result.owner=owner;
     using Expr=NativeExpr;
     const auto dimension=[&](Expr value,unsigned axis){auto count=b.node(hir::ExprKind::array_query,Type::integer);count->left=std::move(value);count->right=b.integer(static_cast<std::int32_t>(axis));count->local=static_cast<unsigned>(ArrayQuery::length);return count;};
@@ -40,6 +41,28 @@ ClassLibraryBinding make_matrix_binding(hir::Module& module,Type owner,Type matr
     result.methods["toarray2d"]=accessor("toarray2d",matrix,{},[&](auto& routine){return b.copied(b.data(routine.signature.parameters[0].local));});
     result.methods["clone"]=accessor("clone",owner,{},[&](auto& routine){auto copy=b.node(hir::ExprKind::class_construct,owner);copy->local=result.constructors[1];copy->arguments.push_back(b.data(routine.signature.parameters[0].local));return copy;});
     auto tostring=b.routine("tostring",Type::string,{});tostring.signature.name=std::string(matrix_class_name)+".tostring";tostring.signature.object_to_string_override=true;tostring.signature.virtual_root=module.routines.size();
-    auto text=b.node(hir::ExprKind::object_text,Type::string);text->left=b.data(tostring.signature.parameters[0].local);tostring.body.statements.push_back(b.returned(std::move(text)));result.methods["tostring"]=b.add(std::move(tostring));return result;
+    auto text=b.node(hir::ExprKind::object_text,Type::string);text->left=b.data(tostring.signature.parameters[0].local);tostring.body.statements.push_back(b.returned(std::move(text)));result.methods["tostring"]=b.add(std::move(tostring));
+    for(unsigned mode=0;mode<4;++mode){
+        const auto input=mode==0 ? matrix : mode==1 ? vectors : mode==2 ? jagged_reals : jagged_integers;
+        auto routine=b.routine("implicit."+std::to_string(mode),owner,{{input,"a"}},false);const auto source=routine.signature.parameters[0].local;
+        const auto require_array=[&](Expr value,std::u16string name){const auto type=value->type;std::vector<Expr> args;args.push_back(b.text(std::move(name)));return guard(b.binary("=",std::move(value),b.node(hir::ExprKind::default_value,type),Type::boolean),b.builtin("$ml_vector_nil",std::move(args)));};
+        Expr argument=b.read(source);
+        if(mode>=2){
+            routine.body.statements.push_back(require_array(b.read(source),mode==2 ? u"source" : u"array"));
+            if(mode==3){
+                const auto integers=module.types[static_cast<unsigned>(input)-64].element;
+                const auto converted=b.local(routine,jagged_reals),row=b.local(routine,reals),row_index=b.local(routine,Type::integer),column_index=b.local(routine,Type::integer);
+                const auto integer_row=[&](){auto value=b.node(hir::ExprKind::index,integers);value->left=b.read(source);value->right=b.read(row_index);return value;};
+                auto outer=b.node(hir::ExprKind::array_new,jagged_reals);outer->arguments.push_back(b.length(b.read(source)));routine.body.statements.push_back(b.assign(b.read(converted),std::move(outer)));routine.body.statements.push_back(b.assign(b.read(row_index),b.integer(0)));
+                std::vector<hir::Stmt> row_steps;row_steps.push_back(require_array(integer_row(),u"array"));auto allocated_row=b.node(hir::ExprKind::array_new,reals);allocated_row->arguments.push_back(b.length(integer_row()));row_steps.push_back(b.assign(b.read(row),std::move(allocated_row)));row_steps.push_back(b.assign(b.read(column_index),b.integer(0)));
+                auto value=b.node(hir::ExprKind::index,Type::integer);value->left=integer_row();value->right=b.read(column_index);auto real=b.node(hir::ExprKind::convert,Type::real);real->left=std::move(value);
+                std::vector<hir::Stmt> cells;cells.push_back(b.assign(b.index(b.read(row),b.read(column_index)),std::move(real)));cells.push_back(b.assign(b.read(column_index),b.binary("+",b.read(column_index),b.integer(1),Type::integer)));row_steps.push_back(b.loop(column_index,b.length(integer_row()),std::move(cells)));
+                auto target=b.node(hir::ExprKind::index,reals);target->left=b.read(converted);target->right=b.read(row_index);row_steps.push_back(b.assign(std::move(target),b.read(row)));row_steps.push_back(b.assign(b.read(row_index),b.binary("+",b.read(row_index),b.integer(1),Type::integer)));routine.body.statements.push_back(b.loop(row_index,b.length(b.read(source)),std::move(row_steps)));argument=b.read(converted);
+            }
+            auto built=b.node(hir::ExprKind::matrix_build,matrix);built->operation_type=jagged_reals;built->local=static_cast<unsigned>(MatrixBuild::jagged_values);built->arguments.push_back(std::move(argument));argument=std::move(built);
+        }
+        auto created=b.node(hir::ExprKind::class_construct,owner);created->local=result.constructors[mode==1 ? 2 : 1];created->arguments.push_back(std::move(argument));routine.body.statements.push_back(b.returned(std::move(created)));result.conversions[input]=b.add(std::move(routine));
+    }
+    return result;
 }
 }

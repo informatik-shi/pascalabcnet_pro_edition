@@ -9,6 +9,7 @@ struct ClassLibraryBinding {
     std::map<std::string,std::size_t> methods;
     std::map<std::string,std::vector<std::size_t>> additional_overloads;
     std::map<std::string,std::vector<std::size_t>> operators;
+    std::map<Type,std::size_t> conversions;
     std::vector<PropertyMetadata> properties,static_properties;
 };
 using VectorBinding=ClassLibraryBinding;

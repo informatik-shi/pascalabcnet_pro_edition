@@ -1,0 +1,5 @@
+var value:Matrix:=new integer[1,1] : Compile errors: [1,73] matrix-conversion-negative-reference.pas: Incompatible types: 'array[,] of integer' and 'Matrix'
+var value:Matrix:=Arr(1.0,2.0) : Compile errors: [1,73] matrix-conversion-negative-reference.pas: Incompatible types: 'array of real' and 'Matrix'
+var value:=new Matrix(Arr(Arr(1),Arr(2))) : Compile errors: [1,70] matrix-conversion-negative-reference.pas: No overloaded function Create with same arguments
+var value:Matrix:=new ByteRow[1] : Compile errors: [1,73] matrix-conversion-negative-reference.pas: Incompatible types: 'array of array of byte' and 'Matrix'
+Keep(var Matrix) with Real[,] : Compile errors: [1,97] matrix-conversion-reference-parameter-reference.pas: No overloaded function Keep with same arguments
