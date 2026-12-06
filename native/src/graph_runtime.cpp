@@ -421,7 +421,8 @@ void invoke_graph_path(Values& values,std::span<const Value> arguments,const Exe
     options.graph(command,location);
 }
 
-Value invoke_plot_line(Values& values,std::span<const Value> arguments,const ExecutionOptions& options,GraphState& state){
+Value invoke_plot_series(Values& values,std::span<const Value> arguments,const ExecutionOptions& options,
+    GraphState& state,bool markers){
     const auto location=values.location;
     require_graph_host(options,location);
     const auto& x=std::get<std::shared_ptr<Aggregate>>(arguments[0]);
@@ -431,9 +432,20 @@ Value invoke_plot_line(Values& values,std::span<const Value> arguments,const Exe
     if(count>options.instruction_limit)throw runtime_error(RuntimeError::instruction_limit,location);
     if(count>values.remaining)throw runtime_error(RuntimeError::allocation_limit,location);
     const auto id=std::get<std::int64_t>(arguments[2]);
-    GraphCommand command{id==0 ? GraphCommand::Kind::plot_create : GraphCommand::Kind::plot_line};
+    using Kind=GraphCommand::Kind;
+    const auto operation=markers ? Kind::plot_markers : Kind::plot_line;
+    GraphCommand command{id==0 ? Kind::plot_create : operation};
     command.chart_index=id==0 ? state.plot_charts : plot_index(id,state,location);
     command.argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[3]));
+    command.width=1.4;
+    if(markers){
+        const auto shape=std::get<std::int32_t>(arguments[4]);
+        const auto size=finite_coordinate(std::get<double>(arguments[5]),location);
+        if(shape<0 || shape>4 || size<0)
+            throw Error("E_RANGE",location,"Invalid PlotWPF marker type or size","Недопустимый тип или размер маркера PlotWPF");
+        command.marker=static_cast<GraphMarker>(shape+1);
+        command.marker_size=size;
+    }
     std::vector<GraphPoint> vertices;
     try { vertices.reserve(count); }
     catch(const std::bad_alloc&) { throw runtime_error(RuntimeError::allocation_limit,location); }

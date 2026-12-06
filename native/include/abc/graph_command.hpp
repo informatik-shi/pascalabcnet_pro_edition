@@ -35,12 +35,14 @@ struct GraphSolid3D {
     bool visible=true;
 };
 
+enum class GraphMarker { none, circle, box, triangle, diamond, cross };
+
 // Coordinates and image paths are supplied by the executing Pascal program.
 // The GUI host consumes the text and vertices during the callback.
 struct GraphCommand {
     enum class Kind { line, rectangle, ellipse, clear, resize, caption, save, close, turtle, arc, sector, polyline, polygon, image,
         camera_3d, background_3d, box_3d, ellipsoid_3d, hide_guides_3d, save_3d, update_solid_3d,
-        plot_create, plot_title, plot_range, plot_line };
+        plot_create, plot_title, plot_range, plot_line, plot_markers };
     Kind kind;
     double x=0, y=0, a=0, b=0;
     std::uint32_t argb=0xff000000;
@@ -60,6 +62,8 @@ struct GraphCommand {
     std::size_t solid_index=0;
     GraphSolid3D solid;
     std::size_t chart_index=0;
+    GraphMarker marker=GraphMarker::none;
+    double marker_size=0;
 };
 
 } // namespace abc

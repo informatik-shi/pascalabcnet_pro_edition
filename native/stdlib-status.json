@@ -1112,7 +1112,7 @@
       "name": "PlotWPF",
       "source": "bin/Lib/PlotWPF.pas",
       "status": "partial",
-      "notes": "LineGraphWPF and AddLineGraph accept real coordinate sequences or a real function on an interval, with the original 200 partitions and optional color. Title and explicit PlotRect are readable and writable. Qt draws axes, grid lines and overlaid series; PNG coverage compares two colored curves with the original chart. Marker graphs, GridWPF layout, Graph[i] updates, and interaction are pending."
+      "notes": "LineGraphWPF and AddLineGraph accept real coordinate sequences or a real function on an interval, with the original 200 partitions and optional color. MarkerGraphWPF and AddMarkerGraph accept real coordinate sequences, optional color and size, and Circle, Box, Triangle, Diamond and Cross marker styles. Both use BaseGraphWPF with Title and explicit PlotRect. Qt draws axes, grid lines and overlaid series; PNG coverage compares colored curves and five marker types with the original chart. GridWPF layout, Graph[i] updates, and interaction are pending."
     },
     {
       "name": "PointerTools",

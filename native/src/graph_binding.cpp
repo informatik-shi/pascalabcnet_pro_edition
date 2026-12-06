@@ -55,9 +55,10 @@ std::size_t add_plot_rect_factory(hir::Module& module,Type rectangle,SourceLocat
         {{Type::real,"x"},{Type::real,"y"},{Type::real,"width"},{Type::real,"height"}},"plotwpf");
 }
 
-PlotChartBinding make_plot_chart_binding(hir::Module& module,Type owner,Type rectangle,Type color,
-    Type reals,Type real_array,Type function,std::size_t pack_color,SourceLocation at){
-    if(module.routines.size()+12>256 || module.locals.size()+44>4096)
+PlotChartBinding make_plot_chart_binding(hir::Module& module,const PlotLibraryTypes& types,
+    std::size_t pack_color,SourceLocation at){
+    const auto [owner,line,marker,rectangle,color,marker_type,reals,real_array,function]=types;
+    if(module.routines.size()+24>256 || module.locals.size()+97>4096)
         throw Error("E_LIMIT",at,"PlotWPF chart member limit exceeded");
     NativeClassBuilder builder{module,at,owner,Type::int64,Type::invalid,0,0};
     builder.prefix="plotwpf.line_graph";
@@ -74,7 +75,23 @@ PlotChartBinding make_plot_chart_binding(hir::Module& module,Type owner,Type rec
         array->local=1;
         return array;
     };
+    const auto packed_color=[&](std::size_t slot){
+        auto value=builder.node(hir::ExprKind::user_call,Type::int64);
+        value->local=pack_color;
+        value->arguments.push_back(builder.read(slot));
+        return value;
+    };
+    const auto complete_series=[&](hir::RoutineBody routine,NativeExpr plot,bool constructor,
+        std::vector<std::size_t>& results){
+        const auto self=routine.signature.parameters[0].local;
+        if(constructor){
+            routine.body.statements.push_back(builder.assign(builder.data(self),std::move(plot)));
+            routine.body.statements.push_back(builder.assign(member(self,Type::string,1),builder.text(u"")));
+        }else routine.body.statements.push_back(builder.call(std::move(plot)));
+        results.push_back(builder.add(std::move(routine)));
+    };
     for(bool constructor:{true,false}){
+        builder.owner=constructor ? line : owner;
         for(bool sampled:{false,true}){
             for(bool specified_color:{false,true}){
                 auto parameters=sampled
@@ -105,24 +122,51 @@ PlotChartBinding make_plot_chart_binding(hir::Module& module,Type owner,Type rec
                 plot->arguments.push_back(snapshot(std::move(x)));
                 plot->arguments.push_back(snapshot(std::move(y)));
                 plot->arguments.push_back(constructor ? builder.literal(Type::int64,std::int64_t{0}) : builder.data(self));
-                auto argb=builder.literal(Type::int64,std::int64_t{0xffff0000});
-                if(specified_color){
-                    argb=builder.node(hir::ExprKind::user_call,Type::int64);
-                    argb->local=pack_color;
-                    argb->arguments.push_back(builder.read(routine.signature.parameters.back().local));
-                }
-                plot->arguments.push_back(std::move(argb));
-                if(constructor){
-                    routine.body.statements.push_back(builder.assign(builder.data(self),std::move(plot)));
-                    routine.body.statements.push_back(builder.assign(member(self,Type::string,1),builder.text(u"")));
-                    binding.constructors.push_back(builder.add(std::move(routine)));
-                }else{
-                    routine.body.statements.push_back(builder.call(std::move(plot)));
-                    binding.line_methods.push_back(builder.add(std::move(routine)));
-                }
+                plot->arguments.push_back(specified_color ? packed_color(routine.signature.parameters.back().local)
+                    : builder.literal(Type::int64,std::int64_t{0xffff0000}));
+                complete_series(std::move(routine),std::move(plot),constructor,
+                    constructor ? binding.line_constructors : binding.line_methods);
             }
         }
     }
+    builder.prefix="plotwpf.marker_graph";
+    enum MarkerArgument { use_color=1, use_shape=2, use_size=4 };
+    for(bool constructor:{true,false}){
+        builder.owner=constructor ? marker : owner;
+        const std::array<int,6> masks{0,use_color,use_color|use_shape,use_color|use_shape|use_size,use_shape,
+            constructor ? use_color|use_size : use_size};
+        for(int mask:masks){
+            std::vector<std::pair<Type,std::string>> parameters{{reals,"xx"},{reals,"yy"}};
+            if(mask&use_color)parameters.emplace_back(color,"color");
+            if(mask&use_shape)parameters.emplace_back(marker_type,"mtype");
+            if(mask&use_size)parameters.emplace_back(Type::real,"markersize");
+            auto routine=builder.routine(constructor ? "create" : "addmarkergraph",Type::unit,std::move(parameters));
+            routine.signature.constructor=constructor;
+            const auto& args=routine.signature.parameters;
+            auto plot=builder.node(hir::ExprKind::array_operation,Type::int64);
+            plot->operation_type=real_array;
+            plot->local=static_cast<std::size_t>(ArrayOperation::plot_markers);
+            plot->arguments.push_back(snapshot(builder.read(args[1].local)));
+            plot->arguments.push_back(snapshot(builder.read(args[2].local)));
+            plot->arguments.push_back(constructor ? builder.literal(Type::int64,std::int64_t{0}) : builder.data(args[0].local));
+            std::size_t next=3;
+            plot->arguments.push_back(mask&use_color ? packed_color(args[next++].local)
+                : builder.literal(Type::int64,std::int64_t{0xff00ffff}));
+            auto shape=builder.integer(0);
+            if(mask&use_shape){
+                shape=builder.node(hir::ExprKind::enum_call,Type::integer);
+                shape->operation_type=marker_type;
+                shape->local=static_cast<std::size_t>(EnumMethod::ordinal);
+                shape->arguments.push_back(builder.read(args[next++].local));
+            }
+            plot->arguments.push_back(std::move(shape));
+            plot->arguments.push_back(mask&use_size ? builder.read(args[next].local) : builder.literal(Type::real,10.0));
+            complete_series(std::move(routine),std::move(plot),constructor,
+                constructor ? binding.marker_constructors : binding.marker_methods);
+        }
+    }
+    builder.owner=owner;
+    builder.prefix="plotwpf.base_graph";
     const auto add_property=[&](std::string name,std::string display,Type type,std::size_t index){
         auto getter=builder.routine(name+".get",type,{});
         getter.body.statements.push_back(builder.returned(member(getter.signature.parameters[0].local,type,index)));

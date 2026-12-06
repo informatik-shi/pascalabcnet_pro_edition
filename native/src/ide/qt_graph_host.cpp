@@ -184,13 +184,16 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
     case Kind::plot_create:{
         ensure_image(location);
         PlotChart chart;
-        chart.lines.push_back({{command.vertices.begin(),command.vertices.end()},command.argb});
+        chart.series.push_back({{command.vertices.begin(),command.vertices.end()},command.argb,command.width,
+            command.marker,command.marker_size});
         plots_.push_back(std::move(chart));
         if(title_==QStringLiteral("Графика WPF"))title_=QStringLiteral("PlotWPF");
         return;
     }
     case Kind::plot_line:
-        plots_.at(command.chart_index).lines.push_back({{command.vertices.begin(),command.vertices.end()},command.argb});
+    case Kind::plot_markers:
+        plots_.at(command.chart_index).series.push_back({{command.vertices.begin(),command.vertices.end()},command.argb,
+            command.width,command.marker,command.marker_size});
         return;
     case Kind::plot_title:
         plots_.at(command.chart_index).title=QStringView(command.text).toString();

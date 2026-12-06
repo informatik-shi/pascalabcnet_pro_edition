@@ -56,12 +56,15 @@ struct GraphObjectBinding {
 GraphObjectBinding make_graph_object_binding(hir::Module&,Type owner,Type point,Type vector,SourceLocation);
 PropertyMetadata add_graph_visibility(hir::Module&,Type owner,SourceLocation);
 struct PlotChartBinding {
-    std::vector<std::size_t> constructors,line_methods;
+    std::vector<std::size_t> line_constructors,marker_constructors,line_methods,marker_methods;
     std::vector<PropertyMetadata> properties;
 };
 std::size_t add_plot_rect_factory(hir::Module&,Type,SourceLocation);
-PlotChartBinding make_plot_chart_binding(hir::Module&,Type owner,Type rectangle,Type color,
-    Type reals,Type real_array,Type function,std::size_t pack_color,SourceLocation);
+struct PlotLibraryTypes {
+    Type base,line,marker,rectangle,color,marker_type,reals,real_array,function;
+};
+PlotChartBinding make_plot_chart_binding(hir::Module&,const PlotLibraryTypes&,
+    std::size_t pack_color,SourceLocation);
 std::size_t add_graph_color_packer(hir::Module&,Type,SourceLocation);
 
 } // namespace abc

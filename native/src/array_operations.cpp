@@ -15,7 +15,7 @@ void work(Values& values,std::uint64_t& used,const ExecutionOptions& options) {
 }
 }
 bool array_operation_signature_valid(const Program& program,Type array,Type result,ArrayOperation method) {
-    if(method==ArrayOperation::plot_line){
+    if(method==ArrayOperation::plot_line || method==ArrayOperation::plot_markers){
         if(result!=Type::int64 || !compound(array))return false;
         const auto& input=type_info(program,array);
         return input.kind==CompoundKind::array && input.rank==1 && input.element==Type::real;

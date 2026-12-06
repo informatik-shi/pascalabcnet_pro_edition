@@ -13,8 +13,8 @@ namespace {
 QRectF plot_range(const PlotChart& chart){
     if(chart.range)return *chart.range;
     double left=std::numeric_limits<double>::infinity(),right=-left,low=left,high=-left;
-    for(const auto& line:chart.lines){
-        for(const auto point:line.points){
+    for(const auto& series:chart.series){
+        for(const auto point:series.points){
             left=std::min(left,point.x);
             right=std::max(right,point.x);
             low=std::min(low,point.y);
@@ -56,6 +56,44 @@ QString axis_label(double value){
     return QString::number(value,'g',8);
 }
 
+void draw_marker(QPainter& painter,GraphMarker marker,QPointF center,double size,QColor color){
+    if(size<=0)return;
+    constexpr double outline=1.4;
+    const auto radius=std::max(0.0,(size-outline)/2);
+    const QPointF horizontal(radius,0),vertical(0,radius);
+    painter.setPen(QPen(Qt::black,outline));
+    painter.setBrush(color);
+    switch(marker){
+    case GraphMarker::circle:
+        painter.drawEllipse(center,radius,radius);
+        break;
+    case GraphMarker::box:
+        painter.drawRect(QRectF(center-horizontal-vertical,center+horizontal+vertical));
+        break;
+    case GraphMarker::triangle:{
+        const auto half=size/2;
+        const QPointF bottom(0,half*0.65),side(half,0);
+        painter.drawPolygon(QPolygonF{center-QPointF(0,half*1.25),center+bottom+side,center+bottom-side});
+        break;
+    }
+    case GraphMarker::diamond:{
+        const auto half_diagonal=radius*std::sqrt(2.0);
+        painter.drawPolygon(QPolygonF{center-QPointF(0,half_diagonal),center+QPointF(half_diagonal,0),
+            center+QPointF(0,half_diagonal),center-QPointF(half_diagonal,0)});
+        break;
+    }
+    case GraphMarker::cross:{
+        const QPointF x_arm(size/2,0),y_arm(0,size/2);
+        painter.setPen(QPen(color,1));
+        painter.drawLine(center-x_arm,center+x_arm);
+        painter.drawLine(center-y_arm,center+y_arm);
+        break;
+    }
+    case GraphMarker::none:
+        break;
+    }
+}
+
 } // namespace
 
 void draw_plot_chart(QPainter& painter,const QRectF& area,const PlotChart& chart){
@@ -77,10 +115,18 @@ void draw_plot_chart(QPainter& painter,const QRectF& area,const PlotChart& chart
         painter.restore();
         return;
     }
-    const auto x_step=tick_step(range.width(),plot.width(),85);
+    double padding=0;
+    for(const auto& series:chart.series)padding=std::max(padding,series.marker_size/2);
+    padding=std::min(padding,std::min(plot.width(),plot.height())/4);
+    const auto area_for_values=plot.adjusted(padding,padding,-padding,-padding);
+    const auto x_step=tick_step(range.width(),area_for_values.width(),85);
     const auto x_values=ticks(range.left(),range.right(),x_step);
-    const auto x_at=[&](double value){return plot.left()+plot.width()*((value-range.left())/range.width());};
-    const auto y_at=[&](double value){return plot.bottom()-plot.height()*((value-range.top())/range.height());};
+    const auto x_at=[&](double value){
+        return area_for_values.left()+area_for_values.width()*((value-range.left())/range.width());
+    };
+    const auto y_at=[&](double value){
+        return area_for_values.bottom()-area_for_values.height()*((value-range.top())/range.height());
+    };
     painter.fillRect(plot,QColor(252,252,252));
     painter.setPen(QColor(192,192,192));
     for(const auto value:x_values)painter.drawLine(QPointF(x_at(value),plot.top()),QPointF(x_at(value),plot.bottom()));
@@ -111,12 +157,21 @@ void draw_plot_chart(QPainter& painter,const QRectF& area,const PlotChart& chart
     }
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setClipRect(plot,Qt::IntersectClip);
-    for(const auto& line:chart.lines){
-        if(line.points.empty())continue;
+    for(const auto& series:chart.series){
+        if(series.points.empty())continue;
+        const auto color=QColor::fromRgba(series.argb);
+        if(series.marker!=GraphMarker::none){
+            painter.setRenderHint(QPainter::Antialiasing,series.marker!=GraphMarker::cross);
+            for(const auto point:series.points)
+                draw_marker(painter,series.marker,QPointF(x_at(point.x),y_at(point.y)),series.marker_size,color);
+            continue;
+        }
+        painter.setRenderHint(QPainter::Antialiasing);
         QPainterPath path;
-        path.moveTo(x_at(line.points.front().x),y_at(line.points.front().y));
-        for(const auto point:std::span(line.points).subspan(1))path.lineTo(x_at(point.x),y_at(point.y));
-        painter.setPen(QPen(QColor::fromRgba(line.argb),line.thickness));
+        path.moveTo(x_at(series.points.front().x),y_at(series.points.front().y));
+        for(const auto point:std::span(series.points).subspan(1))path.lineTo(x_at(point.x),y_at(point.y));
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QPen(color,series.thickness));
         painter.drawPath(path);
     }
     painter.restore();

@@ -210,6 +210,8 @@ begin
   chart.PlotRect:=Rect(0,0,2,4);
   var bounds:=chart.PlotRect;
   Writeln(calls,'|',chart.Title,'|',bounds.X,'|',bounds.Y,'|',bounds.Width,'|',bounds.Height);
+  var markers: BaseGraphWPF:=new MarkerGraphWPF(Arr(1.0),Arr(2.0),MarkerType.Diamond);
+  markers.AddMarkerGraph(Arr(2.0),Arr(3.0),5.0);
 end.
 )");
     using Kind=abc::GraphCommand::Kind;
@@ -218,7 +220,16 @@ end.
     abc::ExecutionOptions options;
     options.graph=[&](const abc::GraphCommand& command,abc::SourceLocation){
         operations.push_back(command.kind);
-        correct &= command.chart_index==0;
+        correct &= command.chart_index==(operations.size()>4 ? 1U : 0U);
+        if(command.marker!=abc::GraphMarker::none){
+            const bool first=command.kind==Kind::plot_create;
+            const auto& points=command.vertices;
+            correct &= points.size()==1 && command.argb==0xff00ffffU &&
+                command.marker==(first ? abc::GraphMarker::diamond : abc::GraphMarker::circle) &&
+                command.marker_size==(first ? 10 : 5);
+            if(!points.empty())correct &= points.front().x==(first ? 1 : 2) && points.front().y==(first ? 2 : 3);
+            return;
+        }
         if(command.kind==Kind::plot_create || command.kind==Kind::plot_line){
             const bool first=command.kind==Kind::plot_create;
             const auto& points=command.vertices;
@@ -233,7 +244,8 @@ end.
     std::istringstream input;
     std::ostringstream output;
     return abc::execute(program,input,output,options)==0 && correct &&
-        operations==std::vector{Kind::plot_create,Kind::plot_line,Kind::plot_title,Kind::plot_range} &&
+        operations==std::vector{Kind::plot_create,Kind::plot_line,Kind::plot_title,Kind::plot_range,
+            Kind::plot_create,Kind::plot_markers} &&
         output.str()=="402|Функции|0|0|2|4\n";
 }
 

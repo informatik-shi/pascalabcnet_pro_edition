@@ -236,6 +236,29 @@ bool plot_wpf_image(const QTemporaryDir& directory,const QByteArray& output){
     return match;
 }
 
+bool plot_wpf_markers(const QTemporaryDir& directory,const QByteArray& output){
+    if(output!=QStringLiteral("Маркеры|3\n").toUtf8()){
+        std::cerr<<"PlotWPF marker enum or chart alias differs\n"<<output.constData();
+        return false;
+    }
+    const QImage image(directory.filePath("plot-markers.png"));
+    if(image.size()!=QSize(480,320)){
+        std::cerr<<"PlotWPF marker image has incorrect dimensions\n";
+        return false;
+    }
+    const auto contains=[&](int cx,int cy,QColor expected){
+        for(int y=cy-6;y<=cy+6;++y)
+            for(int x=cx-6;x<=cx+6;++x)
+                if(image.pixelColor(x,y)==expected)return true;
+        return false;
+    };
+    const bool match=contains(137,221,Qt::red) && contains(137,94,Qt::blue) &&
+        contains(137,158,QColor(0,128,0)) && contains(248,94,QColor(128,0,128)) &&
+        contains(360,221,QColor(255,165,0));
+    if(!match)std::cerr<<"PlotWPF marker colors or positions differ\n";
+    return match;
+}
+
 int main(int argc,char** argv){
     QCoreApplication app(argc,argv);
     const auto args=app.arguments();
@@ -249,7 +272,8 @@ int main(int argc,char** argv){
     const bool graph3d=args.size()==4 && (args[3]=="cube3d" || args[3]=="boxes3d" || args[3]=="spheres3d");
     const bool object3d=args.size()==4 && args[3]=="object3d";
     const bool plot=args.size()==4 && args[3]=="plot";
-    if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d && !object3d && !plot)
+    const bool markers=args.size()==4 && args[3]=="markers";
+    if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d && !object3d && !plot && !markers)
         return 1;
     QTemporaryDir directory;
     if(!directory.isValid())return 1;
@@ -280,6 +304,8 @@ int main(int argc,char** argv){
         return graph3d_object_images(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(plot)
         return plot_wpf_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
+    if(markers)
+        return plot_wpf_markers(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(graph3d)
         return graph3d_image(directory,args[3],runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     const QImage image(directory.filePath("graph-wpf.png"));

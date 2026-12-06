@@ -1710,7 +1710,7 @@ public:
             routine_names_.try_emplace(qualified,module_.routines.size());module_.routines.push_back(std::move(body));
         }
         source_signatures_ready_=true;
-        if(plot_chart_type_)prepare_plot_chart_binding({});
+        if(plot_chart_types_[0])prepare_plot_chart_binding({});
         if(graph_object_type_)prepare_graph_object_binding({});
         if(vector_type_)prepare_vector_binding({});
         if(matrix_type_)prepare_matrix_binding({});
@@ -3148,37 +3148,66 @@ private:
         return *plot_rect_type_;
     }
 
-    Type plot_chart_type(SourceLocation location){
-        if(!plot_chart_type_){
+    enum class PlotClass { base,line,marker };
+
+    Type plot_chart_type(PlotClass kind,SourceLocation location){
+        if(!plot_chart_types_[0]){
             const auto rectangle=plot_rect_type(location);
-            if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
-            plot_chart_type_=static_cast<Type>(64+module_.types.size());
-            TypeInfo shape{"$plot_line_chart",CompoundKind::object_class,Type::invalid,
-                {{"$id",Type::int64,false,MemberAccess::private_member},
-                 {"$title",Type::string,false,MemberAccess::private_member},
-                 {"$rect",rectangle,false,MemberAccess::private_member}}};
-            shape.display_name="PlotWPF.LineGraphWPF";
-            module_.types.push_back(std::move(shape));
+            if(module_.types.size()+plot_chart_types_.size()>1024)
+                throw Error("E_LIMIT",location,"Type limit exceeded");
+            constexpr std::string_view keys[]{"$plot_base_chart","$plot_line_chart","$plot_marker_chart"};
+            constexpr std::string_view names[]{"BaseGraphWPF","LineGraphWPF","MarkerGraphWPF"};
+            for(std::size_t n=0;n<plot_chart_types_.size();++n){
+                plot_chart_types_[n]=static_cast<Type>(64+module_.types.size());
+                TypeInfo shape{std::string(keys[n]),CompoundKind::object_class,Type::invalid,
+                    {{"$id",Type::int64,false,MemberAccess::private_member},
+                     {"$title",Type::string,false,MemberAccess::private_member},
+                     {"$rect",rectangle,false,MemberAccess::private_member}}};
+                shape.display_name="PlotWPF."+std::string(names[n]);
+                shape.abstract_class=n==0;
+                if(n)shape.key=*plot_chart_types_[0];
+                module_.types.push_back(std::move(shape));
+            }
         }
         prepare_plot_chart_binding(location);
-        return *plot_chart_type_;
+        return *plot_chart_types_[static_cast<std::size_t>(kind)];
+    }
+
+    Type plot_marker_type(SourceLocation location){
+        if(!plot_marker_type_){
+            if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+            plot_marker_type_=static_cast<Type>(64+module_.types.size());
+            TypeInfo marker{"$plot_marker_type",CompoundKind::enumeration,Type::integer,{}};
+            marker.display_name="PlotWPF.MarkerType";
+            marker.enum_members={{"circle","Circle",0},{"box","Box",1},{"triangle","Triangle",2},
+                {"diamond","Diamond",3},{"cross","Cross",4}};
+            enum_ready_members_[*plot_marker_type_]=marker.enum_members.size();
+            module_.types.push_back(std::move(marker));
+        }
+        return *plot_marker_type_;
     }
 
     void prepare_plot_chart_binding(SourceLocation location){
         if(!source_signatures_ready_ || plot_chart_binding_ready_)return;
-        const auto chart=*plot_chart_type_,rectangle=plot_rect_type(location),color=graph_color_type(location);
+        const auto base=*plot_chart_types_[0],line=*plot_chart_types_[1],marker=*plot_chart_types_[2];
+        const auto rectangle=plot_rect_type(location),color=graph_color_type(location),marker_type=plot_marker_type(location);
         const auto reals=sequence_type(CompoundKind::sequence,Type::real);
         const auto array=sequence_type(CompoundKind::array,Type::real);
         const auto function=function_type(Type::real,{{Type::real,false,false}},location);
         const auto packer=graph_helper(graph_color_packer_,color,add_graph_color_packer,location);
         const auto first=module_.locals.size();
-        auto binding=make_plot_chart_binding(module_,chart,rectangle,color,reals,array,function,packer,location);
-        class_constructors_[chart]=binding.constructors.front();
-        class_constructor_overloads_[chart]=std::move(binding.constructors);
-        class_methods_[chart]["addlinegraph"]=binding.line_methods.front();
-        class_method_overloads_[chart]["addlinegraph"]=std::move(binding.line_methods);
+        const PlotLibraryTypes types{base,line,marker,rectangle,color,marker_type,reals,array,function};
+        auto binding=make_plot_chart_binding(module_,types,packer,location);
+        class_constructors_[line]=binding.line_constructors.front();
+        class_constructor_overloads_[line]=std::move(binding.line_constructors);
+        class_constructors_[marker]=binding.marker_constructors.front();
+        class_constructor_overloads_[marker]=std::move(binding.marker_constructors);
+        class_methods_[base]["addlinegraph"]=binding.line_methods.front();
+        class_method_overloads_[base]["addlinegraph"]=std::move(binding.line_methods);
+        class_methods_[base]["addmarkergraph"]=binding.marker_methods.front();
+        class_method_overloads_[base]["addmarkergraph"]=std::move(binding.marker_methods);
         for(auto& property:binding.properties){
-            class_properties_[chart][property.name]={
+            class_properties_[base][property.name]={
                 property.type,property.getter,property.setter,property.indices,property.default_indexer};
             module_.instance_properties.push_back(std::move(property));
         }
@@ -3187,7 +3216,20 @@ private:
     }
 
     std::unique_ptr<hir::Expr> bind_plot_expression(const SyntaxExpr& source){
-        if(!imported_units_.contains("plotwpf") || source.token.text!="rect")return {};
+        if(!imported_units_.contains("plotwpf"))return {};
+        if(source.kind==SyntaxExprKind::field && source.left){
+            const auto& group=*source.left;
+            if((group.token.text=="markertype" || group.token.text=="markertyp") &&
+                ((group.kind==SyntaxExprKind::name && !metrics_shadowed(group.token)) ||
+                (group.kind==SyntaxExprKind::field && group.left && graph_owner(*group.left,"plotwpf")))){
+                const auto type=plot_marker_type(source.token.location);
+                for(const auto& item:info(type,source.token.location).enum_members){
+                    if(item.name==source.token.text)return graph_literal(type,EnumValue{type,item.value},source.token.location);
+                }
+                throw Error("E_NAME",source.token.location,"Unknown PlotWPF marker type","Неизвестный тип маркера PlotWPF");
+            }
+        }
+        if(source.token.text!="rect")return {};
         const bool qualified=source.kind==SyntaxExprKind::member_call && source.left &&
             (graph_owner(*source.left,"plotwpf") || graph_owner(*source.left,"graphwpf"));
         if(!qualified && (source.kind!=SyntaxExprKind::call || metrics_shadowed(source.token)))return {};
@@ -7158,7 +7200,10 @@ private:
         }
         if(syntax.named && (syntax.kind=="averaging" || syntax.kind=="matrixnormalization") && (syntax.unit.empty() || syntax.unit=="metricsabc") && imported_units_.contains("metricsabc"))return metrics_enum_type(syntax.kind,syntax.token.location);
         if(syntax.named && imported_units_.contains("plotwpf") && (syntax.unit=="plotwpf" || syntax.unit.empty())){
-            if(syntax.kind=="linegraphwpf")return plot_chart_type(syntax.token.location);
+            if(syntax.kind=="basegraphwpf")return plot_chart_type(PlotClass::base,syntax.token.location);
+            if(syntax.kind=="linegraphwpf")return plot_chart_type(PlotClass::line,syntax.token.location);
+            if(syntax.kind=="markergraphwpf")return plot_chart_type(PlotClass::marker,syntax.token.location);
+            if(syntax.kind=="markertype" || syntax.kind=="markertyp")return plot_marker_type(syntax.token.location);
             if(syntax.kind=="grect")return plot_rect_type(syntax.token.location);
         }
         if(syntax.named && imported_units_.contains("graph3d")
@@ -16067,7 +16112,8 @@ private:
     std::array<std::optional<Type>,4> graph_solid_types_{};
     std::array<std::optional<std::size_t>,4> graph_solid_factories_{};
     std::optional<std::size_t> graph_color_factory_,graph_color_packer_,graph_point_factory_;
-    std::optional<Type> plot_chart_type_,plot_rect_type_;
+    std::array<std::optional<Type>,3> plot_chart_types_;
+    std::optional<Type> plot_rect_type_,plot_marker_type_;
     std::optional<std::size_t> plot_rect_factory_;
     bool plot_chart_binding_ready_=false;
     std::optional<Type> confusion_type_;
