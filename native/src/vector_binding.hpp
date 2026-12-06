@@ -3,7 +3,7 @@
 #include <map>
 namespace abc {
 inline constexpr std::string_view vector_class_name="$linearalgebraml_vector";
-struct VectorBinding {
+struct ClassLibraryBinding {
     Type owner=Type::invalid;
     std::vector<std::size_t> constructors;
     std::map<std::string,std::size_t> methods;
@@ -11,6 +11,7 @@ struct VectorBinding {
     std::map<std::string,std::vector<std::size_t>> operators;
     std::vector<PropertyMetadata> properties,static_properties;
 };
+using VectorBinding=ClassLibraryBinding;
 struct VectorLibraryTypes {Type transform,predicate,indexed_predicate,indices,values_sequence;};
 VectorBinding make_vector_binding(hir::Module&,Type owner,Type reals,Type integers,Type builder,VectorLibraryTypes,SourceLocation);
 std::map<std::string,std::size_t> make_ml_vector_binding(hir::Module&,Type owner,Type reals,Type integers,

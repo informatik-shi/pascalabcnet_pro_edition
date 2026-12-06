@@ -48,6 +48,7 @@
 #include "ml_exceptions.hpp"
 #include "ml_labels.hpp"
 #include "vector_binding.hpp"
+#include "matrix_binding.hpp"
 #include "interfaces.hpp"
 #include "ordinal_range.hpp"
 #include "real_interval.hpp"
@@ -1691,6 +1692,7 @@ public:
         }
         source_signatures_ready_=true;
         if(vector_type_)prepare_vector_binding({});
+        if(matrix_type_)prepare_matrix_binding({});
         for(const auto& method:module_.static_methods)if(class_methods_.contains(method.owner)&&class_methods_.at(method.owner).contains(method.name))throw Error("E_UNSUPPORTED",{},"Mixed static and instance method overloads are not ported yet","Смешанные перегрузки статических и нестатических методов ещё не перенесены");
         for(auto& type:module_.static_classes)if(const auto found=routine_names_.find("$initialize_static_"+std::to_string(static_cast<unsigned>(type.owner)));found!=routine_names_.end())type.initializer=found->second;
         register_virtual_methods(source);
@@ -2878,6 +2880,23 @@ private:
             TypeInfo shape{std::string(vector_class_name),CompoundKind::object_class,Type::invalid,{{"$data",reals,false,MemberAccess::private_member}}};shape.display_name="Vector";module_.types.push_back(std::move(shape));
         }
         prepare_vector_binding(location);return *vector_type_;
+    }
+    Type matrix_type(SourceLocation location){
+        if(!matrix_type_){
+            const auto matrix=sequence_type(CompoundKind::array,Type::real,2);
+            if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+            matrix_type_=static_cast<Type>(64+module_.types.size());TypeInfo shape{std::string(matrix_class_name),CompoundKind::object_class,Type::invalid,{{"$data",matrix,false,MemberAccess::private_member}}};shape.display_name="Matrix";module_.types.push_back(std::move(shape));
+        }
+        prepare_matrix_binding(location);return *matrix_type_;
+    }
+    void prepare_matrix_binding(SourceLocation location){
+        if(!source_signatures_ready_ || matrix_binding_ready_)return;matrix_binding_ready_=true;
+        const auto vector=vector_type(location),reals=sequence_type(CompoundKind::array,Type::real),vectors=sequence_type(CompoundKind::array,vector),matrix=sequence_type(CompoundKind::array,Type::real,2);
+        const auto first=module_.locals.size();auto binding=make_matrix_binding(module_,*matrix_type_,matrix,reals,vector,vectors,location);const auto owner=binding.owner;
+        for(auto n=first;n<module_.locals.size();++n)if(!module_.locals[n].global)lambda_locals_.insert(n);
+        class_constructors_[owner]=binding.constructors[0];class_constructor_overloads_[owner]=binding.constructors;
+        for(const auto& [name,id]:binding.methods){class_methods_[owner][name]=id;class_method_overloads_[owner][name].push_back(id);}
+        for(const auto& property:binding.properties){class_properties_[owner][property.name]={property.type,property.getter,property.setter,property.indices,property.default_indexer};module_.instance_properties.push_back(property);}
     }
     void prepare_vector_binding(SourceLocation location){
         if(!source_signatures_ready_ || vector_binding_ready_)return;
@@ -6066,6 +6085,7 @@ private:
         }
         if (syntax.kind=="object" && syntax.named && syntax.unit.empty()) return object_type(syntax.token.location);
         if(syntax.named && syntax.kind=="vector" && (syntax.unit.empty() || syntax.unit=="linearalgebraml") && imported_units_.contains("linearalgebraml"))return vector_type(syntax.token.location);
+        if(syntax.named && syntax.kind=="matrix" && (syntax.unit.empty() || syntax.unit=="linearalgebraml") && imported_units_.contains("linearalgebraml"))return matrix_type(syntax.token.location);
         if(syntax.unit=="linearalgebraml")throw Error("E_UNSUPPORTED",syntax.token.location,"This LinearAlgebraML type is not ported","Этот тип LinearAlgebraML ещё не перенесён");
         if(syntax.named && !syntax.system_qualified && (syntax.unit=="countries" || syntax.unit.empty())){
             const bool imported=imported_units_.contains("countries");
@@ -7247,7 +7267,7 @@ private:
         const auto captured=module_.locals.size();
         module_.locals.push_back({"$bound_receiver",receiver->type,!in_routine_});
         hir::RoutineBody body;
-        body.signature.name=(info(signature.owner,location).name==vector_class_name ? "$bound_method_native_vector_" : "$bound_method_")+std::to_string(module_.routines.size());
+        body.signature.name=(info(signature.owner,location).name==vector_class_name ? "$bound_method_native_vector_" : info(signature.owner,location).name==matrix_class_name ? "$bound_method_native_matrix_" : "$bound_method_")+std::to_string(module_.routines.size());
         body.signature.result=signature.result;
         body.signature.captures.push_back(captured);
         const auto local=[&](std::string name,Type type){
@@ -7672,6 +7692,8 @@ private:
                 if(info(type,result->location).kind==CompoundKind::object_class){
                     if(info(type,result->location).name==vector_class_name && source.arguments.empty())
                         throw Error("E_TYPE",result->location,"Vector has no parameterless constructor","У Vector нет конструктора без параметров");
+                    if(info(type,result->location).name==matrix_class_name && source.arguments.empty())
+                        throw Error("E_TYPE",result->location,"Matrix has no parameterless constructor","У Matrix нет конструктора без параметров");
                     if(const auto constructor=find_user_constructor(type,source.arguments.size())){
                         bind_class_constructor(*result,source,type,*constructor);
                     }else if(!source.arguments.empty() && ini_ancestor(module_.types,type)!=Type::invalid
@@ -14828,6 +14850,8 @@ private:
     std::map<ArrayOperation,std::size_t> ml_label_routines_;
     std::map<std::string,std::size_t> ml_vector_routines_;
     std::optional<Type> vector_type_;
+    std::optional<Type> matrix_type_;
+    bool matrix_binding_ready_=false;
     std::map<std::string,std::vector<std::size_t>> vector_operators_;
     bool source_signatures_ready_=false,vector_binding_ready_=false;
     std::map<TextOutput,std::size_t> console_params_routines_;

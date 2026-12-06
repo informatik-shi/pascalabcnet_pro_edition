@@ -607,6 +607,20 @@ int main(){
     error([]{(void)abc::compile("uses SF;begin var callback:()->integer:=SF.__InitModule__;end.");},"E_TYPE");
     error([]{(void)abc::compile("begin EncodeLabels(Arr('aa'));end.");},"E_NAME");
     error([]{(void)abc::compile("begin IntsToLabels(Arr(1));end.");},"E_NAME");
+    for(const auto expression:{"new Matrix(-1,0)","new Matrix(0,-1)"})error([&]{run("uses LinearAlgebraML;begin var result:="+std::string(expression)+";end.");},"E_RANGE");
+    for(const auto expression:{"new Matrix(missingData)","new Matrix(missingRows)","new Matrix(new Vector[0])","new Matrix(new Vector[1])","new Matrix(Arr(new Vector(0)))","new Matrix(Arr(new Vector(1),missingVector))","new Matrix(Arr(new Vector(1),new Vector(2)))"})
+        error([&]{run("uses LinearAlgebraML;begin var missingData:array[,] of real;var missingRows:array of Vector;var missingVector:Vector;var result:="+std::string(expression)+";end.");},"E_ARGUMENT");
+    for(const auto statement:{"var result:=new Matrix","var result:=new Matrix(1)","var result:=new Matrix(nil)","var result:=new Matrix(new integer[1,1])","value.RowCount:=3","value.ColCount:=3","value.Data:=new real[1,1]","value[0]:=1","value[0,0,0]:=1"})
+        error([&]{(void)abc::compile("uses LinearAlgebraML;begin var value:=new Matrix(1,1);"+std::string(statement)+";end.");},"E_TYPE");
+    for(const auto expression:{"value[-1,0]","value[0,2]"})error([&]{run("uses LinearAlgebraML;begin var value:=new Matrix(1,1);Writeln("+std::string(expression)+");end.");},"E_BOUNDS");
+    for(const auto expression:{"value.RowCount","value.ColCount","value.Data","value.Clone","value.ToArray2D","value.ToString","value[0,0]"})
+        error([&]{run("uses LinearAlgebraML;begin var value:Matrix;Writeln("+std::string(expression)+");end.");},"E_NIL");
+    for(bool cancelled:{false,true}){
+        const auto program=abc::compile("uses LinearAlgebraML;begin var row:=new Vector(100);var rows:=Arr(row,row);Write('R');var value:=new Matrix(rows);end.");
+        abc::ExecutionOptions options;options.instruction_limit=cancelled ? 10000 : 400;std::istringstream input;std::ostringstream output;std::size_t polls=0;
+        if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=80;};
+        error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","Matrix row copying must retain cancellation and instruction limits after input construction");
+    }
     for(const auto call:{"value.ToString('bad')","value.ToString(nil)","value.ToString(1,2)","var format:boolean->string:=value.ToString"})
         error([&]{(void)abc::compile("uses LinearAlgebraML;begin var value:=new Vector(1);"+std::string(call)+";end.");},"E_TYPE");
     error([]{run("uses LinearAlgebraML;begin var missing:Vector;missing.ToString(1);end.");},"E_NIL");

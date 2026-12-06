@@ -1,0 +1,9 @@
+var result:=new Matrix : Compile errors: [1,71] matrix-negative-reference.pas: No constructor with same parameters number
+var result:=new Matrix(1) : Compile errors: [1,71] matrix-negative-reference.pas: No overloaded function Create with same arguments
+var result:=new Matrix(nil) : Compile errors: [1,71] matrix-negative-reference.pas: Several functions Create can be called
+var result:=new Matrix(new integer[1,1]) : Compile errors: [1,71] matrix-negative-reference.pas: No overloaded function Create with same arguments
+value.RowCount:=3 : Compile errors: [1,55] matrix-negative-reference.pas: The property 'RowCount' can not write-accessor
+value.ColCount:=3 : Compile errors: [1,55] matrix-negative-reference.pas: The property 'ColCount' can not write-accessor
+value.Data:=new real[1,1] : Compile errors: [1,55] matrix-negative-reference.pas: The property 'Data' can not write-accessor
+value[0]:=1 : Compile errors: [1,55] matrix-negative-reference.pas: Property reference with invalid number of arguments
+value[0,0,0]:=1 : Compile errors: [1,55] matrix-negative-reference.pas: Property reference with invalid number of arguments

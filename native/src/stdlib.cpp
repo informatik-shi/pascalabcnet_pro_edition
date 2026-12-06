@@ -381,6 +381,10 @@ std::span<const Signature> signatures() {
         add("$vector_nonempty",{Type::integer},Type::unit,Function::vector_nonempty);
         add("$vector_operator_lengths",{Type::integer,Type::integer},Type::unit,Function::vector_operator_lengths);
         add("$vector_divisor",{Type::real},Type::unit,Function::vector_divisor);
+        add("$matrix_size",{Type::integer,Type::integer},Type::unit,Function::matrix_size);
+        add("$matrix_rows_empty",{},Type::unit,Function::matrix_rows_empty);
+        add("$matrix_vector_nil",{},Type::unit,Function::matrix_vector_nil);
+        add("$matrix_rows_match",{Type::integer,Type::integer},Type::unit,Function::matrix_rows_match);
         return entries;
     }();
     return catalog;
@@ -481,6 +485,10 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::matrix_size){if(std::get<std::int32_t>(arguments[0])<0 || std::get<std::int32_t>(arguments[1])<0)throw Error("E_RANGE",location,"Matrix size must be non-negative","Размеры матрицы должны быть неотрицательными");return std::int32_t{0};}
+    if(function==Function::matrix_rows_empty)throw Error("E_ARGUMENT",location,"values cannot be empty","values не может быть пустым");
+    if(function==Function::matrix_vector_nil)throw Error("E_ARGUMENT",location,"vector cannot be nil","Вектор не может быть nil");
+    if(function==Function::matrix_rows_match){if(std::get<std::int32_t>(arguments[0])!=std::get<std::int32_t>(arguments[1]))throw Error("E_ARGUMENT",location,"matrix rows have different lengths","Строки матрицы имеют разную длину");return std::int32_t{0};}
     if(function==Function::vector_operator_lengths){
         const auto a=std::get<std::int32_t>(arguments[0]),b=std::get<std::int32_t>(arguments[1]);
         if(a!=b)throw Error("E_ARGUMENT",location,"Vector length mismatch: "+std::to_string(a)+" vs "+std::to_string(b),"Несоответствие длины векторов: "+std::to_string(a)+" и "+std::to_string(b));

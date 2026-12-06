@@ -8,6 +8,7 @@
 #include "diagnostics.hpp"
 #include "stdlib.hpp"
 #include "vector_binding.hpp"
+#include "matrix_binding.hpp"
 #include "sockets.hpp"
 #include "runtime_values.hpp"
 #include "utils_eval.hpp"
@@ -330,7 +331,8 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
         next.base_constructor_start=base_constructor_start;
         // Compiler-created standard routines have no Pascal body to report. Nested
         // standard calls inherit the external call site; user callbacks retain theirs.
-        if(routine.name.starts_with("$stdlib.") || routine.name.starts_with("$bound_method_native_vector_")
+        if(routine.name.starts_with("$stdlib.") || routine.name.starts_with("$bound_method_native_vector_") || routine.name.starts_with("$bound_method_native_matrix_")
+            || (routine.name.starts_with(matrix_class_name) && routine.name.size()>matrix_class_name.size() && routine.name[matrix_class_name.size()]=='.')
             || (routine.name.starts_with(vector_class_name) && routine.name.size()>vector_class_name.size()
                 && routine.name[vector_class_name.size()]=='.'))
             next.native_call_location=frames.back().native_call_location.value_or(location);

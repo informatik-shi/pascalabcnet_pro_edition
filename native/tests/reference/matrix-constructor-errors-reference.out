@@ -1,0 +1,30 @@
+ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Размеры матрицы должны быть неотрицательными
+ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Размеры матрицы должны быть неотрицательными
+ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: values не может быть nil
+ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: values не может быть nil
+ArgumentException|values не может быть пустым
+ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Вектор не может быть nil
+ArgumentException|Вектор пуст
+ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Вектор не может быть nil
+ArgumentException|Строки матрицы имеют разную длину
+ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Matrix size must be non-negative
+ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Matrix size must be non-negative
+ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: values cannot be nil
+ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: values cannot be nil
+ArgumentException|values cannot be empty
+ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: vector cannot be nil
+ArgumentException|Vector is empty
+ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: vector cannot be nil
+ArgumentException|matrix rows have different lengths
