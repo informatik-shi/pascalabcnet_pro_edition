@@ -1,0 +1,18 @@
+nonfinite.PCA(0)|ArgumentException|Матрица содержит NaN или Infinity в позиции [0,1]
+empty.PCA(0)|ArgumentException|k должно быть >= 1
+empty.PCA(1)|ArgumentException|k не может превышать число признаков
+noRows.PCA(1)|ArgumentException|Требуется как минимум два объекта
+one.PCA(1)|ArgumentException|Требуется как минимум два объекта
+regular.PCA(-1)|ArgumentException|k должно быть >= 1
+regular.PCA(3)|ArgumentException|k не может превышать число признаков
+zeroCols.PCA(1)|ArgumentException|k не может превышать число признаков
+huge.PCA(1)|ArgumentException|Матрица содержит NaN или Infinity в позиции [0,0]
+nonfinite.PCA(0)|ArgumentException|Matrix contains NaN or Infinity at [0,1]
+empty.PCA(0)|ArgumentException|k must be >= 1
+empty.PCA(1)|ArgumentException|k cannot exceed number of features
+noRows.PCA(1)|ArgumentException|At least two samples required
+one.PCA(1)|ArgumentException|At least two samples required
+regular.PCA(-1)|ArgumentException|k must be >= 1
+regular.PCA(3)|ArgumentException|k cannot exceed number of features
+zeroCols.PCA(1)|ArgumentException|k cannot exceed number of features
+huge.PCA(1)|ArgumentException|Matrix contains NaN or Infinity at [0,0]

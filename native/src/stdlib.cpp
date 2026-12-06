@@ -1,4 +1,5 @@
 #include "stdlib.hpp"
+#include "matrix_spectral.hpp"
 #include "utils_eval.hpp"
 #include <bit>
 #include "diagnostics.hpp"
@@ -398,6 +399,10 @@ std::span<const Signature> signatures() {
         add("$matrix_eigen_iter_error",{},Type::unit,Function::matrix_eigen_argument);
         add("$matrix_eigen_symmetric_error",{},Type::unit,Function::matrix_eigen_argument);
         add("$matrix_eigen_convergence_error",{Type::integer,Type::real,Type::real},Type::unit,Function::matrix_eigen_convergence);
+        add("$matrix_pca_k_error",{},Type::unit,Function::matrix_pca_argument);
+        add("$matrix_pca_features_error",{},Type::unit,Function::matrix_pca_argument);
+        add("$matrix_pca_samples_error",{},Type::unit,Function::matrix_pca_argument);
+        add("$matrix_pca_iterations",{Type::integer},Type::integer,Function::matrix_pca_iterations);
         return entries;
     }();
     return catalog;
@@ -498,6 +503,12 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::matrix_pca_argument){
+        if(signature.name=="$matrix_pca_k_error")throw Error("E_ARGUMENT",location,"k must be >= 1","k должно быть >= 1");
+        if(signature.name=="$matrix_pca_features_error")throw Error("E_ARGUMENT",location,"k cannot exceed number of features","k не может превышать число признаков");
+        throw Error("E_ARGUMENT",location,"At least two samples required","Требуется как минимум два объекта");
+    }
+    if(function==Function::matrix_pca_iterations)return matrix_pca_iteration_limit(std::get<std::int32_t>(arguments[0]));
     if(function==Function::matrix_eigen_finite){if(!std::isfinite(std::get<double>(arguments[0]))){const auto index=std::to_string(std::get<std::int32_t>(arguments[1]))+","+std::to_string(std::get<std::int32_t>(arguments[2]));throw Error("E_ARGUMENT",location,"Matrix contains NaN or Infinity at ["+index+"]","Матрица содержит NaN или Infinity в позиции ["+index+"]");}return std::int32_t{0};}
     if(function==Function::matrix_eigen_argument){
         if(signature.name=="$matrix_eigen_tol_error")throw Error("E_RANGE",location,"tol must be > 0","Параметр tol должен быть > 0");

@@ -1,7 +1,13 @@
 #include "matrix_spectral.hpp"
 #include "native_class_builder.hpp"
+#include <bit>
 
 namespace abc {
+std::int32_t matrix_pca_iteration_limit(std::int32_t columns){
+    const auto n=static_cast<std::uint32_t>(columns);
+    // The source evaluates Max(100,n*n*10) with wrapping Int32 products.
+    return std::max(std::int32_t{100},std::bit_cast<std::int32_t>(n*n*std::uint32_t{10}));
+}
 void add_matrix_spectral_binding(hir::Module& module,Type owner,MatrixLibraryTypes types,ClassLibraryBinding& result,SourceLocation at){
     NativeClassBuilder b{module,at,owner,types.matrix,Type::invalid,0,0};b.prefix="matrix";
     using Expr=NativeExpr;using Statements=std::vector<hir::Stmt>;
@@ -88,5 +94,65 @@ void add_matrix_spectral_binding(hir::Module& module,Type owner,MatrixLibraryTyp
     auto negative=when(b.binary("<",cell(v,b.read(index),b.read(i)),number(0),Type::boolean),list(std::move(flip)));
     eigen.body.statements.push_back(loop(i,b.integer(0),b.read(n),list(b.assign(b.read(maximum),number(0)),b.assign(b.read(index),b.integer(0)),std::move(find_pivot),std::move(negative))));
     auto pair=b.node(hir::ExprKind::tuple_literal,types.eigen_result);pair->arguments=args(b.read(values),b.read(v));eigen.body.statements.push_back(b.returned(std::move(pair)));result.methods["eigensymmetric"]=b.add(std::move(eigen));
+
+    {
+        auto pca=b.routine("pca",types.pca_result,{{Type::integer,"k"}});
+        const auto self=pca.signature.parameters[0].local,count=pca.signature.parameters[1].local;
+        const auto local=[&](Type type,const char* name){return b.local(pca,type,name);};
+        const auto rows=local(Type::integer,"$rows"),columns=local(Type::integer,"$columns");
+        const auto centered=local(owner,"$centered"),covariance=local(owner,"$covariance");
+        const auto mean=local(Type::real,"$mean"),sum=local(Type::real,"$sum");
+        const auto row=local(Type::integer,"$row"),column=local(Type::integer,"$column"),term=local(Type::integer,"$term");
+        const auto iteration_limit=local(Type::integer,"$adaptiveIter"),eigensystem=local(types.eigen_result,"$eigensystem");
+        const auto eigenvalues=local(types.vector,"$eigenvalues"),eigenvectors=local(owner,"$eigenvectors");
+        const auto components=local(owner,"$components"),variances=local(types.vector,"$variances");
+        const auto real=[&](Expr value){auto out=b.node(hir::ExprKind::convert,Type::real);out->left=std::move(value);return out;};
+        const auto matrix=[&](Expr height,Expr width){auto out=b.node(hir::ExprKind::class_construct,owner);out->local=result.constructors[0];out->arguments=args(std::move(height),std::move(width));return out;};
+        const auto tuple_item=[&](std::size_t slot,Type type){auto out=b.node(hir::ExprKind::field,type);out->left=b.read(eigensystem);out->local=slot;return out;};
+
+        // Capture both dimensions before validation, as in the source method.
+        pca.body.statements.push_back(b.assign(b.read(rows),dimension(self,0)));
+        pca.body.statements.push_back(b.assign(b.read(columns),dimension(self,1)));
+        pca.body.statements.push_back(b.call(call(finite_id,Type::unit,b.read(self))));
+        pca.body.statements.push_back(when(b.binary("<",b.read(count),b.integer(1),Type::boolean),list(b.call(b.builtin("$matrix_pca_k_error")))));
+        pca.body.statements.push_back(when(b.binary(">",b.read(count),b.read(columns),Type::boolean),list(b.call(b.builtin("$matrix_pca_features_error")))));
+        pca.body.statements.push_back(when(b.binary("<",b.read(rows),b.integer(2),Type::boolean),list(b.call(b.builtin("$matrix_pca_samples_error")))));
+        pca.body.statements.push_back(b.assign(b.read(centered),call(result.methods.at("clone"),owner,b.read(self))));
+
+        auto sum_column=loop(row,b.integer(0),b.read(rows),list(
+            b.assign(b.read(mean),add(b.read(mean),cell(centered,b.read(row),b.read(column))))));
+        auto subtract_mean=loop(row,b.integer(0),b.read(rows),list(
+            b.assign(cell(centered,b.read(row),b.read(column)),sub(cell(centered,b.read(row),b.read(column)),b.read(mean)))));
+        auto center_column=list(b.assign(b.read(mean),number(0)),std::move(sum_column),
+            b.assign(b.read(mean),div(b.read(mean),real(b.read(rows)))),std::move(subtract_mean));
+        pca.body.statements.push_back(loop(column,b.integer(0),b.read(columns),std::move(center_column)));
+
+        pca.body.statements.push_back(b.assign(b.read(covariance),matrix(b.read(columns),b.read(columns))));
+        auto covariance_terms=loop(term,b.integer(0),b.read(rows),list(
+            b.assign(b.read(sum),add(b.read(sum),mul(cell(centered,b.read(term),b.read(row)),cell(centered,b.read(term),b.read(column)))))));
+        auto covariance_cell=list(b.assign(b.read(sum),number(0)),std::move(covariance_terms),
+            b.assign(b.read(sum),div(b.read(sum),real(b.binary("-",b.read(rows),b.integer(1),Type::integer)))),
+            b.assign(cell(covariance,b.read(row),b.read(column)),b.read(sum)),
+            b.assign(cell(covariance,b.read(column),b.read(row)),b.read(sum)));
+        auto covariance_columns=loop(column,b.read(row),b.read(columns),std::move(covariance_cell));
+        pca.body.statements.push_back(loop(row,b.integer(0),b.read(columns),list(std::move(covariance_columns))));
+
+        pca.body.statements.push_back(b.assign(b.read(iteration_limit),b.builtin("$matrix_pca_iterations",args(b.read(columns)))));
+        pca.body.statements.push_back(b.assign(b.read(eigensystem),call(result.methods.at("eigensymmetric"),types.eigen_result,
+            b.read(covariance),number(1e-12),b.read(iteration_limit))));
+        pca.body.statements.push_back(b.assign(b.read(eigenvalues),tuple_item(0,types.vector)));
+        pca.body.statements.push_back(b.assign(b.read(eigenvectors),tuple_item(1,owner)));
+        pca.body.statements.push_back(b.assign(b.read(components),matrix(b.read(columns),b.read(count))));
+        auto allocated=b.node(hir::ExprKind::class_construct,types.vector);
+        allocated->local=types.vector_length_constructor;allocated->arguments=args(b.read(count));
+        pca.body.statements.push_back(b.assign(b.read(variances),std::move(allocated)));
+        auto component_rows=loop(row,b.integer(0),b.read(columns),list(
+            b.assign(cell(components,b.read(row),b.read(column)),cell(eigenvectors,b.read(row),b.read(column)))));
+        auto component=list(b.assign(vector_cell(variances,b.read(column)),vector_cell(eigenvalues,b.read(column))),std::move(component_rows));
+        pca.body.statements.push_back(loop(column,b.integer(0),b.read(count),std::move(component)));
+        auto output=b.node(hir::ExprKind::tuple_literal,types.pca_result);
+        output->arguments=args(b.read(components),b.read(variances));pca.body.statements.push_back(b.returned(std::move(output)));
+        result.methods["pca"]=b.add(std::move(pca));
+    }
 }
 }

@@ -4,6 +4,7 @@
 #include "../src/runtime_values.hpp"
 #include "../src/composite_format.hpp"
 #include "../src/number_format.hpp"
+#include "../src/matrix_spectral.hpp"
 #include <bit>
 #include <filesystem>
 #include <fstream>
@@ -1077,6 +1078,52 @@ int main(){
     error([]{(void)abc::compile("uses MLExceptions;begin var count:integer:=ER_EMPTY_DATASET;end.");},"E_TYPE");
     error([]{(void)abc::compile("uses MLExceptions;begin ER_EMPTY_DATASET:='changed';end.");});
     error([]{(void)abc::compile("uses MLExceptions;begin MLExceptions.ER_EMPTY_DATASET:='changed';end.");});
+    {
+        std::ifstream reference(std::filesystem::path(abc::from_utf8(__FILE__)).parent_path()/"reference"/"matrix-pca-iterations-reference.out");
+        check(bool(reference),"Original PCA adaptive-iteration reference must be present");
+        std::string row;std::size_t count=0;
+        while(std::getline(reference,row)){
+            const auto separator=row.find('|');check(separator!=row.npos,"Malformed PCA iteration reference");if(separator==row.npos)continue;
+            const auto columns=static_cast<std::int32_t>(std::stoi(row.substr(0,separator)));
+            const auto expected=static_cast<std::int32_t>(std::stoi(row.substr(separator+1)));
+            check(abc::matrix_pca_iteration_limit(columns)==expected,"PCA must retain source Int32 wrapping in its adaptive iteration limit");++count;
+        }
+        check(count==12,"PCA iteration reference must retain all original boundary cases");
+    }
+    const std::string pca_prefix="uses LinearAlgebraML;begin var nonfinite:=new Matrix(2,2);nonfinite[0,1]:=real.NaN;var empty:=new Matrix(0,0);var noRows:=new Matrix(0,2);var one:=new Matrix(1,2);var regular:=new Matrix(2,2);var zeroCols:=new Matrix(2,0);var huge:=new Matrix(2,1);huge[0,0]:=1e308;huge[1,0]:=-1e308;";
+    for(const auto call:{"nonfinite.PCA(0)","empty.PCA(0)","empty.PCA(1)","noRows.PCA(1)","one.PCA(1)","regular.PCA(-1)","regular.PCA(3)","zeroCols.PCA(1)","huge.PCA(1)"})
+        error([&]{run(pca_prefix+call+";end.");},"E_ARGUMENT");
+    struct PcaFailure {const char* call;const char* english;const char* russian;};
+    for(const auto& expected:std::initializer_list<PcaFailure>{
+        {"regular.PCA(0)","k must be >= 1","k должно быть >= 1"},
+        {"empty.PCA(1)","k cannot exceed number of features","k не может превышать число признаков"},
+        {"noRows.PCA(1)","At least two samples required","Требуется как минимум два объекта"},
+        {"nonfinite.PCA(0)","Matrix contains NaN or Infinity at [0,1]","Матрица содержит NaN или Infinity в позиции [0,1]"},
+        {"huge.PCA(1)","Matrix contains NaN or Infinity at [0,0]","Матрица содержит NaN или Infinity в позиции [0,0]"}}){
+        try{run(pca_prefix+expected.call+";end.");check(false,"Expected a source PCA error");}
+        catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && std::string(failure.what())==expected.english && failure.russian==expected.russian,"PCA must preserve exact bilingual validation messages and covariance overflow order");}
+    }
+    error([]{run("uses LinearAlgebraML;begin var missing:Matrix;missing.PCA(1);end.");},"E_NIL");
+    error([]{run("uses LinearAlgebraML;begin var missing:Matrix;var saved:integer->(Matrix,Vector):=missing.PCA;end.");},"E_ARGUMENT");
+    for(const auto statement:{"value.PCA()","value.PCA(1,2)","value.PCA(1.5)","value.PCA('bad')","value.PCA(nil)","value.PCA(True)","var saved:()->(Matrix,Vector):=value.PCA","var saved:integer->(Vector,Matrix):=value.PCA"})
+        error([&]{(void)abc::compile("uses LinearAlgebraML;begin var value:=new Matrix(2,2);"+std::string(statement)+";end.");},"E_TYPE");
+    {
+        const auto program=abc::compile("uses LinearAlgebraML;function NextK:integer;begin Write('K');Result:=0;end;begin var value:=new Matrix(2,2);value[0,1]:=real.NaN;value.PCA(NextK());end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");check(output.str()=="K","PCA must evaluate its argument before validating matrix entries");
+    }
+    try{run("uses LinearAlgebraML;\nbegin\nvar value:=new Matrix(2,2);var saved:integer->(Matrix,Vector):=value.PCA;\nsaved(0);\nend.");check(false,"Expected saved PCA argument failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && failure.location.line==4 && !failure.russian.empty(),"Saved PCA must report its external invocation source site");}
+    {
+        const auto program=abc::compile("uses LinearAlgebraML;begin var value:=new Matrix(20,20);Write('R');value.PCA(1);end.");
+        for(bool cancelled:{false,true}){
+            abc::ExecutionOptions options;options.instruction_limit=cancelled ? 100000 : 500;
+            std::istringstream input;std::ostringstream output;std::size_t polls=0;
+            if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=80;};
+            error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","PCA must retain instruction limits and cancellation inside its typed loops");
+        }
+        abc::ExecutionOptions options;options.allocation_limit=1000;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str()=="R","PCA must account for independent centered and covariance allocations");
+    }
     if(!failures)std::cout<<"SF import, shadowing, exact callable signatures and bilingual reader diagnostics checked\n";
     return failures ? 1 : 0;
 }

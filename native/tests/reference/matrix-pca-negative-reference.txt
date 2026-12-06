@@ -1,0 +1,8 @@
+value.PCA()|rejected
+value.PCA(1,2)|rejected
+value.PCA(1.5)|rejected
+value.PCA('bad')|rejected
+value.PCA(nil)|rejected
+value.PCA(True)|rejected
+var saved:()->(Matrix,Vector):=value.PCA|rejected
+var saved:integer->(Vector,Matrix):=value.PCA|rejected

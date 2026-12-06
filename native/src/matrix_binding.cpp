@@ -4,7 +4,7 @@
 #include "matrix_spectral.hpp"
 namespace abc {
 ClassLibraryBinding make_matrix_binding(hir::Module& module,Type owner,MatrixLibraryTypes types,SourceLocation at){
-    const auto [matrix,reals,vector,vectors,jagged_reals,jagged_integers,indices_sequence,eigen_result,vector_constructor]=types;
+    const auto [matrix,reals,vector,vectors,jagged_reals,jagged_integers,indices_sequence,eigen_result,pca_result,vector_constructor]=types;
     if(module.routines.size()+78>256 || module.locals.size()+600>4096)throw Error("E_LIMIT",at,"Matrix binding resource limit exceeded","Превышен лимит ресурсов типа Matrix");
     NativeClassBuilder b{module,at,owner,matrix,Type::invalid,0,0};b.prefix="matrix";ClassLibraryBinding result;result.owner=owner;
     using Expr=NativeExpr;
