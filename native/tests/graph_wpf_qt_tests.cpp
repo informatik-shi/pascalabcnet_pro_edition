@@ -252,6 +252,28 @@ bool graph3d_rotations_image(const QTemporaryDir& directory,const QByteArray& ou
     return match;
 }
 
+bool graph3d_scale_image(const QTemporaryDir& directory,const QByteArray& output){
+    if(output!="-1720|-87|1400|-900\n"){
+        std::cerr<<"Graph3D scale around a pivot or signed local axes differ\n"<<output.constData();
+        return false;
+    }
+    const QImage image(directory.filePath("graph3d-scale.png"));
+    if(image.size()!=QSize(640,480)){
+        std::cerr<<"Graph3D scale image has incorrect dimensions\n";
+        return false;
+    }
+    const auto sample=[&](int x,int y,int red,int green,int blue){
+        const auto color=image.pixelColor(x,y);
+        return std::abs(color.red()-red)<=2 && std::abs(color.green()-green)<=2 &&
+            std::abs(color.blue()-blue)<=2;
+    };
+    const bool match=sample(220,250,10,39,10) && sample(220,280,9,32,9) &&
+        sample(400,246,77,65,1) && sample(425,247,68,58,1) && sample(404,315,77,65,1) &&
+        image.pixelColor(246,342)==QColor(Qt::white);
+    if(!match)std::cerr<<"Graph3D scaled surfaces, reflection or collapsed geometry differ\n";
+    return match;
+}
+
 bool plot_wpf_image(const QTemporaryDir& directory,const QByteArray& output){
     if(output!=QStringLiteral("Линейный график|4|4\n").toUtf8()){
         std::cerr<<"PlotWPF title or range differs\n"<<output.constData();
@@ -369,12 +391,13 @@ int main(int argc,char** argv){
     const bool object3d=args.size()==4 && args[3]=="object3d";
     const bool cones3d=args.size()==4 && args[3]=="cones3d";
     const bool rotations3d=args.size()==4 && args[3]=="rotations3d";
+    const bool scale3d=args.size()==4 && args[3]=="scale3d";
     const bool plot=args.size()==4 && args[3]=="plot";
     const bool markers=args.size()==4 && args[3]=="markers";
     const bool plot_series=args.size()==4 && args[3]=="plot-series";
     const bool plot_grid=args.size()==4 && args[3]=="plot-grid";
     if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d && !object3d && !cones3d &&
-        !rotations3d && !plot && !markers && !plot_series && !plot_grid)
+        !rotations3d && !scale3d && !plot && !markers && !plot_series && !plot_grid)
         return 1;
     QTemporaryDir directory;
     if(!directory.isValid())return 1;
@@ -407,6 +430,8 @@ int main(int argc,char** argv){
         return graph3d_cones_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(rotations3d)
         return graph3d_rotations_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
+    if(scale3d)
+        return graph3d_scale_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(plot)
         return plot_wpf_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(markers)

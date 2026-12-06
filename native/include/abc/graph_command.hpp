@@ -46,6 +46,9 @@ struct GraphSolid3D {
     bool visible=true;
     GraphConeProfile cone;
     GraphRotation rotation;
+    double uniform_scale=1;
+    // Translation produced by rotation around local pivots, before scaling.
+    GraphVector3 pivot_offset;
 };
 
 enum class GraphMarker { none, circle, box, triangle, diamond, cross };

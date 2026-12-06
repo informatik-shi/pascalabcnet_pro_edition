@@ -424,6 +424,14 @@ GraphObjectBinding make_graph_object_binding(hir::Module& module,Type owner,Type
         routine.body.statements.push_back(builder.returned(builder.read(inputs[0].local)));
         binding.methods.emplace_back(name,builder.add(std::move(routine)));
     }
+    auto scale=builder.routine("scale",owner,{{Type::real,"f"}});
+    const auto& scale_inputs=scale.signature.parameters;
+    std::vector<NativeExpr> scale_args;
+    scale_args.push_back(builder.data(scale_inputs[0].local));
+    scale_args.push_back(builder.read(scale_inputs[1].local));
+    scale.body.statements.push_back(builder.call(builder.builtin("$graph3d_scale_solid",std::move(scale_args))));
+    scale.body.statements.push_back(builder.returned(builder.read(scale_inputs[0].local)));
+    binding.methods.emplace_back("scale",builder.add(std::move(scale)));
     constexpr std::string_view axis_names[]{"localaxisx","localaxisy","localaxisz"};
     constexpr std::string_view axis_display[]{"LocalAxisX","LocalAxisY","LocalAxisZ"};
     for(std::size_t axis=0;axis<3;++axis){

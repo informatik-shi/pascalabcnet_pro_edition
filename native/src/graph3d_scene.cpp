@@ -154,24 +154,29 @@ ScreenBounds screen_bounds(const Canvas& canvas,const Camera& camera,Vector forw
 void raster_ellipsoid(Canvas& canvas,const Camera& camera,Vector forward,Vector right,Vector up,
     double focal,const GraphSolid3D& shape){
     const auto radii=shape.dimensions;
+    const auto scale=shape.uniform_scale;
     if(radii.x<=0 || radii.y<=0 || radii.z<=0)return;
     if(!std::isfinite(radii.x) || !std::isfinite(radii.y) || !std::isfinite(radii.z))return;
     // Scale positions and rays into the unit sphere to solve the intersection.
-    const auto to_unit=[&](Vector v){
+    const auto divide_by_radii=[&](Vector v){
         return Vector{v.x/radii.x,v.y/radii.y,v.z/radii.z};
     };
-    const auto origin=to_unit(inverse_rotate_vector(shape.rotation,camera.position-shape.center));
+    const auto to_unit=[&](Vector v){
+        const auto rotated=inverse_rotate_vector(shape.rotation,v);
+        return divide_by_radii({rotated.x/scale,rotated.y/scale,rotated.z/scale});
+    };
+    const auto origin=to_unit(camera.position-shape.center);
     const auto c=dot(origin,origin)-1;
     if(!std::isfinite(c))return;
     const auto [x0,x1,y0,y1]=screen_bounds(canvas,camera,forward,right,up,focal,shape.center,
-        rotated_extents(shape.rotation,radii));
-    const auto local_forward=inverse_rotate_vector(shape.rotation,forward);
-    const auto local_right=inverse_rotate_vector(shape.rotation,right);
-    const auto local_up=inverse_rotate_vector(shape.rotation,up);
+        rotated_extents(shape.rotation,radii)*std::abs(scale));
+    const auto local_forward=to_unit(forward);
+    const auto local_right=to_unit(right);
+    const auto local_up=to_unit(up);
     for(int y=y0;y<y1;++y){
         const auto row_ray=local_forward+local_up*((canvas.height*0.5-y-0.5)/focal);
         for(int x=x0;x<x1;++x){
-            const auto ray=to_unit(row_ray+local_right*((x+0.5-canvas.width*0.5)/focal));
+            const auto ray=row_ray+local_right*((x+0.5-canvas.width*0.5)/focal);
             const auto a=dot(ray,ray), b=dot(origin,ray);
             const auto discriminant=b*b-a*c;
             if(!(a>0) || !(discriminant>=0))continue;
@@ -183,11 +188,12 @@ void raster_ellipsoid(Canvas& canvas,const Camera& camera,Vector forward,Vector 
             const auto depth=static_cast<float>(1/z);
             if(depth<=canvas.depths[index])continue;
             // Transform the sphere normal back with the inverse scale.
-            const auto normal=to_unit(origin+ray*z);
+            const auto normal=divide_by_radii(origin+ray*z);
             const auto length=std::hypot(normal.x,normal.y,normal.z);
             if(!(length>0) || !std::isfinite(length))continue;
             canvas.depths[index]=depth;
-            canvas.pixels[index]=lit_color(shape.argb,rotate_vector(shape.rotation,normal*(1/length)));
+            canvas.pixels[index]=lit_color(shape.argb,
+                rotate_vector(shape.rotation,normal*(std::copysign(1.0,scale)/length)));
         }
     }
 }
@@ -196,15 +202,20 @@ void raster_truncated_cone(Canvas& canvas,const Camera& camera,Vector forward,Ve
     double focal,const GraphSolid3D& shape){
     const auto [height,base,top,top_cap]=shape.cone;
     if(height<=0 || (base<=0 && top<=0))return;
+    const auto scale=shape.uniform_scale;
     const auto slope=(top-base)/height;
     const auto radius=std::max(base,top);
     const auto [x0,x1,y0,y1]=screen_bounds(canvas,camera,forward,right,up,focal,
-        shape.center+rotate_vector(shape.rotation,{0,0,height/2}),
-        rotated_extents(shape.rotation,{radius,radius,height/2}));
-    const auto origin=inverse_rotate_vector(shape.rotation,camera.position-shape.center);
-    const auto local_forward=inverse_rotate_vector(shape.rotation,forward);
-    const auto local_right=inverse_rotate_vector(shape.rotation,right);
-    const auto local_up=inverse_rotate_vector(shape.rotation,up);
+        shape.center+rotate_vector(shape.rotation,{0,0,height/2})*scale,
+        rotated_extents(shape.rotation,{radius,radius,height/2})*std::abs(scale));
+    const auto to_local=[&](Vector v){
+        const auto rotated=inverse_rotate_vector(shape.rotation,v);
+        return Vector{rotated.x/scale,rotated.y/scale,rotated.z/scale};
+    };
+    const auto origin=to_local(camera.position-shape.center);
+    const auto local_forward=to_local(forward);
+    const auto local_right=to_local(right);
+    const auto local_up=to_local(up);
     const auto radius_at_origin=base+slope*origin.z;
     const auto c=origin.x*origin.x+origin.y*origin.y-radius_at_origin*radius_at_origin;
     constexpr std::uint32_t inside_material=0xffadd8e6;
@@ -251,7 +262,7 @@ void raster_truncated_cone(Canvas& canvas,const Camera& camera,Vector forward,Ve
             const auto back=dot(normal,ray)>0;
             canvas.depths[position]=inverse_depth;
             canvas.pixels[position]=lit_color(back ? inside_material : shape.argb,
-                rotate_vector(shape.rotation,normal*((back ? -1 : 1)/length)));
+                rotate_vector(shape.rotation,normal*((back ? -1 : 1)*std::copysign(1.0,scale)/length)));
         }
     }
 }
@@ -274,7 +285,7 @@ std::vector<std::uint32_t> render_scene(int width,int height,const Camera& camer
         return Projection{width*0.5+focal*p.x/p.z,height*0.5-focal*p.y/p.z,1/p.z};
     };
     for(const auto& solid:solids){
-        if(!solid.visible)continue;
+        if(!solid.visible || solid.uniform_scale==0)continue;
         if(solid.kind==GraphSolid3D::Kind::ellipsoid){
             raster_ellipsoid(canvas,camera,forward,right,up,focal,solid);
             continue;
@@ -288,13 +299,13 @@ std::vector<std::uint32_t> render_scene(int width,int height,const Camera& camer
         for(std::size_t i=0;i<corners.size();++i){
             const auto p=corners[i];
             world[i]=solid.center+rotate_vector(solid.rotation,
-                {p.x*dimensions.x/2,p.y*dimensions.y/2,p.z*dimensions.z/2});
+                {p.x*dimensions.x/2,p.y*dimensions.y/2,p.z*dimensions.z/2})*solid.uniform_scale;
             const auto offset=world[i]-camera.position;
             view[i]={dot(offset,right),dot(offset,up),dot(offset,forward)};
         }
         for(const auto& face:faces){
             const auto& i=face.index;
-            const auto normal=rotate_vector(solid.rotation,face.normal);
+            const auto normal=rotate_vector(solid.rotation,face.normal)*std::copysign(1.0,solid.uniform_scale);
             if(dot(normal,camera.position-world[i[0]])<=0)continue;
             const auto color=lit_color(solid.argb,normal);
             for(const auto& triangle:{std::array{view[i[0]],view[i[1]],view[i[2]]},

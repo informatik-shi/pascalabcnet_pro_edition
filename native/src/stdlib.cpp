@@ -151,6 +151,7 @@ std::span<const Signature> signatures() {
         add("$graph3d_rotate_at",{Type::int64,Type::real,Type::real,Type::real,Type::real,Type::real,Type::real,Type::real},
             Type::unit,Function::graph_wpf,"graph3d");
         add("$graph3d_local_axis",{Type::int64,Type::integer,Type::integer},Type::real,Function::graph_wpf,"graph3d");
+        add("$graph3d_scale_solid",{Type::int64,Type::real},Type::unit,Function::graph_wpf,"graph3d");
         add("$plot_title",{Type::int64,Type::string},Type::unit,Function::graph_wpf,"plotwpf");
         add("$plot_range",{Type::int64,Type::real,Type::real,Type::real,Type::real},Type::unit,Function::graph_wpf,"plotwpf");
         add("$plot_series_ref",{Type::int64,Type::integer},Type::unit,Function::graph_wpf,"plotwpf");

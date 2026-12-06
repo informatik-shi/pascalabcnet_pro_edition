@@ -190,7 +190,7 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
         name=="$graph3d_move_solid" || name=="$graph3d_show_solid" ||
         name=="$graph3d_cone_measure" || name=="$graph3d_set_cone_measure" ||
         name=="$graph3d_top_cap" || name=="$graph3d_set_top_cap" || name=="$graph3d_rotate_solid" ||
-        name=="$graph3d_rotate_at" || name=="$graph3d_local_axis"){
+        name=="$graph3d_rotate_at" || name=="$graph3d_local_axis" || name=="$graph3d_scale_solid"){
         const auto id=std::get<std::int64_t>(arguments[0]);
         if(id<=0 || static_cast<std::uint64_t>(id)>state.solids.size())
             throw Error("E_RANGE",location,"Invalid Graph3D object","Недопустимый объект Graph3D");
@@ -204,7 +204,7 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
             constexpr GraphVector3 basis[]{{1,0,0},{0,1,0},{0,0,1}};
             if(axis<0 || axis>2)throw Error("E_RANGE",location,"Invalid Graph3D axis","Неизвестная ось Graph3D");
             return graph_axis_component(graph3d::rotate_vector(current.rotation,basis[axis]),
-                std::get<std::int32_t>(arguments[2]),location);
+                std::get<std::int32_t>(arguments[2]),location)*current.uniform_scale;
         }
         GraphCommand command{Kind::update_solid_3d};
         command.solid_index=index;
@@ -219,12 +219,24 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
                     finite_coordinate(current.center.z+position.z,location)};
             }
             command.solid.center=position;
+        }else if(name=="$graph3d_scale_solid"){
+            const auto factor=std::get<double>(arguments[1]);
+            const auto scale=current.uniform_scale*factor;
+            if(!std::isfinite(scale))
+                throw Error("E_RANGE",location,"Graph3D scale must be finite","Масштаб Graph3D должен быть конечным");
+            const auto& offset=current.pivot_offset;
+            const auto displacement=[&](double pivot,double position){
+                return finite_coordinate(std::fma(scale,pivot,std::fma(-current.uniform_scale,pivot,position)),location);
+            };
+            command.solid.center={displacement(offset.x,current.center.x),displacement(offset.y,current.center.y),
+                displacement(offset.z,current.center.z)};
+            command.solid.uniform_scale=scale;
         }else if(name=="$graph3d_rotate_solid" || name=="$graph3d_rotate_at"){
             const auto axis=vector(1);
-            const auto scale=std::max({std::abs(axis.x),std::abs(axis.y),std::abs(axis.z)});
-            if(scale==0)throw Error("E_RANGE",location,"Graph3D rotation axis cannot be zero",
+            const auto axis_scale=std::max({std::abs(axis.x),std::abs(axis.y),std::abs(axis.z)});
+            if(axis_scale==0)throw Error("E_RANGE",location,"Graph3D rotation axis cannot be zero",
                 "Ось поворота Graph3D не может быть нулевой");
-            const GraphVector3 scaled{axis.x/scale,axis.y/scale,axis.z/scale};
+            const GraphVector3 scaled{axis.x/axis_scale,axis.y/axis_scale,axis.z/axis_scale};
             const auto norm=std::hypot(scaled.x,scaled.y,scaled.z);
             const auto angle=finite_coordinate(std::get<double>(arguments[4]),location);
             const auto extra=graph3d::axis_rotation({scaled.x/norm,scaled.y/norm,scaled.z/norm},angle);
@@ -232,10 +244,15 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
                 const auto pivot=vector(5),rotated=graph3d::rotate_vector(extra,pivot);
                 const auto offset=graph3d::rotate_vector(current.rotation,
                     {pivot.x-rotated.x,pivot.y-rotated.y,pivot.z-rotated.z});
+                command.solid.pivot_offset={
+                    finite_coordinate(current.pivot_offset.x+offset.x,location),
+                    finite_coordinate(current.pivot_offset.y+offset.y,location),
+                    finite_coordinate(current.pivot_offset.z+offset.z,location)};
+                const auto scale=current.uniform_scale;
                 command.solid.center={
-                    finite_coordinate(current.center.x+offset.x,location),
-                    finite_coordinate(current.center.y+offset.y,location),
-                    finite_coordinate(current.center.z+offset.z,location)};
+                    finite_coordinate(std::fma(scale,offset.x,current.center.x),location),
+                    finite_coordinate(std::fma(scale,offset.y,current.center.y),location),
+                    finite_coordinate(std::fma(scale,offset.z,current.center.z),location)};
             }
             command.solid.rotation=graph3d::compose_rotation(current.rotation,extra);
         }else{
