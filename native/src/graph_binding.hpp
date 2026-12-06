@@ -47,6 +47,8 @@ inline std::optional<std::int32_t> graph_path_flags(std::string_view name){
 std::optional<std::uint32_t> graph_named_color(std::string_view name);
 std::size_t add_graph_color_factory(hir::Module&,Type,SourceLocation);
 std::size_t add_graph_point_factory(hir::Module&,Type,SourceLocation);
+std::size_t add_graph_random_point(hir::Module&,Type,std::size_t,SourceLocation);
+std::size_t add_graph_random_points(hir::Module&,Type,Type,std::size_t,SourceLocation);
 std::size_t add_graph_spatial_factory(hir::Module&,Type,SourceLocation);
 std::size_t add_graph_material_factory(hir::Module&,Type,SourceLocation);
 std::size_t add_graph_solid_constructor(hir::Module&,Type,SourceLocation);

@@ -62,6 +62,57 @@ std::size_t add_graph_rect_factory(hir::Module& module,Type rectangle,SourceLoca
         "graphwpf","$graph_rect_dimension",2);
 }
 
+std::size_t add_graph_random_point(hir::Module& module,Type point,std::size_t factory,SourceLocation at){
+    if(module.routines.size()>=256 || module.locals.size()+2>4096)
+        throw Error("E_LIMIT",at,"GraphWPF point helper limit exceeded",
+            "Превышен лимит помощников для точек GraphWPF");
+    NativeClassBuilder builder{module,at,point,Type::invalid,Type::invalid,0,0};
+    builder.prefix="graphwpf";
+    auto sample=builder.routine("randompoint",point,{{Type::real,"margin"}},false);
+    const auto margin=sample.signature.parameters[0].local;
+    auto value=builder.node(hir::ExprKind::user_call,point);
+    value->local=factory;
+    for(const auto builtin:{"$graph_canvas_width","$graph_canvas_height"}){
+        std::vector<NativeExpr> bounds;
+        bounds.push_back(builder.read(margin));
+        bounds.push_back(builder.binary("-",builder.builtin(builtin),builder.read(margin),Type::real));
+        value->arguments.push_back(builder.builtin("random",std::move(bounds)));
+    }
+    sample.body.statements.push_back(builder.returned(std::move(value)));
+    return builder.add(std::move(sample));
+}
+
+std::size_t add_graph_random_points(hir::Module& module,Type point,Type points,std::size_t sampler,SourceLocation at){
+    if(module.routines.size()>=256 || module.locals.size()+4>4096)
+        throw Error("E_LIMIT",at,"GraphWPF point helper limit exceeded",
+            "Превышен лимит помощников для точек GraphWPF");
+    NativeClassBuilder builder{module,at,points,Type::invalid,Type::invalid,0,0};
+    builder.prefix="graphwpf";
+    auto samples=builder.routine("randompoints",points,{{Type::integer,"count"},{Type::real,"margin"}},false);
+    const auto count=samples.signature.parameters[0].local,margin=samples.signature.parameters[1].local;
+    const auto array=samples.signature.result_local;
+    const auto index=builder.local(samples,Type::integer,"$index");
+
+    auto allocated=builder.node(hir::ExprKind::array_new,points);
+    allocated->arguments.push_back(builder.read(count));
+    samples.body.statements.push_back(builder.assign(builder.read(array),std::move(allocated)));
+    samples.body.statements.push_back(builder.assign(builder.read(index),builder.integer(0)));
+
+    auto target=builder.node(hir::ExprKind::index,point);
+    target->left=builder.read(array);
+    target->right=builder.read(index);
+    auto next=builder.node(hir::ExprKind::user_call,point);
+    next->local=sampler;
+    next->arguments.push_back(builder.read(margin));
+    std::vector<hir::Stmt> steps;
+    steps.push_back(builder.assign(std::move(target),std::move(next)));
+    steps.push_back(builder.assign(builder.read(index),
+        builder.binary("+",builder.read(index),builder.integer(1),Type::integer)));
+    samples.body.statements.push_back(builder.loop(index,builder.read(count),std::move(steps)));
+    samples.body.statements.push_back(builder.returned(builder.read(array)));
+    return builder.add(std::move(samples));
+}
+
 PlotGridBinding make_plot_grid_binding(hir::Module& module,Type owner,SourceLocation at){
     if(module.routines.size()+10>256 || module.locals.size()+22>4096)
         throw Error("E_LIMIT",at,"PlotWPF grid member limit exceeded");

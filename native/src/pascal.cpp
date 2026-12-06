@@ -3302,11 +3302,17 @@ private:
         const auto location=source.token.location;
         if(source.arguments.size()!=4 || !source.type_arguments.empty())
             throw Error("E_TYPE",location,"Rect requires four real coordinates","Для Rect нужны четыре вещественные координаты");
+        std::vector<std::unique_ptr<hir::Expr>> coordinates;
+        for(const auto& argument:source.arguments)
+            coordinates.push_back(convert(expression(*argument,Type::real),Type::real));
+        return graph_rect_call(std::move(coordinates),location);
+    }
+
+    std::unique_ptr<hir::Expr> graph_rect_call(std::vector<std::unique_ptr<hir::Expr>> coordinates,SourceLocation location){
         auto value=std::make_unique<hir::Expr>();
         value->kind=hir::ExprKind::user_call;value->type=plot_rect_type(location);value->location=location;
         value->local=graph_helper(graph_rect_factory_,value->type,add_graph_rect_factory,location);
-        for(const auto& argument:source.arguments)
-            value->arguments.push_back(convert(expression(*argument,Type::real),Type::real));
+        value->arguments=std::move(coordinates);
         return value;
     }
 
@@ -3660,7 +3666,7 @@ private:
         return *slot;
     }
 
-    std::unique_ptr<hir::Expr> graph_random_word(SourceLocation location){
+    std::unique_ptr<hir::Expr> graph_random_color(SourceLocation location){
         std::vector<std::unique_ptr<hir::Expr>> channels;
         channels.push_back(graph_literal(Type::byte,std::uint8_t{255},location));
         for(int n=0;n<3;++n){
@@ -3669,7 +3675,11 @@ private:
             bind_builtin(*channel,"$graph_random_channel","graphwpf");
             channels.push_back(std::move(channel));
         }
-        return graph_color_word(graph_color_call(std::move(channels),location),location);
+        return graph_color_call(std::move(channels),location);
+    }
+
+    std::unique_ptr<hir::Expr> graph_random_word(SourceLocation location){
+        return graph_color_word(graph_random_color(location),location);
     }
 
     std::unique_ptr<hir::Expr> graph_material_word(std::unique_ptr<hir::Expr> value,SourceLocation location){
@@ -3902,12 +3912,26 @@ private:
             (graph_owner(*source.left,"window") || graph_owner(*source.left,"graphwindow"));
     }
 
+    std::unique_ptr<hir::Expr> graph_canvas_extent(std::string_view builtin,SourceLocation location){
+        auto size=std::make_unique<hir::Expr>();
+        size->kind=hir::ExprKind::call;size->location=location;
+        bind_builtin(*size,builtin,"graphwpf");
+        return size;
+    }
+
+    std::size_t graph_point_sampler(SourceLocation location){
+        if(!graph_random_point_){
+            const auto point=graph_point_type(location);
+            const auto factory=graph_helper(graph_point_factory_,point,add_graph_point_factory,location);
+            graph_random_point_=add_graph_random_point(module_,point,factory,location);
+        }
+        return *graph_random_point_;
+    }
+
     std::unique_ptr<hir::Expr> graph_center_value(SourceLocation location){
         std::vector<std::unique_ptr<hir::Expr>> coordinates;
         for(const auto builtin:{"$graph_canvas_width","$graph_canvas_height"}){
-            auto size=std::make_unique<hir::Expr>();
-            size->kind=hir::ExprKind::call;size->location=location;
-            bind_builtin(*size,builtin,"graphwpf");
+            auto size=graph_canvas_extent(builtin,location);
             auto half=std::make_unique<hir::Expr>();
             half->kind=hir::ExprKind::binary;half->type=Type::real;half->location=location;
             half->operation="/";
@@ -4029,15 +4053,7 @@ private:
         };
         if(source.token.text=="randomcolor"){
             if(!source.arguments.empty() || !source.type_arguments.empty())invalid();
-            std::vector<std::unique_ptr<hir::Expr>> channels;
-            channels.push_back(graph_literal(Type::byte,std::uint8_t{255},location));
-            for(int index=0;index<3;++index){
-                auto channel=std::make_unique<hir::Expr>();
-                channel->kind=hir::ExprKind::call;channel->location=location;
-                bind_builtin(*channel,"$graph_random_channel","graphwpf");
-                channels.push_back(std::move(channel));
-            }
-            return graph_color_call(std::move(channels),location);
+            return graph_random_color(location);
         }
         if(source.token.text=="rgb"){
             if(source.kind==SyntaxExprKind::name)return {};
@@ -4125,6 +4141,61 @@ private:
         result->kind=hir::ExprKind::call;
         result->location=location;
         const bool bare=source.kind==SyntaxExprKind::name && !metrics_shadowed(source.token);
+        const bool window=member && source.left &&
+            (graph_owner(*source.left,"window") || graph_owner(*source.left,"graphwindow"));
+        if(window && name=="clientrect"){
+            if(!source.arguments.empty() || !source.type_arguments.empty())invalid();
+            std::vector<std::unique_ptr<hir::Expr>> coordinates;
+            coordinates.push_back(graph_literal(Type::real,0.0,location));
+            coordinates.push_back(graph_literal(Type::real,0.0,location));
+            coordinates.push_back(graph_canvas_extent("$graph_canvas_width",location));
+            coordinates.push_back(graph_canvas_extent("$graph_canvas_height",location));
+            return graph_rect_call(std::move(coordinates),location);
+        }
+        const bool random_points=name=="randompoints";
+        if(((global || qualified || bare) && random_points) ||
+            ((window || global || qualified || bare) && name=="randompoint")){
+            const auto required=random_points ? 1U : 0U;
+            const auto count=source.arguments.size();
+            if(count<required || count>required+1 || !source.type_arguments.empty())invalid();
+            result->kind=hir::ExprKind::user_call;
+            const auto sampler=graph_point_sampler(location);
+            const auto point=graph_point_type(location);
+            if(random_points){
+                const auto points=sequence_type(CompoundKind::array,point);
+                if(!graph_random_points_)
+                    graph_random_points_=add_graph_random_points(module_,point,points,sampler,location);
+                result->local=*graph_random_points_;
+                result->type=points;
+                result->arguments.push_back(convert(expression(*source.arguments[0],Type::integer),Type::integer));
+            }else{
+                result->local=sampler;
+                result->type=point;
+            }
+            result->arguments.push_back(count==required ? graph_literal(Type::real,0.0,location)
+                : convert(expression(*source.arguments[required],Type::real),Type::real));
+            return result;
+        }
+        if((global || qualified || bare) && (name=="randomcolor" || name=="clrandom")){
+            if(!source.arguments.empty() || !source.type_arguments.empty())invalid();
+            return graph_random_color(location);
+        }
+        if((global || qualified || bare) && (name=="graycolor" || name=="emptycolor")){
+            const bool gray=name=="graycolor";
+            if(source.arguments.size()!=(gray ? 1U : 0U) || !source.type_arguments.empty())invalid();
+            std::vector<std::unique_ptr<hir::Expr>> channels;
+            channels.push_back(graph_literal(Type::byte,static_cast<std::uint8_t>(gray ? 255 : 0),location));
+            if(gray){
+                auto shade=cache_argument(convert(expression(*source.arguments[0],Type::byte),Type::byte));
+                const auto slot=shade->local;
+                channels.push_back(std::move(shade));
+                channels.push_back(cached_read(slot,location));
+                channels.push_back(cached_read(slot,location));
+            }else{
+                for(int n=0;n<3;++n)channels.push_back(graph_literal(Type::byte,std::uint8_t{0},location));
+            }
+            return graph_color_call(std::move(channels),location);
+        }
         if((global || qualified || bare) &&
             (name=="xmin" || name=="xmax" || name=="ymin" || name=="ymax" || name=="drawgrid")){
             if(!source.arguments.empty() || !source.type_arguments.empty())invalid();
@@ -16488,6 +16559,7 @@ private:
     std::optional<Type> vector_type_;
     std::optional<Type> matrix_type_;
     std::optional<Type> graph_color_type_,graph_point_type_;
+    std::optional<std::size_t> graph_random_point_,graph_random_points_;
     std::array<std::optional<Type>,2> graph_text_enums_{};
     std::array<std::optional<Type>,3> graph_spatial_types_{};
     std::array<std::optional<std::size_t>,3> graph_spatial_factories_{};

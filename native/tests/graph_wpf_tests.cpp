@@ -490,6 +490,56 @@ end.
     return false;
 }
 
+bool graph_wpf_window_helpers(){
+    const auto program=abc::compile(R"(
+uses GraphWPF;
+
+var Calls:=0;
+function Intensity: byte;
+begin
+  Calls+=1;
+  Result:=125;
+end;
+
+begin
+  Window.SetSize(320,200);
+  var r:=Window.ClientRect;
+  var g:=GraphWindow.ClientRect;
+  Writeln(r.X,'|',r.Y,'|',r.Width,'|',r.Height,'|',g.Right,'|',g.Bottom);
+  var mono:=GraphWPF.GrayColor(Intensity);
+  var empty:=GraphWPF.EmptyColor;
+  Writeln(Calls,'|',mono.A,'|',mono.R,'|',mono.G,'|',mono.B,'|',empty.A,'|',empty.R,'|',empty.G,'|',empty.B);
+  Randomize(1234);
+  var first:=GraphWPF.RandomColor;
+  var second:=GraphWPF.clRandom;
+  Writeln(first.A,'|',first.R,'|',first.G,'|',first.B,'|',second.A,'|',second.R,'|',second.G,'|',second.B);
+  var p:=Window.RandomPoint(20);
+  var q:=GraphWindow.RandomPoint(30);
+  var v:=RandomPoint(40);
+  Writeln(Round(p.X*1000),'|',Round(p.Y*1000),'|',Round(q.X*1000),'|',Round(q.Y*1000),'|',Round(v.X*1000),'|',Round(v.Y*1000));
+  var points:=GraphWPF.RandomPoints(3,50);
+  foreach var point in points do
+    Writeln(Round(point.X*1000),'|',Round(point.Y*1000));
+  Writeln(GraphWPF.RandomPoints(0).Length);
+  Window.Close;
+end.
+
+)");
+    abc::ExecutionOptions options;
+    options.graph=[](const abc::GraphCommand&,abc::SourceLocation){};
+    std::istringstream input;
+    std::ostringstream output;
+    if(abc::execute(program,input,output,options)!=0 || output.str()!="0|0|320|200|320|200\n"
+        "1|255|125|125|125|0|0|0|0\n"
+        "255|102|229|81|255|242|86|242\n"
+        "246238|103317|197429|73758|140171|144273\n"
+        "258398|96451\n214435|118915\n178802|57452\n0\n"){
+        std::cerr<<"GraphWPF client rectangle, color or seeded points differ\n"<<output.str();
+        return false;
+    }
+    return true;
+}
+
 bool plot_wpf_series(){
     const auto program=abc::compile(R"(
 uses PlotWPF;
@@ -668,7 +718,7 @@ int main(){
         if(run_graph() && reset_turtle_state() && reset_window_state() && graph3d_scene_commands()
             && graph3d_cone_properties() && graph3d_rotations() && graph3d_scale() && graph3d_local_move()
             && graph3d_camera_move() && graph3d_triangle_points() && graph_wpf_text() && graph_wpf_drawtext()
-            && graph_wpf_rect_values() && graph_wpf_coordinates()
+            && graph_wpf_rect_values() && graph_wpf_coordinates() && graph_wpf_window_helpers()
             && plot_wpf_series() && plot_wpf_series_updates() &&
             reports_missing_host() && rejects_invalid_paths()
             && rejects_invalid_plot_series() && plot_wpf_grid_commands())return 0;
