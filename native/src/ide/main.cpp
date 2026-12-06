@@ -1,5 +1,6 @@
 #include "theme.hpp"
 #include "../runtime_log.hpp"
+#include "qt_runtime_log.hpp"
 #include <QApplication>
 #include <QAction>
 #include <QCloseEvent>
@@ -28,16 +29,9 @@
 #include <QToolBar>
 #include <QVBoxLayout>
 #include <memory>
-#include <cstdio>
 #include <stdexcept>
 
 namespace {
-void qt_message(QtMsgType type,const QMessageLogContext& context,const QString& message){
-    const auto text=message.toUtf8();abc::runtime_log::record("Qt message type="+std::to_string(static_cast<int>(type))+" "+text.toStdString());
-    if(type==QtFatalMsg)abc::runtime_log::critical("FATAL Qt: "+text.toStdString());
-    if(context.file)abc::runtime_log::record(std::string(context.file)+":"+std::to_string(context.line));
-    std::fwrite(text.constData(),1,static_cast<std::size_t>(text.size()),stderr);std::fwrite("\n",1,1,stderr);
-}
 const QString example = QStringLiteral(
     "begin\n  var число: integer;\n  Write('Введите число: ');\n  Readln(число);\n"
     "  Writeln('Результат: ', число * 2);\nend.\n");
@@ -316,8 +310,8 @@ private:
 } // namespace
 
 int main(int argc, char** argv) {
-    abc::runtime_log::initialize("ide");qInstallMessageHandler(qt_message);
-    abc::runtime_log::record(std::string("Qt runtime version=")+qVersion());
+    abc::runtime_log::initialize("ide");
+    abc::install_qt_runtime_log();
     try {
     for(int n=1;n<argc;++n){const std::string_view value=argv[n];if(value=="--diagnostics-test-error")throw std::runtime_error("Native IDE diagnostics test exception");if(value=="--diagnostics-test-fatal")qFatal("Native IDE diagnostics fatal test");}
     QApplication app(argc, argv);

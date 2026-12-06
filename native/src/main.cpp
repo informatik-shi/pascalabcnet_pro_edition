@@ -6,6 +6,7 @@
 #ifdef ABC_QT_MESSAGE_HOST
 #include "ide/message_dialog.hpp"
 #include "ide/qt_graph_host.hpp"
+#include "ide/qt_runtime_log.hpp"
 #endif
 
 #include <charconv>
@@ -19,6 +20,13 @@
 #endif
 
 namespace {
+void initialize_runner_log() noexcept {
+    abc::runtime_log::initialize("runner");
+#ifdef ABC_QT_MESSAGE_HOST
+    abc::install_qt_runtime_log();
+#endif
+}
+
 int command_error(std::string_view filename,std::string code,std::string english,std::string russian) {
     const auto diagnostic=abc::format_diagnostic(abc::Error(std::move(code),{},std::move(english),std::move(russian)),filename);
     abc::runtime_log::record(diagnostic);std::cerr << diagnostic;
@@ -109,7 +117,7 @@ int cli(const std::vector<std::string>& arguments,const std::vector<std::u16stri
 
 #ifdef _WIN32
 int wmain(int argc, wchar_t** argv) {
-    abc::runtime_log::initialize("runner");
+    initialize_runner_log();
     try {
     // Preserve explicit CRLF inside strings instead of the CRT producing CRCRLF.
     _setmode(_fileno(stdout),_O_BINARY);
@@ -127,7 +135,7 @@ int wmain(int argc, wchar_t** argv) {
 }
 #else
 int main(int argc, char** argv) {
-    abc::runtime_log::initialize("runner");
+    initialize_runner_log();
     try {const auto code=cli({argv, argv + argc});abc::runtime_log::record("Exit code="+std::to_string(code));return code;}
     catch(...){std::terminate();}
 }
