@@ -1,5 +1,6 @@
 #pragma once
 #include "abc/core.hpp"
+#include "graph_state.hpp"
 #include <span>
 
 namespace abc { class FileContext; class RandomContext; class ConsoleInput; class TimeContext; class ProgramEnvironment; class SocketContext; struct SchoolContext; struct Values; struct NumberFormatSettings; }
@@ -70,6 +71,7 @@ struct Context {
     ProgramEnvironment& environment;
     SocketContext& sockets;
     std::function<std::pair<const Value&,std::int32_t>()> client_server_address;
+    GraphState graph{};
 };
 // One catalog is shared by the type checker, bytecode verifier and VM.
 std::span<const Signature> signatures();

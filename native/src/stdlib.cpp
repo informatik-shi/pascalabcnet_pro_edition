@@ -1,5 +1,6 @@
 #include "stdlib.hpp"
 #include "graph_runtime.hpp"
+#include "graph_style_members.hpp"
 #include "matrix_spectral.hpp"
 #include "utils_eval.hpp"
 #include <bit>
@@ -113,6 +114,12 @@ std::span<const Signature> signatures() {
         add("$graph_caption",{Type::string},Type::unit,Function::graph_wpf,"graphwpf");
         add("$graph_save",{Type::string},Type::unit,Function::graph_wpf,"graphwpf");
         add("$graph_close",{},Type::unit,Function::graph_wpf,"graphwpf");
+        add("$graph_color_channel",{Type::int64,Type::integer},Type::byte,Function::graph_wpf,"graphwpf");
+        add("$graph_pen_motion",{Type::real,Type::real,Type::integer},Type::unit,Function::graph_wpf,"graphwpf");
+        for(const auto& member:graph_style_members){
+            add(member.getter,{},member.storage,Function::graph_wpf,"graphwpf");
+            if(!member.setter.empty())add(member.setter,{member.storage},Type::unit,Function::graph_wpf,"graphwpf");
+        }
         for (const auto& [name,function]:{std::pair<std::string_view,Function>{"bin",Function::school_bin},{"oct",Function::school_oct},{"hex",Function::school_hex}})
             add(name,{Type::int64},Type::string,function,"school");
         add("dec",{Type::string,Type::integer},Type::int64,Function::school_dec,"school");
@@ -736,9 +743,9 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     }
     if(typed_utils_eval(function))return utils_eval(context.values,arguments[0],signature.result,context.options);
     if(function==Function::graph_wpf){
-        if(submit_graph_command(signature.name,arguments,context.options,location))
-            throw ProgramTermination{0};
-        return std::int32_t{0};
+        auto value=invoke_graph_command(signature.name,arguments,context.options,context.graph,location);
+        if(signature.name=="$graph_close")throw ProgramTermination{0};
+        return value;
     }
     if(function==Function::show_message){
         if(!context.options.show_message)

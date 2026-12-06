@@ -1,22 +1,80 @@
 #include "graph_runtime.hpp"
-#include "abc/core.hpp"
 #include "abc/graph_command.hpp"
 
 #include <cmath>
 
 namespace abc {
+namespace {
 
-bool submit_graph_command(std::string_view name, std::span<const Value> arguments,
-    const ExecutionOptions& options, SourceLocation location) {
+double finite_coordinate(double value,SourceLocation location){
+    if(!std::isfinite(value))
+        throw Error("E_RANGE",location,"GraphWPF coordinates must be finite",
+            "Координаты GraphWPF должны быть конечными");
+    return value;
+}
+
+void set_pen(GraphCommand& command,const GraphState& state,SourceLocation location){
+    if(!std::isfinite(state.width) || state.width<0)
+        throw Error("E_RANGE",location,"GraphWPF pen width must be finite and nonnegative",
+            "Ширина пера GraphWPF должна быть конечной и неотрицательной");
+    command.width=state.width;
+    command.stroke_argb=state.pen;
+    command.round_cap=state.round_cap;
+}
+
+} // namespace
+
+Value invoke_graph_command(std::string_view name,std::span<const Value> arguments,
+    const ExecutionOptions& options,GraphState& state,SourceLocation location){
+    if(name=="$graph_color_channel"){
+        const auto color=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[0]));
+        const auto channel=std::get<std::int32_t>(arguments[1]);
+        if(channel<0 || channel>3)throw Error("E_RANGE",location,"Invalid color channel");
+        return static_cast<std::uint8_t>(color>>(24-8*channel));
+    }
+
     if(!options.graph)
         throw Error("E_UI",location,"GraphWPF drawing requires the Qt runner",
             "Для рисования GraphWPF нужен запуск через Qt");
 
+    if(name=="$graph_pen_x")return state.x;
+    if(name=="$graph_pen_y")return state.y;
+    if(name=="$graph_pen_width")return state.width;
+    if(name=="$graph_round_cap")return state.round_cap;
+    if(name=="$graph_pen_color")return static_cast<std::int64_t>(state.pen);
+    if(name=="$graph_brush_color")return static_cast<std::int64_t>(state.brush);
+    if(name=="$graph_set_pen_width"){state.width=std::get<double>(arguments[0]);return std::int32_t{0};}
+    if(name=="$graph_set_round_cap"){state.round_cap=std::get<bool>(arguments[0]);return std::int32_t{0};}
+    if(name=="$graph_set_pen_color"){
+        state.pen=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[0]));
+        return std::int32_t{0};
+    }
+    if(name=="$graph_set_brush_color"){
+        state.brush=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[0]));
+        return std::int32_t{0};
+    }
+
+    const auto coordinate=[&](std::size_t index) {
+        return finite_coordinate(std::get<double>(arguments[index]),location);
+    };
     using Kind=GraphCommand::Kind;
     GraphCommand command{Kind::close};
-    if(name=="$graph_close"){
-        options.graph(command,location);
-        return true;
+    if(name=="$graph_pen_motion"){
+        const auto mode=std::get<std::int32_t>(arguments[2]);
+        auto x=coordinate(0),y=coordinate(1);
+        if(mode&1){
+            x=finite_coordinate(state.x+x,location);
+            y=finite_coordinate(state.y+y,location);
+        }
+        if(mode&2){
+            command.kind=Kind::line;
+            command.x=state.x;command.y=state.y;command.a=x;command.b=y;
+            set_pen(command,state,location);
+            command.argb=command.stroke_argb;
+            options.graph(command,location);
+        }
+        state.x=x;state.y=y;
+        return std::int32_t{0};
     }
     if(name=="$graph_save" || name=="$graph_caption"){
         command.kind=name=="$graph_save" ? Kind::save : Kind::caption;
@@ -24,14 +82,7 @@ bool submit_graph_command(std::string_view name, std::span<const Value> argument
     }else if(name=="$graph_clear"){
         command.kind=Kind::clear;
         command.argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[0]));
-    }else{
-        const auto coordinate=[&](std::size_t index) {
-            const auto value=std::get<double>(arguments[index]);
-            if(!std::isfinite(value))
-                throw Error("E_RANGE",location,"GraphWPF coordinates must be finite",
-                    "Координаты GraphWPF должны быть конечными");
-            return value;
-        };
+    }else if(name!="$graph_close"){
         command.x=coordinate(0);
         command.y=coordinate(1);
         if(name=="$graph_resize"){
@@ -44,14 +95,22 @@ bool submit_graph_command(std::string_view name, std::span<const Value> argument
             if(command.kind!=Kind::line && (command.a<0 || command.b<0))
                 throw Error("E_RANGE",location,"GraphWPF shape dimensions must be nonnegative",
                     "Размеры фигур GraphWPF должны быть неотрицательными");
-            command.argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[4]));
+            const auto argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[4]));
             const auto flags=std::get<std::int32_t>(arguments[5]);
+            const auto explicit_color=(flags&4)!=0;
             command.stroke=(flags&1)!=0;
             command.fill=(flags&2)!=0;
+            if(command.stroke)set_pen(command,state,location);
+            if(command.stroke && !command.fill && explicit_color){
+                command.stroke_argb=argb;
+                command.round_cap=false;
+            }
+            command.fill_argb=explicit_color ? argb : state.brush;
+            command.argb=command.fill ? command.fill_argb : command.stroke_argb;
         }
     }
     options.graph(command,location);
-    return false;
+    return std::int32_t{0};
 }
 
 } // namespace abc

@@ -77,18 +77,17 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
     if(command.kind==Kind::save) {save(command.text,location);return;}
     if(command.kind==Kind::clear) {image_.fill(QColor::fromRgba(command.argb));return;}
 
-    const auto color=QColor::fromRgba(command.argb);
     QPainter painter(&image_);
     painter.setRenderHint(QPainter::Antialiasing);
-    if(command.stroke) {
-        QPen pen(command.fill ? QColor(Qt::black) : color,1);
-        pen.setCapStyle(Qt::FlatCap);
+    if(command.stroke && command.width>0) {
+        QPen pen(QColor::fromRgba(command.stroke_argb),command.width);
+        pen.setCapStyle(command.round_cap ? Qt::RoundCap : Qt::FlatCap);
         pen.setJoinStyle(Qt::RoundJoin);
         painter.setPen(pen);
     } else {
         painter.setPen(Qt::NoPen);
     }
-    painter.setBrush(command.fill ? QBrush(color) : QBrush(Qt::NoBrush));
+    painter.setBrush(command.fill ? QBrush(QColor::fromRgba(command.fill_argb)) : QBrush(Qt::NoBrush));
     switch(command.kind){
     case Kind::line:
         painter.drawLine(QPointF(command.x,command.y),QPointF(command.a,command.b));

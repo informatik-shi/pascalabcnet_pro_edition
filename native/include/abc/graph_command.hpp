@@ -14,6 +14,9 @@ struct GraphCommand {
     std::uint32_t argb=0xff000000;
     std::u16string_view text{};
     bool stroke=true, fill=false;
+    std::uint32_t stroke_argb=0xff000000, fill_argb=0xffffffff;
+    double width=1;
+    bool round_cap=false;
 };
 
 } // namespace abc

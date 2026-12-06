@@ -959,7 +959,7 @@
       "name": "GraphWPF",
       "source": "bin/Lib/GraphWPF.pas",
       "status": "partial",
-      "notes": "Qt raster rendering for coordinate-based Line, Rectangle, Ellipse and Circle, including outline/fill variants and explicit colors. Color/GColor have byte channels, RGB and ARGB, and 141 source palette colors. Window.SetSize, Caption/Title assignment, Clear, Save and Close are supported. Preview opens after execution. PNG is tested, edge antialiasing differs from WPF, and interactive events, pen/brush objects, text and remaining members are pending."
+      "notes": "Qt raster rendering for coordinate-based Line, Rectangle, Ellipse and Circle, including outline/fill variants and explicit colors. Color/GColor have byte channels, RGB and ARGB, and 141 source palette colors. Pen supports position, width, color, round caps, MoveTo/MoveRel/MoveBy/MoveOn and corresponding Line operations. Brush.Color sets the default fill. Window.SetSize, Caption/Title assignment, Clear, Save and Close are supported. Preview opens after execution. Pen state and PNG pixels are tested; edge antialiasing can differ from WPF. Interactive events, text and remaining members are pending."
     },
     {
       "name": "GraphWPFBase",

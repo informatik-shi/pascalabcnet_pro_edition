@@ -46,10 +46,10 @@ end.
         case Kind::save: saved_path=command.text; break;
         case Kind::clear: geometry_ok &= command.argb==0xffffffffU; break;
         case Kind::line:
-            geometry_ok &= command.argb==0xff0000ffU && command.x==10 && command.b==12;
+            geometry_ok &= command.stroke_argb==0xff0000ffU && command.x==10 && command.b==12;
             break;
         case Kind::ellipse:
-            geometry_ok &= command.argb==0x800c2238U && command.x==60 && command.y==110
+            geometry_ok &= command.fill_argb==0x800c2238U && command.x==60 && command.y==110
                 && command.a==7 && command.b==7 && command.fill && !command.stroke;
             break;
         default: break;

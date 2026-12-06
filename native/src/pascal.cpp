@@ -56,6 +56,7 @@
 #include "metrics_silhouette_binding.hpp"
 #include "metrics_centroid_binding.hpp"
 #include "graph_binding.hpp"
+#include "graph_style_members.hpp"
 #include "confusion_binding.hpp"
 #include "interfaces.hpp"
 #include "ordinal_range.hpp"
@@ -3139,9 +3140,60 @@ private:
         return result;
     }
 
+    const GraphStyleMember* graph_style_member(const SyntaxExpr& source)const{
+        if(source.kind!=SyntaxExprKind::field || !source.left ||
+            !imported_units_.contains("graphwpf"))return nullptr;
+        for(const auto& member:graph_style_members)
+            if(source.token.text==member.name && graph_owner(*source.left,member.owner))return &member;
+        return nullptr;
+    }
+
+    std::unique_ptr<hir::Expr> graph_color_word(std::unique_ptr<hir::Expr> value,SourceLocation location){
+        const auto color=graph_color_type(location);
+        auto result=std::make_unique<hir::Expr>();
+        result->kind=hir::ExprKind::user_call;result->type=Type::int64;result->location=location;
+        result->local=graph_helper(graph_color_packer_,add_graph_color_packer,location);
+        result->arguments.push_back(convert(std::move(value),color));
+        return result;
+    }
+
+    std::unique_ptr<hir::Expr> graph_style_value(const GraphStyleMember& member,SourceLocation location){
+        auto value=std::make_unique<hir::Expr>();
+        value->kind=hir::ExprKind::call;value->location=location;
+        bind_builtin(*value,member.getter,"graphwpf");
+        if(!member.color)return value;
+        value=cache_argument(std::move(value));
+        const auto slot=value->local;
+        std::vector<std::unique_ptr<hir::Expr>> channels;
+        for(std::int32_t channel=0;channel<4;++channel){
+            auto part=std::make_unique<hir::Expr>();
+            part->kind=hir::ExprKind::call;part->location=location;
+            part->arguments.push_back(channel ? cached_read(slot,location) : std::move(value));
+            part->arguments.push_back(graph_literal(Type::integer,channel,location));
+            bind_builtin(*part,"$graph_color_channel","graphwpf");
+            channels.push_back(std::move(part));
+        }
+        return graph_color_call(std::move(channels),location);
+    }
+
+    std::unique_ptr<hir::Expr> graph_style_write(const GraphStyleMember& member,const SyntaxExpr& source,SourceLocation location){
+        if(member.setter.empty())
+            throw Error("E_TYPE",location,"GraphWPF property is read-only","Свойство GraphWPF доступно только для чтения");
+        auto call=std::make_unique<hir::Expr>();
+        call->kind=hir::ExprKind::call;call->location=location;
+        const auto expected=member.color ? graph_color_type(location) : member.storage;
+        auto value=expression(source,expected);
+        call->arguments.push_back(member.color ? graph_color_word(std::move(value),location)
+            : convert(std::move(value),member.storage));
+        bind_builtin(*call,member.setter,"graphwpf");
+        return call;
+    }
+
+
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_graph_expression(const SyntaxExpr& source){
         if(!imported_units_.contains("graphwpf"))return {};
         const auto location=source.token.location;
+        if(const auto style=graph_style_member(source))return graph_style_value(*style,location);
         const auto& name=source.token.text;
         const bool member=source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call;
         const bool global=source.kind==SyntaxExprKind::call && !metrics_shadowed(source.token);
@@ -3168,12 +3220,7 @@ private:
             return graph_color_call(std::move(channels),location);
         }
         const auto color_word=[&](const SyntaxExpr& input){
-            auto result=std::make_unique<hir::Expr>();
-            result->kind=hir::ExprKind::user_call;result->type=Type::int64;result->location=location;
-            result->local=graph_helper(graph_color_packer_,add_graph_color_packer,location);
-            const auto color=graph_color_type(location);
-            result->arguments.push_back(convert(expression(input,color),color));
-            return result;
+            return graph_color_word(expression(input,graph_color_type(location)),location);
         };
         auto result=std::make_unique<hir::Expr>();
         result->kind=hir::ExprKind::call;
@@ -3200,6 +3247,18 @@ private:
             }else return {};
             return result;
         }
+        const bool bare=source.kind==SyntaxExprKind::name && !metrics_shadowed(source.token);
+        if(global || qualified || bare){
+            for(const auto& motion:graph_pen_motions){
+                if(name!=motion.name)continue;
+                if(source.arguments.size()!=2 || !source.type_arguments.empty())invalid();
+                for(const auto& argument:source.arguments)
+                    result->arguments.push_back(convert(expression(*argument,Type::real),Type::real));
+                result->arguments.push_back(graph_literal(Type::integer,motion.mode,location));
+                bind_builtin(*result,"$graph_pen_motion","graphwpf");
+                return result;
+            }
+        }
         if(!global && !qualified)return {};
         const auto shape=graph_shape(name);
         if(!shape)return {};
@@ -3218,7 +3277,7 @@ private:
         result->arguments.push_back(source.arguments.size()==dimensions
             ? graph_literal(Type::int64,shape->flags&2 ? std::int64_t{0xffffffff} : std::int64_t{0xff000000},location)
             : color_word(*source.arguments.back()));
-        result->arguments.push_back(graph_literal(Type::integer,shape->flags,location));
+        result->arguments.push_back(graph_literal(Type::integer,shape->flags|(source.arguments.size()>dimensions ? 4 : 0),location));
         bind_builtin(*result,shape->primitive,"graphwpf");
         return result;
     }
@@ -8217,6 +8276,8 @@ private:
         std::vector<const SyntaxExpr*> chain;const auto* base=&source;
         while((base->kind==SyntaxExprKind::field || base->kind==SyntaxExprKind::member_call) && base->left){
             if(!base->type_arguments.empty())break;
+            if(imported_units_.contains("graphwpf")
+                && (graph_style_member(*base) || graph_owner(*base->left,"colors")))break;
             if(linear_algebra_cast_owner(*base)!=Type::invalid)break;
             if(confusion_cast_owner(*base)!=Type::invalid)break;
             if(linear_algebra_static_owner(*base->left)!=Type::invalid)break;
@@ -14936,6 +14997,11 @@ private:
         case SyntaxStmtKind::assignment:
             if(source.target->kind==SyntaxExprKind::field&&source.assignment_operator.text==":="){
                 const auto member=source.target->token.text;
+                if(const auto style=graph_style_member(*source.target)){
+                    result.kind=hir::StmtKind::call;
+                    result.expression=graph_style_write(*style,*source.expression,result.location);
+                    break;
+                }
                 if((member=="caption" || member=="title") && imported_units_.contains("graphwpf") &&
                     graph_owner(*source.target->left,"window")){
                     result.kind=hir::StmtKind::call;

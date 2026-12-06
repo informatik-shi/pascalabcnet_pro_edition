@@ -1966,7 +1966,9 @@ if(ABC_BUILD_IDE)
         add_dependencies(abc_graph_wpf_qt_tests abc-qt)
         add_test(NAME qt_graph_wpf_image COMMAND abc_graph_wpf_qt_tests
             $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph-wpf-image.pas")
-        set_tests_properties(qt_graph_wpf_image PROPERTIES TIMEOUT 20)
+        add_test(NAME qt_graph_wpf_pen_image COMMAND abc_graph_wpf_qt_tests
+            $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph-wpf-pen-image.pas" pen)
+        set_tests_properties(qt_graph_wpf_image qt_graph_wpf_pen_image PROPERTIES TIMEOUT 20)
         add_executable(abc_qt_message_tests tests/qt_message_tests.cpp src/ide/message_dialog.cpp src/ide/theme.cpp)
         target_link_libraries(abc_qt_message_tests PRIVATE abc_core Qt6::Widgets)
         if(MSVC)
