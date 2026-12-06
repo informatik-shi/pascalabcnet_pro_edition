@@ -1898,9 +1898,11 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
             case Op::equal: result = values.equal(left,right); break;
             case Op::not_equal: result = !values.equal(left,right); break;
             case Op::less: result = left < right; break;
-            case Op::less_equal: result = left <= right; break;
+            // Pascal emits ordered >/< followed by not for floating <=/>=.
+            // Its isolated constant evaluator keeps ordered IEEE relations.
+            case Op::less_equal: result = !constant_result && (instruction.type==Type::real || instruction.type==Type::single) ? !(left > right) : left <= right; break;
             case Op::greater: result = left > right; break;
-            default: result = left >= right;
+            default: result = !constant_result && (instruction.type==Type::real || instruction.type==Type::single) ? !(left < right) : left >= right;
             }
             stack.emplace_back(result);
             break;

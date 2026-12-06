@@ -10751,6 +10751,10 @@ private:
                 result->left = convert(std::move(result->left), common);
                 result->right = convert(std::move(result->right), common);
                 result->type = comparison ? Type::boolean : common;
+                if((common==Type::real || common==Type::single) && (op=="<=" || op==">="))
+                    if(auto folded=hir::constant_value(*result,module_.types,module_.fixed_arrays)){
+                        result->kind=hir::ExprKind::literal;result->value=std::move(*folded);result->left.reset();result->right.reset();
+                    }
             } else if (left == Type::string && right == Type::string && (op == "+" || comparison)) {
                 result->type = comparison ? Type::boolean : Type::string;
             } else if (left==Type::character && right==Type::character && comparison) {
