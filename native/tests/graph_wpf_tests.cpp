@@ -307,6 +307,35 @@ end.
     return std::abs(local_target.x+4)<1e-12 && std::abs(local_target.y-2)<1e-12 && local_target.z==6;
 }
 
+bool graph3d_camera_move(){
+    const auto program=abc::compile(R"(
+uses Graph3D;
+begin
+  Camera.Position:=P3D(3,4,0);
+  Camera.Distanse:=10;
+  Camera.MoveBy(1,2,3);
+  Camera.LookDirection:=V3D(1,0,0);
+  Camera.Rotate(V3D(0,0,2),90);
+  var p:=Camera.Position;
+  var direction:=Camera.LookDirection;
+  Writeln(Round(p.X),'|',Round(p.Y),'|',Round(p.Z),'|',Round(direction.X),'|',Round(direction.Y));
+end.
+)");
+    using Kind=abc::GraphCommand::Kind;
+    std::vector<abc::GraphCamera> cameras;
+    abc::ExecutionOptions options;
+    options.graph=[&](const abc::GraphCommand& command,abc::SourceLocation){
+        if(command.kind==Kind::camera_3d)cameras.push_back(command.camera);
+    };
+    std::istringstream input;
+    std::ostringstream output;
+    if(abc::execute(program,input,output,options)!=0 || output.str()!="7|10|3|0|1\n" || cameras.size()!=5)return false;
+    const auto& resized=cameras[1].position;
+    return std::abs(resized.x-6)<1e-12 && std::abs(resized.y-8)<1e-12 && resized.z==0 &&
+        std::abs(cameras.back().look_direction.y-1)<1e-12 &&
+        cameras.front().up_direction.z==cameras.back().up_direction.z;
+}
+
 bool plot_wpf_series(){
     const auto program=abc::compile(R"(
 uses PlotWPF;
@@ -483,7 +512,7 @@ int main(){
     try {
         if(run_graph() && reset_turtle_state() && reset_window_state() && graph3d_scene_commands()
             && graph3d_cone_properties() && graph3d_rotations() && graph3d_scale() && graph3d_local_move()
-            && plot_wpf_series() && plot_wpf_series_updates() &&
+            && graph3d_camera_move() && plot_wpf_series() && plot_wpf_series_updates() &&
             reports_missing_host() && rejects_invalid_paths()
             && rejects_invalid_plot_series() && plot_wpf_grid_commands())return 0;
         std::cerr<<"GraphWPF command, color or diagnostic differs\n";

@@ -295,6 +295,28 @@ bool graph3d_local_move_image(const QTemporaryDir& directory,const QByteArray& o
     return match;
 }
 
+bool graph3d_camera_image(const QTemporaryDir& directory,const QByteArray& output){
+    if(output!="10000\n3714|-7228|5671|1\n-4945|7453|-5700|1\n"){
+        std::cerr<<"Graph3D camera distance, movement or rotation differs\n"<<output.constData();
+        return false;
+    }
+    const QImage image(directory.filePath("graph3d-camera.png"));
+    if(image.size()!=QSize(640,480)){
+        std::cerr<<"Graph3D camera image has incorrect dimensions\n";
+        return false;
+    }
+    const auto sample=[&](int x,int y,int red,int green,int blue){
+        const auto color=image.pixelColor(x,y);
+        return std::abs(color.red()-red)<=2 && std::abs(color.green()-green)<=2 &&
+            std::abs(color.blue()-blue)<=2;
+    };
+    const bool match=sample(290,250,31,46,72) && sample(275,283,31,46,72) &&
+        sample(490,260,21,84,21) && sample(505,240,30,119,30) &&
+        image.pixelColor(320,320)==QColor(Qt::white);
+    if(!match)std::cerr<<"Graph3D view after camera movement differs\n";
+    return match;
+}
+
 bool plot_wpf_image(const QTemporaryDir& directory,const QByteArray& output){
     if(output!=QStringLiteral("Линейный график|4|4\n").toUtf8()){
         std::cerr<<"PlotWPF title or range differs\n"<<output.constData();
@@ -414,12 +436,13 @@ int main(int argc,char** argv){
     const bool rotations3d=args.size()==4 && args[3]=="rotations3d";
     const bool scale3d=args.size()==4 && args[3]=="scale3d";
     const bool local_move3d=args.size()==4 && args[3]=="local-move3d";
+    const bool camera3d=args.size()==4 && args[3]=="camera3d";
     const bool plot=args.size()==4 && args[3]=="plot";
     const bool markers=args.size()==4 && args[3]=="markers";
     const bool plot_series=args.size()==4 && args[3]=="plot-series";
     const bool plot_grid=args.size()==4 && args[3]=="plot-grid";
     if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d && !object3d && !cones3d &&
-        !rotations3d && !scale3d && !local_move3d && !plot && !markers && !plot_series && !plot_grid)
+        !rotations3d && !scale3d && !local_move3d && !camera3d && !plot && !markers && !plot_series && !plot_grid)
         return 1;
     QTemporaryDir directory;
     if(!directory.isValid())return 1;
@@ -456,6 +479,8 @@ int main(int argc,char** argv){
         return graph3d_scale_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(local_move3d)
         return graph3d_local_move_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
+    if(camera3d)
+        return graph3d_camera_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(plot)
         return plot_wpf_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(markers)

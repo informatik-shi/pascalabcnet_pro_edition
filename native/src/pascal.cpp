@@ -3590,13 +3590,17 @@ private:
         return {};
     }
 
-    bool graph_view_background(const SyntaxExpr& source)const{
-        return source.kind==SyntaxExprKind::field && source.left && source.token.text=="backgroundcolor"
-            && graph3d_owner(*source.left,"view3d");
-    }
-
     static constexpr GraphStyleMember graph3d_background{
         "view3d","backgroundcolor","$graph3d_background","$graph3d_set_background",Type::int64,true};
+    static constexpr GraphStyleMember graph3d_camera_distance{
+        "camera","distanse","$graph3d_camera_distance","$graph3d_camera_set_distance",Type::real,false};
+
+    const GraphStyleMember* graph_scene_property(const SyntaxExpr& source)const{
+        if(source.kind!=SyntaxExprKind::field || !source.left)return nullptr;
+        for(const auto* property:{&graph3d_background,&graph3d_camera_distance})
+            if(source.token.text==property->name && graph3d_owner(*source.left,property->owner))return property;
+        return nullptr;
+    }
 
     std::unique_ptr<hir::Expr> graph_camera_get(std::int32_t item,SourceLocation location){
         std::vector<std::unique_ptr<hir::Expr>> coordinates;
@@ -3629,7 +3633,7 @@ private:
         if(!imported_units_.contains("graph3d"))return {};
         const auto location=source.token.location;
         if(auto item=graph_camera_property(source))return graph_camera_get(*item,location);
-        if(graph_view_background(source))return graph_style_value(graph3d_background,location,"graph3d");
+        if(const auto* property=graph_scene_property(source))return graph_style_value(*property,location,"graph3d");
         const auto& name=source.token.text;
         const bool member=(source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call) && source.left;
         const bool global=source.kind==SyntaxExprKind::call && !metrics_shadowed(source.token);
@@ -3639,6 +3643,33 @@ private:
         };
         auto result=std::make_unique<hir::Expr>();
         result->kind=hir::ExprKind::call;result->location=location;
+        const auto append_spatial=[&](std::unique_ptr<hir::Expr> value){
+            value=cache_argument(std::move(value));
+            const auto slot=value->local;
+            for(std::size_t n=0;n<3;++n)
+                result->arguments.push_back(graph_spatial_component(
+                    n==0 ? std::move(value) : cached_read(slot,location),n,location));
+        };
+        if(member && graph3d_owner(*source.left,"camera")){
+            if(name=="moveby" || name=="moveon"){
+                if(!source.type_arguments.empty())invalid();
+                if(source.arguments.size()==1){
+                    const auto type=graph_spatial_type(SpatialType::vector,location);
+                    append_spatial(convert(expression(*source.arguments.front(),type),type));
+                }else if(source.arguments.size()==3){
+                    for(const auto& argument:source.arguments)
+                        result->arguments.push_back(convert(expression(*argument,Type::real),Type::real));
+                }else invalid();
+                bind_builtin(*result,"$graph3d_camera_move","graph3d");
+            }else if(name=="rotate"){
+                if(source.arguments.size()!=2 || !source.type_arguments.empty())invalid();
+                const auto type=graph_spatial_type(SpatialType::vector,location);
+                append_spatial(convert(expression(*source.arguments[0],type),type));
+                result->arguments.push_back(convert(expression(*source.arguments[1],Type::real),Type::real));
+                bind_builtin(*result,"$graph3d_camera_rotate","graph3d");
+            }else return {};
+            return result;
+        }
         if(member && graph3d_owner(*source.left,"view3d")){
             if(name=="hideall"){
                 if(!source.arguments.empty() || !source.type_arguments.empty())invalid();
@@ -3694,13 +3725,6 @@ private:
         result->type=graph_solid_type(*solid,location);
         result->local=graph_helper(graph_solid_factories_[static_cast<std::size_t>(*solid)],
             result->type,add_graph_solid_constructor,location);
-        const auto append_spatial=[&](std::unique_ptr<hir::Expr> value){
-            value=cache_argument(std::move(value));
-            const auto slot=value->local;
-            for(std::size_t n=0;n<3;++n)
-                result->arguments.push_back(graph_spatial_component(
-                    n==0 ? std::move(value) : cached_read(slot,location),n,location));
-        };
         if(point)append_spatial(std::move(first));
         else{
             result->arguments.push_back(convert(std::move(first),Type::real));
@@ -9093,7 +9117,7 @@ private:
         while((base->kind==SyntaxExprKind::field || base->kind==SyntaxExprKind::member_call) && base->left){
             if(!base->type_arguments.empty())break;
             if(graph_style_member(*base) || graph_center(*base) || graph_palette_owner(*base->left)
-                || graph_camera_property(*base) || graph_view_background(*base))break;
+                || graph_camera_property(*base) || graph_scene_property(*base))break;
             if(graph3d_namespace(*base->left) &&
                 (base->token.text=="p3d" || base->token.text=="v3d" || base->token.text=="sz3d"))break;
             if(imported_units_.contains("graphwpf") && base->token.text=="pnt"
@@ -15831,9 +15855,9 @@ private:
                     result.expression=graph_camera_set(*item,*source.expression,result.location);
                     break;
                 }
-                if(graph_view_background(*source.target)){
+                if(const auto* property=graph_scene_property(*source.target)){
                     result.kind=hir::StmtKind::call;
-                    result.expression=graph_style_write(graph3d_background,*source.expression,result.location,"graph3d");
+                    result.expression=graph_style_write(*property,*source.expression,result.location,"graph3d");
                     break;
                 }
                 if(const auto style=graph_style_member(*source.target)){

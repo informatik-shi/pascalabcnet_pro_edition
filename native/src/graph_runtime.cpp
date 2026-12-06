@@ -127,37 +127,71 @@ double GraphVector3::* graph_axis_member(std::int32_t axis,SourceLocation locati
     }
 }
 
+GraphRotation checked_axis_rotation(GraphVector3 axis,double angle,SourceLocation location){
+    const auto axis_scale=std::max({std::abs(axis.x),std::abs(axis.y),std::abs(axis.z)});
+    if(axis_scale==0)throw Error("E_RANGE",location,"Graph3D rotation axis cannot be zero",
+        "Ось поворота Graph3D не может быть нулевой");
+    const GraphVector3 scaled{axis.x/axis_scale,axis.y/axis_scale,axis.z/axis_scale};
+    const auto norm=std::hypot(scaled.x,scaled.y,scaled.z);
+    return graph3d::axis_rotation({scaled.x/norm,scaled.y/norm,scaled.z/norm},finite_coordinate(angle,location));
+}
+
 Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,const ExecutionOptions& options,
     GraphState& state,SourceLocation location){
-    const auto camera=[&](std::int32_t item)->GraphVector3&{
-        if(item==0)return state.camera.position;
-        if(item==1)return state.camera.look_direction;
-        if(item==2)return state.camera.up_direction;
+    const auto camera_property=[&](GraphCamera& camera,std::int32_t item)->GraphVector3&{
+        if(item==0)return camera.position;
+        if(item==1)return camera.look_direction;
+        if(item==2)return camera.up_direction;
         throw Error("E_RANGE",location,"Invalid Graph3D camera property","Неизвестное свойство камеры Graph3D");
     };
     if(name=="$graph3d_camera_component"){
-        return camera(std::get<std::int32_t>(arguments[0])).*
+        return camera_property(state.camera,std::get<std::int32_t>(arguments[0])).*
             graph_axis_member(std::get<std::int32_t>(arguments[1]),location);
     }
+    const auto camera_distance=[&]{
+        const auto& position=state.camera.position;
+        return std::hypot(position.x,position.y,position.z);
+    };
+    if(name=="$graph3d_camera_distance")return camera_distance();
     if(name=="$graph3d_background")return static_cast<std::int64_t>(state.background_3d);
     require_graph_host(options,location);
-    const auto vector=[&](std::size_t first){
+    const auto checked_vector=[&](GraphVector3 value){
         return GraphVector3{
-            finite_coordinate(std::get<double>(arguments[first]),location),
-            finite_coordinate(std::get<double>(arguments[first+1]),location),
-            finite_coordinate(std::get<double>(arguments[first+2]),location)};
+            finite_coordinate(value.x,location),finite_coordinate(value.y,location),finite_coordinate(value.z,location)};
+    };
+    const auto vector=[&](std::size_t first){
+        return checked_vector({std::get<double>(arguments[first]),std::get<double>(arguments[first+1]),
+            std::get<double>(arguments[first+2])});
     };
     using Kind=GraphCommand::Kind;
-    if(name=="$graph3d_camera_set"){
-        const auto property=std::get<std::int32_t>(arguments[3]);
-        const auto position=vector(0);
-        auto& current=camera(property);
-        const auto previous=current;
-        current=position;
+    if(name=="$graph3d_camera_set" || name=="$graph3d_camera_set_distance" ||
+        name=="$graph3d_camera_move" || name=="$graph3d_camera_rotate"){
         GraphCommand command{Kind::camera_3d};
         command.camera=state.camera;
-        try { options.graph(command,location); }
-        catch(...) { current=previous; throw; }
+        auto& position=command.camera.position;
+        if(name=="$graph3d_camera_set"){
+            camera_property(command.camera,std::get<std::int32_t>(arguments[3]))=vector(0);
+        }else if(name=="$graph3d_camera_set_distance"){
+            const auto target=finite_coordinate(std::get<double>(arguments[0]),location);
+            const auto largest=std::max({std::abs(position.x),std::abs(position.y),std::abs(position.z)});
+            if(largest==0 && target!=0)
+                throw Error("E_RANGE",location,"Graph3D camera is at the origin",
+                    "Камера Graph3D находится в начале координат");
+            if(largest!=0){
+                const GraphVector3 direction{position.x/largest,position.y/largest,position.z/largest};
+                const auto norm=std::hypot(direction.x,direction.y,direction.z);
+                position=checked_vector({(direction.x/norm)*target,(direction.y/norm)*target,(direction.z/norm)*target});
+            }
+        }else if(name=="$graph3d_camera_move"){
+            const auto offset=vector(0);
+            position=checked_vector({position.x+offset.x,position.y+offset.y,position.z+offset.z});
+        }else{
+            auto& look=command.camera.look_direction;
+            const auto turn=checked_axis_rotation(vector(0),std::get<double>(arguments[3]),location);
+            look=checked_vector(graph3d::rotate_vector(turn,look));
+        }
+        options.graph(command,location);
+        state.camera=command.camera;
     }else if(name=="$graph3d_set_background"){
         GraphCommand command{Kind::background_3d};
         command.argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[0]));
@@ -239,14 +273,7 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
                 displacement(offset.z,current.center.z)};
             command.solid.uniform_scale=scale;
         }else if(name=="$graph3d_rotate_solid" || name=="$graph3d_rotate_at"){
-            const auto axis=vector(1);
-            const auto axis_scale=std::max({std::abs(axis.x),std::abs(axis.y),std::abs(axis.z)});
-            if(axis_scale==0)throw Error("E_RANGE",location,"Graph3D rotation axis cannot be zero",
-                "Ось поворота Graph3D не может быть нулевой");
-            const GraphVector3 scaled{axis.x/axis_scale,axis.y/axis_scale,axis.z/axis_scale};
-            const auto norm=std::hypot(scaled.x,scaled.y,scaled.z);
-            const auto angle=finite_coordinate(std::get<double>(arguments[4]),location);
-            const auto extra=graph3d::axis_rotation({scaled.x/norm,scaled.y/norm,scaled.z/norm},angle);
+            const auto extra=checked_axis_rotation(vector(1),std::get<double>(arguments[4]),location);
             if(name=="$graph3d_rotate_at"){
                 const auto pivot=vector(5),rotated=graph3d::rotate_vector(extra,pivot);
                 const auto offset=graph3d::rotate_vector(current.rotation,

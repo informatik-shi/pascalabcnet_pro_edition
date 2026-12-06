@@ -128,6 +128,10 @@ std::span<const Signature> signatures() {
         add("$graph3d_length_squared",{Type::real,Type::real,Type::real},Type::real,Function::graph_wpf,"graph3d");
         add("$graph3d_camera_component",{Type::integer,Type::integer},Type::real,Function::graph_wpf,"graph3d");
         add("$graph3d_camera_set",{Type::real,Type::real,Type::real,Type::integer},Type::unit,Function::graph_wpf,"graph3d");
+        add("$graph3d_camera_distance",{},Type::real,Function::graph_wpf,"graph3d");
+        add("$graph3d_camera_set_distance",{Type::real},Type::unit,Function::graph_wpf,"graph3d");
+        add("$graph3d_camera_move",{Type::real,Type::real,Type::real},Type::unit,Function::graph_wpf,"graph3d");
+        add("$graph3d_camera_rotate",{Type::real,Type::real,Type::real,Type::real},Type::unit,Function::graph_wpf,"graph3d");
         add("$graph3d_background",{},Type::int64,Function::graph_wpf,"graph3d");
         add("$graph3d_set_background",{Type::int64},Type::unit,Function::graph_wpf,"graph3d");
         add("$graph3d_hide_guides",{},Type::unit,Function::graph_wpf,"graph3d");
