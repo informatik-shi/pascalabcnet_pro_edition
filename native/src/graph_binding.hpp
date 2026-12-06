@@ -46,6 +46,7 @@ inline std::optional<std::int32_t> graph_path_flags(std::string_view name){
 std::optional<std::uint32_t> graph_named_color(std::string_view name);
 std::size_t add_graph_color_factory(hir::Module&,Type,SourceLocation);
 std::size_t add_graph_point_factory(hir::Module&,Type,SourceLocation);
+std::size_t add_graph_spatial_factory(hir::Module&,Type,SourceLocation);
 std::size_t add_graph_color_packer(hir::Module&,Type,SourceLocation);
 
 } // namespace abc

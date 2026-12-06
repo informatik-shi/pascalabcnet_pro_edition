@@ -17,12 +17,13 @@ std::optional<std::uint32_t> graph_named_color(std::string_view name){
 namespace {
 
 std::size_t add_graph_record_factory(hir::Module& module, Type type, SourceLocation at,
-    std::string name, std::vector<std::pair<Type,std::string>> parameters) {
+    std::string name, std::vector<std::pair<Type,std::string>> parameters,
+    std::string_view prefix="graphwpf", bool validate_dimensions=false) {
     if(module.routines.size()>=256 || module.locals.size()+parameters.size()+2>4096)
         throw Error("E_LIMIT",at,"GraphWPF record helper limit exceeded",
             "Превышен лимит помощников записей GraphWPF");
     NativeClassBuilder builder{module,at,type,Type::invalid,Type::invalid,0,0};
-    builder.prefix="graphwpf";
+    builder.prefix=prefix;
     auto factory=builder.routine(std::move(name),type,std::move(parameters),false);
     const auto value=builder.local(factory,type,"$graph_record");
     for(std::size_t index=0;index<factory.signature.parameters.size();++index){
@@ -30,7 +31,13 @@ std::size_t add_graph_record_factory(hir::Module& module, Type type, SourceLocat
         auto field=builder.node(hir::ExprKind::field,parameter.type);
         field->left=builder.read(value);
         field->local=index;
-        factory.body.statements.push_back(builder.assign(std::move(field),builder.read(parameter.local)));
+        auto value=builder.read(parameter.local);
+        if(validate_dimensions){
+            std::vector<NativeExpr> args;
+            args.push_back(std::move(value));
+            value=builder.builtin("$graph3d_dimension",std::move(args));
+        }
+        factory.body.statements.push_back(builder.assign(std::move(field),std::move(value)));
     }
     factory.body.statements.push_back(builder.returned(builder.read(value)));
     return builder.add(std::move(factory));
@@ -45,6 +52,12 @@ std::size_t add_graph_color_factory(hir::Module& module, Type color, SourceLocat
 
 std::size_t add_graph_point_factory(hir::Module& module, Type point, SourceLocation at) {
     return add_graph_record_factory(module,point,at,"pnt",{{Type::real,"x"},{Type::real,"y"}});
+}
+
+std::size_t add_graph_spatial_factory(hir::Module& module, Type type, SourceLocation at) {
+    const auto& shape=module.types[static_cast<std::size_t>(type)-64];
+    return add_graph_record_factory(module,type,at,shape.name,
+        {{Type::real,"x"},{Type::real,"y"},{Type::real,"z"}}, "graph3d", shape.name=="$graph3d_size");
 }
 
 std::size_t add_graph_color_packer(hir::Module& module, Type color, SourceLocation at) {

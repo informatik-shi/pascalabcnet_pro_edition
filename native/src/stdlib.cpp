@@ -123,6 +123,9 @@ std::span<const Signature> signatures() {
         add("$graph_color_channel",{Type::int64,Type::integer},Type::byte,Function::graph_wpf,"graphwpf");
         add("$graph_pen_motion",{Type::real,Type::real,Type::integer},Type::unit,Function::graph_wpf,"graphwpf");
         add("$graph_random_channel",{},Type::byte,Function::graph_wpf,"graphwpf");
+        add("$graph3d_dimension",{Type::real},Type::real,Function::graph_wpf,"graph3d");
+        add("$graph3d_length",{Type::real,Type::real,Type::real},Type::real,Function::graph_wpf,"graph3d");
+        add("$graph3d_length_squared",{Type::real,Type::real,Type::real},Type::real,Function::graph_wpf,"graph3d");
         add("$turtle_init",{},Type::unit,Function::graph_wpf,"turtlewpf");
         for(const auto& command:turtle_calls){
             if(!command.builtin.starts_with("$turtle_") || command.name=="turnright")continue;

@@ -427,7 +427,7 @@ public:
             do {
                 auto module = name();while(accept("."))module.text+="."+name().text;
                 if (module.text != "pabcsystem" && module.text != "pabcextensions" && module.text != "arrays" && module.text != "collections" && module.text != "system.collections.generic"
-                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "system.linq" && module.text != "sf" && module.text != "mlexceptions" && module.text != "mlutilsabc" && module.text != "linearalgebraml" && module.text != "metricsabc" && module.text != "graphwpf" && module.text != "turtlewpf"
+                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "system.linq" && module.text != "sf" && module.text != "mlexceptions" && module.text != "mlutilsabc" && module.text != "linearalgebraml" && module.text != "metricsabc" && module.text != "graphwpf" && module.text != "turtlewpf" && module.text != "graph3d"
                     && module.text != "filesoperations" && module.text != "events" && module.text != "pointrect" && module.text != "school" && module.text != "system" && module.text != "system.text" && module.text != "system.numerics" && module.text != "system.data.sqltypes" && module.text != "inifile" && module.text != "oberon00system" && module.text != "sockets" && module.text != "clientserver" && module.text != "utils" && module.text != "countries")
                     throw Error("E_UNSUPPORTED", module.location, "Unit is not ported yet: '" + module.text + "'");
                 if (module.text == "collections") root.collections_imported = true;
@@ -737,7 +737,9 @@ private:
                 result->kind=name().text;
             }
             if(result->kind=="linearalgebraml" && accept(".")){result->unit="linearalgebraml";result->kind=name().text;}
-            if(result->kind=="graphwpf" && accept(".")){result->unit="graphwpf";result->kind=name().text;}
+            if((result->kind=="graphwpf" || result->kind=="graph3d") && accept(".")){
+                result->unit=result->kind;result->kind=name().text;
+            }
             if(result->kind=="metricsabc" && accept(".")){result->unit="metricsabc";result->kind=name().text;}
             if (result->kind=="pabcsystem" && is(".") && [&]{
                 auto probe=lexer_;
@@ -3173,6 +3175,129 @@ private:
             coordinate->local=n;
             call.arguments.push_back(std::move(coordinate));
         }
+    }
+
+    enum class SpatialType { point, vector, size };
+
+    Type graph_spatial_type(SpatialType kind,SourceLocation location){
+        const auto index=static_cast<std::size_t>(kind);
+        auto& slot=graph_spatial_types_[index];
+        if(slot)return *slot;
+        if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+        constexpr std::string_view names[]{"Point3D","Vector3D","Size3D"};
+        constexpr std::string_view keys[]{"$graph3d_point","$graph3d_vector","$graph3d_size"};
+        slot=static_cast<Type>(64+module_.types.size());
+        TypeInfo shape{std::string(keys[index]),CompoundKind::record,Type::invalid,
+            {{"x",Type::real},{"y",Type::real},{"z",Type::real}}};
+        shape.display_name="System.Windows.Media.Media3D."+std::string(names[index]);
+        module_.types.push_back(std::move(shape));
+        return *slot;
+    }
+
+    bool graph3d_namespace(const SyntaxExpr& source)const{
+        return source.kind==SyntaxExprKind::name && source.token.text=="graph3d" &&
+            imported_units_.contains("graph3d") && !metrics_shadowed(source.token);
+    }
+
+    std::unique_ptr<hir::Expr> graph_spatial_call(SpatialType kind,
+        std::vector<std::unique_ptr<hir::Expr>> coordinates,SourceLocation location){
+        auto value=std::make_unique<hir::Expr>();
+        value->kind=hir::ExprKind::user_call;value->type=graph_spatial_type(kind,location);value->location=location;
+        auto& factory=graph_spatial_factories_[static_cast<std::size_t>(kind)];
+        value->local=graph_helper(factory,value->type,add_graph_spatial_factory,location);
+        value->arguments=std::move(coordinates);
+        return value;
+    }
+
+    std::unique_ptr<hir::Expr> make_graph_spatial(const SyntaxExpr& source,SpatialType kind){
+        const auto location=source.token.location;
+        if(source.arguments.size()!=3 || !source.type_arguments.empty())
+            throw Error("E_TYPE",location,"A Graph3D value requires three coordinates",
+                "Значение Graph3D требует три координаты");
+        std::vector<std::unique_ptr<hir::Expr>> coordinates;
+        for(const auto& argument:source.arguments)
+            coordinates.push_back(convert(expression(*argument,Type::real),Type::real));
+        return graph_spatial_call(kind,std::move(coordinates),location);
+    }
+
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_graph_spatial_expression(const SyntaxExpr& source){
+        if(!imported_units_.contains("graph3d"))return {};
+        const bool global=source.kind==SyntaxExprKind::call && !metrics_shadowed(source.token);
+        const bool qualified=source.kind==SyntaxExprKind::member_call && source.left && graph3d_namespace(*source.left);
+        if(!global && !qualified)return {};
+        if(source.token.text=="p3d")return make_graph_spatial(source,SpatialType::point);
+        if(source.token.text=="v3d")return make_graph_spatial(source,SpatialType::vector);
+        if(source.token.text=="sz3d")return make_graph_spatial(source,SpatialType::size);
+        return {};
+    }
+
+    bool is_spatial(Type type,SpatialType kind)const{
+        const auto& slot=graph_spatial_types_[static_cast<std::size_t>(kind)];
+        return slot && type==*slot;
+    }
+
+    std::unique_ptr<hir::Expr> graph_spatial_component(std::unique_ptr<hir::Expr> value,
+        std::size_t index,SourceLocation location){
+        auto field=std::make_unique<hir::Expr>();
+        field->kind=hir::ExprKind::field;
+        field->type=Type::real;
+        field->location=location;
+        field->local=index;
+        field->left=std::move(value);
+        return field;
+    }
+
+    std::unique_ptr<hir::Expr> graph_spatial_binary(hir::Expr& source){
+        const bool left_point=is_spatial(source.left->type,SpatialType::point);
+        const bool right_point=is_spatial(source.right->type,SpatialType::point);
+        const bool left_vector=is_spatial(source.left->type,SpatialType::vector);
+        const bool right_vector=is_spatial(source.right->type,SpatialType::vector);
+        const auto& op=source.operation;
+        const bool point_result=(left_point && right_vector && (op=="+" || op=="-")) ||
+            (left_vector && right_point && op=="+");
+        const bool vector_result=(left_vector && right_vector && (op=="+" || op=="-")) ||
+            (left_point && right_point && op=="-");
+        const bool scale_right=left_vector && can_widen(source.right->type,Type::real) && (op=="*" || op=="/");
+        const bool scale_left=right_vector && can_widen(source.left->type,Type::real) && op=="*";
+        if(!point_result && !vector_result && !scale_right && !scale_left)return {};
+
+        if(scale_left)source.left=convert(std::move(source.left),Type::real);
+        if(scale_right)source.right=convert(std::move(source.right),Type::real);
+        auto left=cache_argument(std::move(source.left));
+        auto right=cache_argument(std::move(source.right));
+        const auto left_slot=left->local,right_slot=right->local;
+        const auto location=source.location;
+        std::vector<std::unique_ptr<hir::Expr>> coordinates;
+        for(std::size_t index=0;index<3;++index){
+            auto a=index==0 ? std::move(left) : cached_read(left_slot,location);
+            auto b=index==0 ? std::move(right) : cached_read(right_slot,location);
+            auto item=std::make_unique<hir::Expr>();
+            item->kind=hir::ExprKind::binary;
+            item->type=Type::real;
+            item->operation=op;
+            item->location=location;
+            item->left=scale_left ? std::move(a) : graph_spatial_component(std::move(a),index,location);
+            item->right=scale_right ? std::move(b) : graph_spatial_component(std::move(b),index,location);
+            coordinates.push_back(std::move(item));
+        }
+        return graph_spatial_call(point_result ? SpatialType::point : SpatialType::vector,std::move(coordinates),location);
+    }
+
+    std::unique_ptr<hir::Expr> graph_spatial_member(hir::Expr& receiver,const SyntaxExpr& source){
+        if(!is_spatial(receiver.left->type,SpatialType::vector) ||
+            (source.token.text!="length" && source.token.text!="lengthsquared"))return {};
+        if(!source.arguments.empty() || !source.type_arguments.empty())
+            throw Error("E_TYPE",receiver.location,"Vector length takes no arguments",
+                "Длина вектора не принимает аргументов");
+        auto value=cache_argument(std::move(receiver.left));
+        const auto slot=value->local;
+        auto result=std::make_unique<hir::Expr>();
+        result->kind=hir::ExprKind::call;result->location=receiver.location;
+        for(std::size_t n=0;n<3;++n)
+            result->arguments.push_back(graph_spatial_component(
+                n==0 ? std::move(value) : cached_read(slot,result->location),n,result->location));
+        bind_builtin(*result,source.token.text=="length" ? "$graph3d_length" : "$graph3d_length_squared","graph3d");
+        return result;
     }
 
     bool graph_owner(const SyntaxExpr& syntax,std::string_view name)const{
@@ -6718,6 +6843,11 @@ private:
             if(syntax.unit=="sf")throw Error("E_TYPE",syntax.token.location,"Unknown SF type","Неизвестный тип модуля SF");
         }
         if(syntax.named && (syntax.kind=="averaging" || syntax.kind=="matrixnormalization") && (syntax.unit.empty() || syntax.unit=="metricsabc") && imported_units_.contains("metricsabc"))return metrics_enum_type(syntax.kind,syntax.token.location);
+        if(syntax.named && imported_units_.contains("graph3d")
+            && (syntax.unit=="graph3d" || (syntax.unit.empty() && !aliases_.contains(syntax.kind)))){
+            if(syntax.kind=="point3d")return graph_spatial_type(SpatialType::point,syntax.token.location);
+            if(syntax.kind=="vector3d")return graph_spatial_type(SpatialType::vector,syntax.token.location);
+        }
         if(syntax.named && (syntax.kind=="point" || syntax.kind=="gpoint")
             && (syntax.unit=="graphwpf" || (syntax.unit.empty() && !aliases_.contains(syntax.kind)))
             && imported_units_.contains("graphwpf"))return graph_point_type(syntax.token.location);
@@ -8196,6 +8326,10 @@ private:
         do {
  {
             auto type = resolve_type(*source.constructed);
+            if(!source.array_construction && !source.arguments.empty()){
+                if(is_spatial(type,SpatialType::point))return make_graph_spatial(source,SpatialType::point);
+                if(is_spatial(type,SpatialType::vector))return make_graph_spatial(source,SpatialType::vector);
+            }
             if(!source.array_construction && graph_point_type_ && type==*graph_point_type_ && !source.arguments.empty())
                 return make_graph_point(source);
             if(!source.array_construction && compound(type) && info(type,result->location).kind==CompoundKind::tuple){
@@ -8500,6 +8634,8 @@ private:
         while((base->kind==SyntaxExprKind::field || base->kind==SyntaxExprKind::member_call) && base->left){
             if(!base->type_arguments.empty())break;
             if(graph_style_member(*base) || graph_center(*base) || graph_palette_owner(*base->left))break;
+            if(graph3d_namespace(*base->left) &&
+                (base->token.text=="p3d" || base->token.text=="v3d" || base->token.text=="sz3d"))break;
             if(imported_units_.contains("graphwpf") && base->token.text=="pnt"
                 && graph_owner(*base->left,"graphwpf"))break;
             if(linear_algebra_cast_owner(*base)!=Type::invalid)break;
@@ -9832,6 +9968,7 @@ private:
             if (auto offset=bind_offset_member(*result,source)) return offset;
             if (auto sql=bind_sql_member(*result,source)) return sql;
             if (auto complex=bind_complex_member(*result,source)) return complex;
+            if (auto spatial=graph_spatial_member(*result,source)) return spatial;
             if (auto builder=bind_string_builder_member(*result,source)) return builder;
             if(bind_encoding_member(*result,source))break;
             if(binary(receiver)){
@@ -10769,6 +10906,7 @@ private:
         // Binary trees recurse through a small frame instead of expression_impl.
         if(source.kind==SyntaxExprKind::binary && source.type_arguments.empty() && !initializer_array(expected))return bind_binary_expression(source);
         if(auto graph=bind_graph_expression(source))return graph;
+        if(auto spatial=bind_graph_spatial_expression(source))return spatial;
         if(auto value=bind_metrics_enum(source))return value;
         if(auto metric=bind_metrics_regression(source,expected))return metric;
         if(!initializer_array(expected))if(auto confusion=bind_confusion_cast(source))return confusion;
@@ -11105,6 +11243,7 @@ private:
             if (is_date_offset(left)||is_date_offset(right)) return bind_offset_binary(*result);
             if (is_calendar(left)||is_calendar(right)) return bind_calendar_binary(*result);
             if (is_complex(left)||is_complex(right)) return bind_complex_binary(*result,is_complex(left)?left:right);
+            if(imported_units_.contains("graph3d"))if(auto spatial=graph_spatial_binary(*result))return spatial;
             if (op=="**") {
                 if (left!=Type::big_integer) result->left=convert(std::move(result->left),Type::real);
                 result->kind=hir::ExprKind::call;
@@ -15581,6 +15720,8 @@ private:
     std::optional<Type> vector_type_;
     std::optional<Type> matrix_type_;
     std::optional<Type> graph_color_type_,graph_point_type_;
+    std::array<std::optional<Type>,3> graph_spatial_types_{};
+    std::array<std::optional<std::size_t>,3> graph_spatial_factories_{};
     std::optional<std::size_t> graph_color_factory_,graph_color_packer_,graph_point_factory_;
     std::optional<Type> confusion_type_;
     bool confusion_binding_ready_=false;

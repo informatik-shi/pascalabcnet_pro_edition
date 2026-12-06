@@ -511,6 +511,9 @@ if(BUILD_TESTING)
         target_compile_options(abc_graph_wpf_tests PRIVATE /utf-8)
     endif()
     add_test(NAME graph_wpf_commands COMMAND abc_graph_wpf_tests)
+    add_test(NAME graph3d_spatial_compatibility COMMAND ${CMAKE_COMMAND}
+        "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+        -DABC_FIXTURE_NAME=graph3d-spatial-compat -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdlib.cmake")
     add_executable(abc_class_property_text_tests tests/class_property_text_tests.cpp)
     target_link_libraries(abc_class_property_text_tests PRIVATE abc_core)
     if(MSVC)

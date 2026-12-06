@@ -943,7 +943,8 @@
     {
       "name": "Graph3D",
       "source": "bin/Lib/Graph3D.pas",
-      "status": "pending"
+      "status": "partial",
+      "notes": "P3D, V3D and Sz3D create native coordinate records. Point3D and Vector3D aliases and constructors, point/vector addition and subtraction, scalar vector scaling, Length and LengthSquared are checked against the original. The fixture checks one evaluation per operand. Scene objects, materials, camera and rendering are pending."
     },
     {
       "name": "GraphABC",

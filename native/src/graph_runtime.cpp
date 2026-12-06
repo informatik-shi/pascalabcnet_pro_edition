@@ -128,6 +128,17 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
         return static_cast<std::uint8_t>(color>>(24-8*channel));
     }
 
+    if(name=="$graph3d_dimension"){
+        const auto size=std::get<double>(arguments[0]);
+        if(size<0)throw Error("E_RANGE",location,"Graph3D size coordinates must be nonnegative",
+            "Размеры Graph3D должны быть неотрицательными");
+        return size;
+    }
+    if(name=="$graph3d_length" || name=="$graph3d_length_squared"){
+        const auto x=std::get<double>(arguments[0]),y=std::get<double>(arguments[1]),z=std::get<double>(arguments[2]);
+        const auto squared=x*x+y*y+z*z;
+        return name=="$graph3d_length" ? std::sqrt(squared) : squared;
+    }
     require_graph_host(options,location);
 
     if(name.starts_with("$turtle_")){
