@@ -1,4 +1,5 @@
 #include "theme.hpp"
+#include "../runtime_log.hpp"
 #include <QApplication>
 #include <QAction>
 #include <QCloseEvent>
@@ -6,6 +7,8 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QDir>
+#include <QDesktopServices>
+#include <QUrl>
 #include <QFontDatabase>
 #include <QLineEdit>
 #include <QMainWindow>
@@ -25,8 +28,16 @@
 #include <QToolBar>
 #include <QVBoxLayout>
 #include <memory>
+#include <cstdio>
+#include <stdexcept>
 
 namespace {
+void qt_message(QtMsgType type,const QMessageLogContext& context,const QString& message){
+    const auto text=message.toUtf8();abc::runtime_log::record("Qt message type="+std::to_string(static_cast<int>(type))+" "+text.toStdString());
+    if(type==QtFatalMsg)abc::runtime_log::critical("FATAL Qt: "+text.toStdString());
+    if(context.file)abc::runtime_log::record(std::string(context.file)+":"+std::to_string(context.line));
+    std::fwrite(text.constData(),1,static_cast<std::size_t>(text.size()),stderr);std::fwrite("\n",1,1,stderr);
+}
 const QString example = QStringLiteral(
     "begin\n  var число: integer;\n  Write('Введите число: ');\n  Readln(число);\n"
     "  Writeln('Результат: ', число * 2);\nend.\n");
@@ -112,7 +123,12 @@ public:
         toolbar->addSeparator();
         check_ = toolbar->addAction(QStringLiteral("Проверить"), this, [this] { start("check"); });
         run_ = toolbar->addAction(QStringLiteral("Запустить"), this, [this] { start("run"); });
-        stop_ = toolbar->addAction(QStringLiteral("Остановить"), this, [this] { process_.kill(); });
+        stop_ = toolbar->addAction(QStringLiteral("Остановить"), this, [this] { abc::runtime_log::record("User requested program stop");process_.kill(); });
+        toolbar->addAction(QStringLiteral("Журналы"), this, [this] {
+            const auto directory=abc::runtime_log::directory();
+            if(directory.empty()){QMessageBox::warning(this,QStringLiteral("Журналы"),QStringLiteral("Не удалось создать журнал диагностики"));return;}
+            const auto text=abc::runtime_log::utf8(directory);QDesktopServices::openUrl(QUrl::fromLocalFile(QString::fromUtf8(text.c_str())));
+        });
         toolbar->addSeparator();
         toolbar->addAction(QStringLiteral("О проекте"), this, [this] {
             QMessageBox::about(this, QStringLiteral("ABC Native"), QStringLiteral(
@@ -163,6 +179,7 @@ public:
             if (smoke_) { if (!runtime_error_) process_.write("21\n"); process_.closeWriteChannel(); }
         });
         connect(&process_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+            abc::runtime_log::record("Runner process error="+std::to_string(static_cast<int>(error))+" "+process_.errorString().toUtf8().toStdString());
             if (error == QProcess::FailedToStart) {
                 append(QStringLiteral("Не удалось запустить ядро: ") + process_.errorString());
                 running(false);
@@ -170,6 +187,7 @@ public:
             }
         });
         connect(&process_, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+            abc::runtime_log::record("Runner finished code="+std::to_string(code)+" status="+std::to_string(static_cast<int>(status)));
             append(stdout_decoder_(process_.readAllStandardOutput()));
             readErrors();
             if (!stderr_pending_.isEmpty()) { append(displayError(stderr_pending_), true); stderr_pending_.clear(); }
@@ -216,7 +234,9 @@ private:
         return text;
     }
     void readErrors() {
-        stderr_pending_ += stderr_decoder_(process_.readAllStandardError());
+        const QString text=stderr_decoder_(process_.readAllStandardError());
+        if(!text.isEmpty())abc::runtime_log::record("Runner stderr: "+text.toUtf8().toStdString());
+        stderr_pending_ += text;
         qsizetype newline;
         while ((newline = stderr_pending_.indexOf('\n')) >= 0) {
             append(displayError(stderr_pending_.left(newline + 1)), true);
@@ -237,6 +257,7 @@ private:
         QSaveFile file(target);
         const auto data = editor_->toPlainText().toUtf8();
         if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit()) {
+            abc::runtime_log::record("Save failure: "+target.toUtf8().toStdString()+" "+file.errorString().toUtf8().toStdString());
             QMessageBox::warning(this, QStringLiteral("Сохранение"), file.errorString()); return false;
         }
         filename_ = target; editor_->document()->setModified(false); return true;
@@ -247,6 +268,7 @@ private:
         if (target.isEmpty()) return;
         QFile file(target);
         if (!file.open(QIODevice::ReadOnly) || file.size() > 1'048'576) {
+            abc::runtime_log::record("Open failure: "+target.toUtf8().toStdString()+" size="+std::to_string(file.size())+" "+file.errorString().toUtf8().toStdString());
             QMessageBox::warning(this, QStringLiteral("Открытие"), QStringLiteral("Файл недоступен или превышает 1 МиБ")); return;
         }
         QStringDecoder decoder(QStringDecoder::Utf8);
@@ -260,10 +282,12 @@ private:
     }
     void start(const QString& command) {
         if (process_.state() != QProcess::NotRunning) return;
+        abc::runtime_log::record("IDE command="+command.toStdString()+" source="+filename_.toUtf8().toStdString());
         snapshot_ = std::make_unique<QTemporaryDir>();
         QFile source(snapshot_->filePath("program.pas"));
         const auto data = editor_->toPlainText().toUtf8();
         if (!snapshot_->isValid() || !source.open(QIODevice::WriteOnly) || source.write(data) != data.size()) {
+            abc::runtime_log::record("Snapshot failure: "+snapshot_->errorString().toUtf8().toStdString()+" "+source.errorString().toUtf8().toStdString());
             QMessageBox::warning(this, QStringLiteral("Запуск"), QStringLiteral("Не удалось сохранить снимок программы"));
             if (smoke_) QApplication::exit(1);
             return;
@@ -292,7 +316,12 @@ private:
 } // namespace
 
 int main(int argc, char** argv) {
+    abc::runtime_log::initialize("ide");qInstallMessageHandler(qt_message);
+    abc::runtime_log::record(std::string("Qt runtime version=")+qVersion());
+    try {
+    for(int n=1;n<argc;++n){const std::string_view value=argv[n];if(value=="--diagnostics-test-error")throw std::runtime_error("Native IDE diagnostics test exception");if(value=="--diagnostics-test-fatal")qFatal("Native IDE diagnostics fatal test");}
     QApplication app(argc, argv);
+    for(int n=1;n<argc;++n)if(std::string_view(argv[n])=="--diagnostics-test-qt-fault")abc::runtime_log::test_fault();
     app.setApplicationName("ABC Native Qt");
     applyNightTheme(app);
     QString screenshot;
@@ -301,5 +330,7 @@ int main(int argc, char** argv) {
     if (screenshot_index >= 0 && screenshot_index + 1 < arguments.size()) screenshot = arguments[screenshot_index + 1];
     Window window(arguments.contains("--smoke-test"), arguments.contains("--smoke-runtime-error"), screenshot,arguments.contains("--smoke-type-properties"));
     window.show();
-    return app.exec();
+    const auto code=app.exec();abc::runtime_log::record("IDE exit code="+std::to_string(code));return code;
+    }catch(const std::exception& error){abc::runtime_log::critical(std::string("IDE exception: ")+error.what());return 1;}
+    catch(...){abc::runtime_log::critical("IDE non-standard exception");return 1;}
 }

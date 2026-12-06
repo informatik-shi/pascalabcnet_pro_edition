@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -69,6 +70,8 @@ def main():
             env = os.environ.copy()
             windows = env.get("SystemRoot", r"C:\Windows")
             env["PATH"] = str(Path(windows) / "System32") + os.pathsep + windows
+            env["ABC_NATIVE_LOG_DIR"] = str(folder / "diagnostic-logs")
+            env["ABC_NATIVE_NO_ERROR_DIALOG"] = "1"
             for key in ["TCL_LIBRARY", "TK_LIBRARY", "TCLLIBPATH", "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH", "QT_QPA_PLATFORM", "PYTHONPATH"]:
                 env.pop(key, None)
             startup = {}
@@ -92,6 +95,29 @@ def main():
                                      cwd=folder, env=env, capture_output=True, timeout=20, **startup)
                 if gui.returncode:
                     raise RuntimeError(f"Qt snapshot type identity failed: {gui.returncode}, {gui.stderr!r}")
+                bootstrap = folder / "bin" / "abc-launch.exe"
+                if not bootstrap.is_file() or "abc-launch.exe" not in (folder / "Launch.cmd").read_text(encoding="ascii"):
+                    raise RuntimeError("The portable launcher is missing")
+                boot = subprocess.run([str(bootstrap), "--smoke-runtime-error", "-platform", "offscreen"],
+                                      cwd=folder, env=env, capture_output=True, timeout=20, **startup)
+                if boot.returncode:
+                    raise RuntimeError(f"The portable bootstrap failed: {boot.returncode}")
+                logs = "\n".join(p.read_text(encoding="utf-8") for p in (folder / "diagnostic-logs").glob("*.log"))
+                for expected in ["Qt runtime version=", "Runner finished code=1", "EN: Division by zero", "RU: Деление на ноль", "Editor exited code=0"]:
+                    if expected not in logs:
+                        raise RuntimeError(f"Portable file logs are missing: {expected}")
+                # This editor has no adjacent Qt/CRT DLLs and PATH contains only Windows.
+                # Its failure happens before main(), so only the static bootstrap can log it.
+                isolated = folder / "missing-dll" / "bin"
+                isolated.mkdir(parents=True)
+                shutil.copy2(bootstrap, isolated / bootstrap.name)
+                shutil.copy2(folder / "bin" / editor, isolated / editor)
+                isolated_env = dict(env, ABC_NATIVE_LOG_DIR=str(folder / "missing-dll" / "logs"))
+                boot = subprocess.run([str(isolated / bootstrap.name)], cwd=isolated.parent,
+                                      env=isolated_env, capture_output=True, timeout=15, **startup)
+                missing_logs = "\n".join(p.read_text(encoding="utf-8") for p in (folder / "missing-dll" / "logs").glob("*.log"))
+                if not boot.returncode or "Editor exited code=3221225781" not in missing_logs:
+                    raise RuntimeError(f"Missing-DLL startup was not diagnosed: {boot.returncode}, {missing_logs!r}")
             runner = str(folder / "bin" / "abc.exe")
             console = subprocess.run([runner, "run", str(folder / "examples" / "console-input.pas")],
                                      input="7 8 tail\n1 2 3 rest\n", text=True, encoding="utf-8",
@@ -2256,6 +2282,9 @@ def main():
             results[-1]["native_type_descriptors_names_nil_and_bilingual_errors"] = "passed"
             results[-1]["native_set_literals_empty_ranges_and_bilingual_errors"] = "passed"
             results[-1]["typed_print_extensions_streaming_and_set_mutation"] = "passed"
+            if name == "Qt":
+                results[-1]["native_file_logs_and_static_bootstrap"] = "passed"
+                results[-1]["pre_main_missing_dll_diagnostic"] = "passed"
     print(json.dumps(results, ensure_ascii=False, indent=2))
 
 

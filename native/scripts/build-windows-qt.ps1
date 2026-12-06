@@ -22,11 +22,14 @@ Invoke-BuildTool $cmakeCommand @('-S', $nativeRoot, '-B', $buildDir,
 Invoke-BuildTool $cmakeCommand @('--build', $buildDir, '--config', 'Release', '--parallel', '6')
 Invoke-BuildTool $ctestCommand @('--test-dir', $buildDir, '-C', 'Release', '--output-on-failure')
 Invoke-BuildTool $cmakeCommand @('--install', $buildDir, '--config', 'Release', '--prefix', $packageDir)
-Set-Content -LiteralPath (Join-Path $packageDir 'Launch.cmd') -Encoding ascii -Value "@echo off`r`nstart `"`" `"%~dp0bin\abc-ide.exe`"`r`n"
+Set-Content -LiteralPath (Join-Path $packageDir 'Launch.cmd') -Encoding ascii -Value "@echo off`r`nstart `"`" `"%~dp0bin\abc-launch.exe`"`r`n"
 $startText = @"
 ABC Native — Qt — экспериментальная версия
 
 Распакуйте архив целиком и запустите Launch.cmd.
+Журналы сохраняются в %LOCALAPPDATA%\ABC-Native\logs; если папка недоступна — во временной папке ABC-Native\logs.
+Кнопка «Журналы» в редакторе открывает папку отчётов. Для диагностики пришлите последние .log-файлы.
+Launch.cmd использует отдельный нативный загрузчик: он записывает код Windows даже при отсутствии DLL редактора.
 Ночная тема включена по умолчанию.
 F8 — проверить программу. F9 — запустить.
 Когда программа ждёт Read/Readln, введите значение в строке под консолью и нажмите Enter.

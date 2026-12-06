@@ -2,6 +2,7 @@
 #include "environment.hpp"
 #include "file_encoding.hpp"
 #include "type_names.hpp"
+#include "runtime_log.hpp"
 #ifdef ABC_QT_MESSAGE_HOST
 #include "ide/message_dialog.hpp"
 #endif
@@ -18,10 +19,19 @@
 
 namespace {
 int command_error(std::string_view filename,std::string code,std::string english,std::string russian) {
-    std::cerr << abc::format_diagnostic(abc::Error(std::move(code),{},std::move(english),std::move(russian)),filename);
+    const auto diagnostic=abc::format_diagnostic(abc::Error(std::move(code),{},std::move(english),std::move(russian)),filename);
+    abc::runtime_log::record(diagnostic);std::cerr << diagnostic;
     return 2;
 }
 int cli(const std::vector<std::string>& arguments,const std::vector<std::u16string>& raw = {}) {
+    if(arguments.size()>=2)abc::runtime_log::record("Command: "+arguments[1]);
+    if(arguments.size()>=3)abc::runtime_log::record("Source: "+arguments[2]);
+    if(arguments.size()==2 && arguments[1]=="--diagnostics-test-error")throw std::runtime_error("Native diagnostics test exception");
+    if(arguments.size()==2 && arguments[1]=="--diagnostics-test-fault")abc::runtime_log::test_fault();
+    if(arguments.size()==2 && arguments[1]=="--diagnostics-test-log-limit"){
+        const std::string message(4096,'x');for(int n=0;n<400;++n)abc::runtime_log::record(message);
+        throw std::runtime_error("Native diagnostics failure after log limit");
+    }
     if (arguments.size() == 2 && arguments[1] == "--version") {
         std::cout << "ABC Native 0.1.0-dev (Pascal prototype)\n";
         return 0;
@@ -78,7 +88,7 @@ int cli(const std::vector<std::string>& arguments,const std::vector<std::u16stri
         else std::cout << "OK: " << filename << '\n';
         return 0;
     } catch (const abc::Error& error) {
-        std::cerr << abc::format_diagnostic(error, filename);
+        const auto diagnostic=abc::format_diagnostic(error, filename);abc::runtime_log::record(diagnostic);std::cerr << diagnostic;
         return 1;
     } catch (const std::exception& error) {
         return command_error(filename,"E_LAUNCH",std::string("Startup error: ")+error.what(),std::string("Ошибка запуска: ")+error.what());
@@ -88,6 +98,8 @@ int cli(const std::vector<std::string>& arguments,const std::vector<std::u16stri
 
 #ifdef _WIN32
 int wmain(int argc, wchar_t** argv) {
+    abc::runtime_log::initialize("runner");
+    try {
     // Preserve explicit CRLF inside strings instead of the CRT producing CRCRLF.
     _setmode(_fileno(stdout),_O_BINARY);
     _setmode(_fileno(stdin),_O_BINARY); // ConsoleInput decodes UTF-8 and retains CR/LF itself.
@@ -99,10 +111,13 @@ int wmain(int argc, wchar_t** argv) {
         arguments.push_back(abc::to_utf8(value,true));
         raw.push_back(std::move(value));
     }
-    return cli(arguments,raw);
+    const auto code=cli(arguments,raw);abc::runtime_log::record("Exit code="+std::to_string(code));return code;
+    }catch(...){std::terminate();}
 }
 #else
 int main(int argc, char** argv) {
-    return cli({argv, argv + argc});
+    abc::runtime_log::initialize("runner");
+    try {const auto code=cli({argv, argv + argc});abc::runtime_log::record("Exit code="+std::to_string(code));return code;}
+    catch(...){std::terminate();}
 }
 #endif
