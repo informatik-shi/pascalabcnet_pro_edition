@@ -1220,7 +1220,7 @@ static void verify_body(const Program& program, const std::vector<Instruction>& 
             if ((output!=static_cast<std::size_t>(Type::unit) && output!=static_cast<std::size_t>(Type::boolean)
                 && output!=static_cast<std::size_t>(Type::integer) && output!=static_cast<std::size_t>(Type::int64)
                 && (output<64 || output>=64+program.types.size()))
-                || method>static_cast<std::size_t>(ArrayOperation::plot_change)
+                || method>static_cast<std::size_t>(ArrayOperation::graph_pixels)
                 || !array_operation_signature_valid(program,type,static_cast<Type>(output),static_cast<ArrayOperation>(method)))
                 invalid(instruction,"Invalid array operation signature");
             break;

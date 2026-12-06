@@ -373,6 +373,29 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
     case Kind::ellipse:
         painter.drawEllipse(QPointF(command.x,command.y),command.a,command.b);
         break;
+    case Kind::pixel_cells: {
+        const auto width=static_cast<int>(command.a),height=static_cast<int>(command.b);
+        painter.setPen(Qt::NoPen);
+        for(int x=0;x<width;++x){
+            for(int y=0;y<height;++y){
+                const auto color=command.pixels[static_cast<std::size_t>(y)*width+x];
+                painter.setBrush(QColor::fromRgba(color));
+                painter.drawRect(QRectF(command.x+x,command.y+y,1,1));
+            }
+        }
+        break;
+    }
+    case Kind::pixels: {
+        const auto width=static_cast<int>(command.a),height=static_cast<int>(command.b);
+        const QImage bitmap(reinterpret_cast<const uchar*>(command.pixels.data()),width,height,
+            static_cast<qsizetype>(width)*sizeof(std::uint32_t),QImage::Format_ARGB32);
+        if(bitmap.isNull())
+            throw Error("E_LIMIT",location,"Cannot render the GraphWPF bitmap region",
+                "Не удалось отрисовать участок изображения GraphWPF");
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.drawImage(QPointF(command.x,command.y),bitmap);
+        break;
+    }
     case Kind::image: {
         const auto& bitmap=load_image(command.text,location);
         const auto width=command.scaled ? command.a : bitmap.width();

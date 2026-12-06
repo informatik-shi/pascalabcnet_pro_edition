@@ -864,6 +864,54 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
     return std::int32_t{0};
 }
 
+void invoke_graph_pixels(Values& values,std::span<const Value> arguments,const ExecutionOptions& options){
+    const auto location=values.location;
+    require_graph_host(options,location);
+    GraphCommand command{GraphCommand::Kind::pixels};
+    command.x=finite_coordinate(std::get<double>(arguments[0]),location);
+    command.y=finite_coordinate(std::get<double>(arguments[1]),location);
+    const auto& source=std::get<std::shared_ptr<Aggregate>>(arguments[2]);
+    if(!source || source->nil)throw runtime_error(RuntimeError::nil_reference,location);
+    const auto left=std::get<std::int32_t>(arguments[3]),top=std::get<std::int32_t>(arguments[4]);
+    const bool region=std::get<bool>(arguments[7]);
+    const bool cells=std::get<bool>(arguments[8]);
+    const auto w=region ? std::get<std::int32_t>(arguments[5]) : static_cast<std::int32_t>(source->rows);
+    const auto h=region ? std::get<std::int32_t>(arguments[6]) : static_cast<std::int32_t>(source->columns);
+    if(cells && (w==0 || h==0))return;
+    if(w<=0 || h<=0)
+        throw Error("E_RANGE",location,"GraphWPF bitmap region dimensions must be positive",
+            "Размеры участка изображения GraphWPF должны быть положительными");
+    if(left<0 || top<0 || static_cast<std::uint64_t>(left)+w>source->rows ||
+        static_cast<std::uint64_t>(top)+h>source->columns)
+        throw runtime_error(RuntimeError::index_bounds,location);
+    const auto width=static_cast<std::size_t>(w),height=static_cast<std::size_t>(h);
+    const auto count=width*height;
+    if(count>options.instruction_limit)throw runtime_error(RuntimeError::instruction_limit,location);
+    if(count>values.remaining)throw runtime_error(RuntimeError::allocation_limit,location);
+    std::vector<std::uint32_t> pixels;
+    try{pixels.reserve(count);}
+    catch(const std::bad_alloc&){throw runtime_error(RuntimeError::allocation_limit,location);}
+    values.remaining-=count;
+    // The Pascal matrix is indexed as [x,y], while the bitmap is row-major.
+    for(std::size_t y=0;y<height;++y){
+        for(std::size_t x=0;x<width;++x){
+            if((pixels.size()&255U)==0 && options.cancelled && options.cancelled())
+                throw runtime_error(RuntimeError::cancelled,location);
+            const auto index=(static_cast<std::size_t>(left)+x)*source->columns+
+                static_cast<std::size_t>(top)+y;
+            const auto& color=std::get<std::shared_ptr<Aggregate>>(source->items[index]->value);
+            std::uint32_t argb=0;
+            for(const auto& channel:color->items)argb=(argb<<8)|std::get<std::uint8_t>(channel->value);
+            pixels.push_back(argb);
+        }
+    }
+    if(cells)command.kind=GraphCommand::Kind::pixel_cells;
+    command.a=w;
+    command.b=h;
+    command.pixels=pixels;
+    options.graph(command,location);
+}
+
 void invoke_graph_path(Values& values,std::span<const Value> arguments,const ExecutionOptions& options,
     const GraphState& state){
     const auto location=values.location;

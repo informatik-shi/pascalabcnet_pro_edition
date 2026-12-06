@@ -1,6 +1,7 @@
 #include "array_operations.hpp"
 #include "equality.hpp"
 #include "value_hash.hpp"
+#include <algorithm>
 #include <array>
 
 namespace abc {
@@ -19,6 +20,14 @@ bool array_operation_signature_valid(const Program& program,Type array,Type resu
         if(result!=(method==ArrayOperation::plot_change ? Type::unit : Type::int64) || !compound(array))return false;
         const auto& input=type_info(program,array);
         return input.kind==CompoundKind::array && input.rank==1 && input.element==Type::real;
+    }
+    if(method==ArrayOperation::graph_pixels){
+        if(result!=Type::unit || !compound(array))return false;
+        const auto& input=type_info(program,array);
+        if(input.kind!=CompoundKind::array || input.rank!=2 || !compound(input.element))return false;
+        const auto& color=type_info(program,input.element);
+        return color.kind==CompoundKind::record && color.name=="$graphwpf_color" && color.fields.size()==4 &&
+            std::all_of(color.fields.begin(),color.fields.end(),[](const auto& field){return field.type==Type::byte;});
     }
     if(method==ArrayOperation::graph_path){
         if(result!=Type::unit || !compound(array))return false;

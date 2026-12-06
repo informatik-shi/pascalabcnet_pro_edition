@@ -494,6 +494,43 @@ bool graph_wpf_lines_image(const QTemporaryDir& directory){
     return true;
 }
 
+bool graph_wpf_pixels_image(const QTemporaryDir& directory,const QByteArray& output){
+    const QImage image(directory.filePath("graph-wpf-pixels.png"));
+    if(output!="XYP|4|3\n" || image.size()!=QSize(160,100)){
+        std::cerr<<"GraphWPF DrawPixels dimensions or argument order differ\n";
+        return false;
+    }
+    const QColor crimson(220,20,60),green(34,139,34),orange(255,140,0),blue(100,149,237),
+        blended(127,127,255),purple(128,0,128);
+    if(image.pixelColor(10,12)!=crimson || image.pixelColor(13,12)!=green ||
+        image.pixelColor(11,13)!=orange || image.pixelColor(12,13)!=blue ||
+        image.pixelColor(11,14)!=blended || image.pixelColor(12,14)!=purple ||
+        image.pixelColor(13,14)!=Qt::white || image.pixelColor(30,40)!=orange ||
+        image.pixelColor(31,40)!=blue || image.pixelColor(30,41)!=blended ||
+        image.pixelColor(31,41)!=purple || image.pixelColor(32,41)!=Qt::white){
+        std::cerr<<"GraphWPF DrawPixels raster orientation, crop or alpha differs\n";
+        return false;
+    }
+    return true;
+}
+
+bool graph_wpf_set_pixels_image(const QTemporaryDir& directory,const QByteArray& output){
+    const QImage image(directory.filePath("graph-wpf-set-pixels.png"));
+    if(output!="00|01|10|11|\n" || image.size()!=QSize(160,100)){
+        std::cerr<<"GraphWPF SetPixels callback order or dimensions differ\n";
+        return false;
+    }
+    const QColor crimson(220,20,60),green(34,139,34),orange(255,140,0),blended(127,127,255);
+    if(image.pixelColor(50,60)!=crimson || image.pixelColor(51,60)!=green ||
+        image.pixelColor(50,61)!=orange || image.pixelColor(51,61)!=blended ||
+        image.pixelColor(60,70)!=Qt::white || image.pixelColor(63,73)!=Qt::white ||
+        image.pixelColor(80,85)!=QColor(128,0,128)){
+        std::cerr<<"GraphWPF SetPixels color or empty region differs\n";
+        return false;
+    }
+    return true;
+}
+
 bool plot_wpf_image(const QTemporaryDir& directory,const QByteArray& output){
     if(output!=QStringLiteral("Линейный график|4|4\n").toUtf8()){
         std::cerr<<"PlotWPF title or range differs\n"<<output.constData();
@@ -621,12 +658,14 @@ int main(int argc,char** argv){
     const bool coordinates=args.size()==4 && args[3]=="coordinates";
     const bool arrows=args.size()==4 && args[3]=="arrows";
     const bool lines=args.size()==4 && args[3]=="lines";
+    const bool pixels=args.size()==4 && args[3]=="pixels";
+    const bool pixel_cells=args.size()==4 && args[3]=="pixel-cells";
     const bool plot=args.size()==4 && args[3]=="plot";
     const bool markers=args.size()==4 && args[3]=="markers";
     const bool plot_series=args.size()==4 && args[3]=="plot-series";
     const bool plot_grid=args.size()==4 && args[3]=="plot-grid";
     if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d && !object3d && !cones3d &&
-        !rotations3d && !scale3d && !local_move3d && !camera3d && !triangle3d && !text && !drawtext && !rect && !coordinates && !arrows && !lines &&
+        !rotations3d && !scale3d && !local_move3d && !camera3d && !triangle3d && !text && !drawtext && !rect && !coordinates && !arrows && !lines && !pixels && !pixel_cells &&
         !plot && !markers && !plot_series && !plot_grid)
         return 1;
     QTemporaryDir directory;
@@ -679,6 +718,10 @@ int main(int argc,char** argv){
     if(arrows)
         return graph_wpf_arrows_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(lines)return graph_wpf_lines_image(directory) ? 0 : 1;
+    if(pixels)
+        return graph_wpf_pixels_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
+    if(pixel_cells)
+        return graph_wpf_set_pixels_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(plot)
         return plot_wpf_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(markers)
