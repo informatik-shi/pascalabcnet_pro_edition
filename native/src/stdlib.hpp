@@ -32,7 +32,8 @@ enum class Function {
     framework_float_parse, framework_float_try_parse, sf_remin, sf_remax, array_extrema_bounds, empty_sequence, minmax_params_count,
     system_tick_count,resolve_random_seed,vector_length,vector_values_nil,vector_format_value,
     ml_label_integer,ml_vector_nil,ml_vector_lengths,vector_integer_value,vector_slice_range,vector_nonempty,
-    vector_operator_lengths,vector_divisor,matrix_size,matrix_rows_empty,matrix_vector_nil,matrix_rows_match
+    vector_operator_lengths,vector_divisor,matrix_size,matrix_rows_empty,matrix_vector_nil,matrix_rows_match,
+    matrix_axis_index,matrix_row_slice_range
 };
 inline bool typed_utils_eval(Function function) {
     return function>=Function::eval_int && function<=Function::eval_string;

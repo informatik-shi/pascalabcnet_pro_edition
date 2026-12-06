@@ -607,6 +607,23 @@ int main(){
     error([]{(void)abc::compile("uses SF;begin var callback:()->integer:=SF.__InitModule__;end.");},"E_TYPE");
     error([]{(void)abc::compile("begin EncodeLabels(Arr('aa'));end.");},"E_NAME");
     error([]{(void)abc::compile("begin IntsToLabels(Arr(1));end.");},"E_NAME");
+    for(const auto call:{"RowToArray(-1)","Row(2)","Col(3)","GetRow(-1)","GetCol(3)"})
+        error([&]{run("uses LinearAlgebraML;begin var value:=new Matrix(2,3);value."+std::string(call)+";end.");},"E_RANGE");
+    for(const auto call:{"RowToArray(0)","Row(0)","Col(0)","GetRow(0)","GetCol(0)","Head(0)","RowSlice(-1,0)","RowSlice(0,-1)","RowSlice(0,0)"})
+        error([&]{run("uses LinearAlgebraML;begin var value:Matrix;value."+std::string(call)+";end.");},"E_NIL");
+    for(const auto call:{"Head(-1)","Head(3)","RowSlice(-1,0)","RowSlice(0,-1)","RowSlice(1,2)"})
+        error([&]{run("uses LinearAlgebraML;begin var value:=new Matrix(2,3);value."+std::string(call)+";end.");},"E_ARGUMENT");
+    error([]{run("uses LinearAlgebraML;begin var value:=new Matrix(2,3);value.RowSlice(MaxInt,1);end.");},"E_BOUNDS");
+    for(const auto call:{"Row()","Col(1,2)","GetRow('bad')","GetCol(1,2)","Head(1,2)","RowSlice(1)"})
+        error([&]{(void)abc::compile("uses LinearAlgebraML;begin var value:=new Matrix(2,3);value."+std::string(call)+";end.");},"E_TYPE");
+    for(const auto call:{"GetRow(0)","GetCol(0)","Head(1)","RowSlice(0,1)"})for(bool cancelled:{false,true}){
+        const auto program=abc::compile("uses LinearAlgebraML;begin var value:=new Matrix(100,100);Write('R');value."+std::string(call)+";end.");
+        abc::ExecutionOptions options;options.instruction_limit=cancelled ? 10000 : 400;std::istringstream input;std::ostringstream output;std::size_t polls=0;
+        if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=80;};
+        error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","Matrix line and slice copying must retain cancellation and instruction limits");
+    }
+    try{run("uses LinearAlgebraML;begin\nvar value:=new Matrix(2,3);\nvar row:integer->Vector:=value.GetRow;\nrow(-1);end.");check(false,"Expected saved Matrix row failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_RANGE" && failure.location.line==4 && std::string(failure.what())=="Row index -1 out of range [0..2)" && failure.russian=="Индекс строки -1 вне диапазона [0..2)","Saved Matrix line methods must retain exact bilingual bounds and the external source site");}
     {
         const std::string prefix="uses LinearAlgebraML;type RealRow=array of real;IntRow=array of integer;begin var realMissing:array of RealRow;var integerMissing:array of IntRow;var rectangularMissing:array[,] of real;var vectorsMissing:array of Vector;";
         for(const auto source:{"realMissing","integerMissing","rectangularMissing","vectorsMissing","new IntRow[1]"})error([&]{run(prefix+"var result:Matrix:="+source+";end.");},"E_ARGUMENT");

@@ -2900,7 +2900,7 @@ private:
     void prepare_matrix_binding(SourceLocation location){
         if(!source_signatures_ready_ || matrix_binding_ready_)return;matrix_binding_ready_=true;
         const auto vector=vector_type(location),reals=sequence_type(CompoundKind::array,Type::real),vectors=sequence_type(CompoundKind::array,vector),matrix=sequence_type(CompoundKind::array,Type::real,2);
-        const MatrixLibraryTypes types{matrix,reals,vector,vectors,sequence_type(CompoundKind::array,reals),sequence_type(CompoundKind::array,sequence_type(CompoundKind::array,Type::integer))};
+        const MatrixLibraryTypes types{matrix,reals,vector,vectors,sequence_type(CompoundKind::array,reals),sequence_type(CompoundKind::array,sequence_type(CompoundKind::array,Type::integer)),class_constructor_overloads_.at(vector)[0]};
         const auto first=module_.locals.size();auto binding=make_matrix_binding(module_,*matrix_type_,types,location);const auto owner=binding.owner;matrix_conversions_=std::move(binding.conversions);
         for(auto n=first;n<module_.locals.size();++n)if(!module_.locals[n].global)lambda_locals_.insert(n);
         class_constructors_[owner]=binding.constructors[0];class_constructor_overloads_[owner]=binding.constructors;

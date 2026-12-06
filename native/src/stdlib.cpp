@@ -385,6 +385,8 @@ std::span<const Signature> signatures() {
         add("$matrix_rows_empty",{},Type::unit,Function::matrix_rows_empty);
         add("$matrix_vector_nil",{},Type::unit,Function::matrix_vector_nil);
         add("$matrix_rows_match",{Type::integer,Type::integer},Type::unit,Function::matrix_rows_match);
+        add("$matrix_axis_index",{Type::integer,Type::integer,Type::boolean},Type::unit,Function::matrix_axis_index);
+        add("$matrix_row_slice_range",{Type::integer,Type::integer,Type::integer},Type::unit,Function::matrix_row_slice_range);
         return entries;
     }();
     return catalog;
@@ -485,6 +487,11 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::matrix_axis_index){
+        const auto index=std::get<std::int32_t>(arguments[0]),length=std::get<std::int32_t>(arguments[1]);const bool column=std::get<bool>(arguments[2]);
+        if(index<0 || index>=length){const auto details=std::to_string(index)+" out of range [0.."+std::to_string(length)+")";throw Error("E_RANGE",location,std::string(column ? "Column index " : "Row index ")+details,std::string(column ? "Индекс столбца " : "Индекс строки ")+std::to_string(index)+" вне диапазона [0.."+std::to_string(length)+")");}
+        return std::int32_t{0};
+    }
     if(function==Function::matrix_size){if(std::get<std::int32_t>(arguments[0])<0 || std::get<std::int32_t>(arguments[1])<0)throw Error("E_RANGE",location,"Matrix size must be non-negative","Размеры матрицы должны быть неотрицательными");return std::int32_t{0};}
     if(function==Function::matrix_rows_empty)throw Error("E_ARGUMENT",location,"values cannot be empty","values не может быть пустым");
     if(function==Function::matrix_vector_nil)throw Error("E_ARGUMENT",location,"vector cannot be nil","Вектор не может быть nil");
@@ -507,13 +514,13 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
         }
         return integer;
     }
-    if(function==Function::vector_slice_range){
+    if(function==Function::vector_slice_range || function==Function::matrix_row_slice_range){
         const auto start=std::get<std::int32_t>(arguments[0]),count=std::get<std::int32_t>(arguments[1]),length=std::get<std::int32_t>(arguments[2]);
         if(start<0)throw Error("E_ARGUMENT",location,"Start index must be non-negative","Начальный индекс не может быть отрицательным");
         if(count<0)throw Error("E_ARGUMENT",location,"Count must be non-negative","Количество элементов не может быть отрицательным");
         // The original unit adds Int32 indices without overflow checking.
         const auto end=std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(start)+static_cast<std::uint32_t>(count));
-        if(end>length){const auto details="start="+std::to_string(start)+", count="+std::to_string(count)+", length="+std::to_string(length);throw Error("E_ARGUMENT",location,"Vector slice out of range: "+details,"Срез вектора выходит за границы: "+details);}
+        if(end>length){const bool matrix=function==Function::matrix_row_slice_range;const auto details="start="+std::to_string(start)+", count="+std::to_string(count)+(matrix ? ", rows=" : ", length=")+std::to_string(length);throw Error("E_ARGUMENT",location,std::string(matrix ? "Matrix row slice out of range: " : "Vector slice out of range: ")+details,std::string(matrix ? "Срез строк матрицы выходит за границы: " : "Срез вектора выходит за границы: ")+details);}
         return std::int32_t{0};
     }
     if(function==Function::ml_vector_nil){

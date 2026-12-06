@@ -2,8 +2,8 @@
 #include "native_class_builder.hpp"
 namespace abc {
 ClassLibraryBinding make_matrix_binding(hir::Module& module,Type owner,MatrixLibraryTypes types,SourceLocation at){
-    const auto [matrix,reals,vector,vectors,jagged_reals,jagged_integers]=types;
-    if(module.routines.size()+16>256 || module.locals.size()+80>4096)throw Error("E_LIMIT",at,"Matrix binding resource limit exceeded","Превышен лимит ресурсов типа Matrix");
+    const auto [matrix,reals,vector,vectors,jagged_reals,jagged_integers,vector_constructor]=types;
+    if(module.routines.size()+23>256 || module.locals.size()+125>4096)throw Error("E_LIMIT",at,"Matrix binding resource limit exceeded","Превышен лимит ресурсов типа Matrix");
     NativeClassBuilder b{module,at,owner,matrix,Type::invalid,0,0};b.prefix="matrix";ClassLibraryBinding result;result.owner=owner;
     using Expr=NativeExpr;
     const auto dimension=[&](Expr value,unsigned axis){auto count=b.node(hir::ExprKind::array_query,Type::integer);count->left=std::move(value);count->right=b.integer(static_cast<std::int32_t>(axis));count->local=static_cast<unsigned>(ArrayQuery::length);return count;};
@@ -42,6 +42,23 @@ ClassLibraryBinding make_matrix_binding(hir::Module& module,Type owner,MatrixLib
     result.methods["clone"]=accessor("clone",owner,{},[&](auto& routine){auto copy=b.node(hir::ExprKind::class_construct,owner);copy->local=result.constructors[1];copy->arguments.push_back(b.data(routine.signature.parameters[0].local));return copy;});
     auto tostring=b.routine("tostring",Type::string,{});tostring.signature.name=std::string(matrix_class_name)+".tostring";tostring.signature.object_to_string_override=true;tostring.signature.virtual_root=module.routines.size();
     auto text=b.node(hir::ExprKind::object_text,Type::string);text->left=b.data(tostring.signature.parameters[0].local);tostring.body.statements.push_back(b.returned(std::move(text)));result.methods["tostring"]=b.add(std::move(tostring));
+    for(unsigned mode=0;mode<3;++mode){
+        const auto name=mode==0 ? "rowtoarray" : mode==1 ? "row" : "col";auto routine=b.routine(name,reals,{{Type::integer,mode==0 ? "r" : mode==2 ? "j" : "i"}});
+        auto value=b.node(hir::ExprKind::matrix_operation,reals);value->left=b.data(routine.signature.parameters[0].local);value->operation_type=reals;value->local=static_cast<unsigned>(mode==2 ? MatrixMethod::column : MatrixMethod::row);value->arguments.push_back(b.read(routine.signature.parameters[1].local));routine.body.statements.push_back(b.returned(std::move(value)));result.methods[name]=b.add(std::move(routine));
+    }
+    for(bool column:{false,true}){
+        auto routine=b.routine(column ? "getcol" : "getrow",vector,{{Type::integer,column ? "j" : "i"}});
+        const auto self=routine.signature.parameters[0].local,index=routine.signature.parameters[1].local,destination=b.local(routine,vector),position=b.local(routine,Type::integer);
+        std::vector<Expr> bounds;bounds.push_back(b.read(index));bounds.push_back(dimension(b.data(self),column ? 1 : 0));bounds.push_back(b.literal(Type::boolean,column));routine.body.statements.push_back(b.call(b.builtin("$matrix_axis_index",std::move(bounds))));
+        auto created=b.node(hir::ExprKind::class_construct,vector);created->local=vector_constructor;created->arguments.push_back(dimension(b.data(self),column ? 0 : 1));routine.body.statements.push_back(b.assign(b.read(destination),std::move(created)));routine.body.statements.push_back(b.assign(b.read(position),b.integer(0)));
+        std::vector<hir::Stmt> steps;steps.push_back(b.assign(b.index(vector_data(b.read(destination)),b.read(position)),cell(b.data(self),b.read(column ? position : index),b.read(column ? index : position))));steps.push_back(b.assign(b.read(position),b.binary("+",b.read(position),b.integer(1),Type::integer)));routine.body.statements.push_back(b.loop(position,dimension(b.data(self),column ? 0 : 1),std::move(steps)));routine.body.statements.push_back(b.returned(b.read(destination)));result.methods[column ? "getcol" : "getrow"]=b.add(std::move(routine));
+    }
+    auto slice=b.routine("rowslice",owner,{{Type::integer,"startIndex"},{Type::integer,"count"}});const auto slice_self=slice.signature.parameters[0].local,start=slice.signature.parameters[1].local,count=slice.signature.parameters[2].local,destination=b.local(slice,owner),row_index=b.local(slice,Type::integer),column_index=b.local(slice,Type::integer);
+    std::vector<Expr> range;range.push_back(b.read(start));range.push_back(b.read(count));range.push_back(dimension(b.data(slice_self),0));slice.body.statements.push_back(b.call(b.builtin("$matrix_row_slice_range",std::move(range))));
+    auto created=b.node(hir::ExprKind::class_construct,owner);created->local=result.constructors[0];created->arguments.push_back(b.read(count));created->arguments.push_back(dimension(b.data(slice_self),1));slice.body.statements.push_back(b.assign(b.read(destination),std::move(created)));slice.body.statements.push_back(b.assign(b.read(row_index),b.integer(0)));
+    std::vector<hir::Stmt> cells;cells.push_back(b.assign(cell(b.data(destination),b.read(row_index),b.read(column_index)),cell(b.data(slice_self),b.binary("+",b.read(start),b.read(row_index),Type::integer),b.read(column_index))));cells.push_back(b.assign(b.read(column_index),b.binary("+",b.read(column_index),b.integer(1),Type::integer)));
+    std::vector<hir::Stmt> slice_rows;slice_rows.push_back(b.assign(b.read(column_index),b.integer(0)));slice_rows.push_back(b.loop(column_index,dimension(b.data(slice_self),1),std::move(cells)));slice_rows.push_back(b.assign(b.read(row_index),b.binary("+",b.read(row_index),b.integer(1),Type::integer)));slice.body.statements.push_back(b.loop(row_index,b.read(count),std::move(slice_rows)));slice.body.statements.push_back(b.returned(b.read(destination)));result.methods["rowslice"]=b.add(std::move(slice));
+    auto head=b.routine("head",owner,{{Type::integer,"n"}});auto selected=b.node(hir::ExprKind::user_call,owner);selected->local=result.methods.at("rowslice");selected->arguments.push_back(b.read(head.signature.parameters[0].local));selected->arguments.push_back(b.integer(0));selected->arguments.push_back(b.read(head.signature.parameters[1].local));head.body.statements.push_back(b.returned(std::move(selected)));result.methods["head"]=b.add(std::move(head));
     for(unsigned mode=0;mode<4;++mode){
         const auto input=mode==0 ? matrix : mode==1 ? vectors : mode==2 ? jagged_reals : jagged_integers;
         auto routine=b.routine("implicit."+std::to_string(mode),owner,{{input,"a"}},false);const auto source=routine.signature.parameters[0].local;

@@ -1,0 +1,6 @@
+Row() : Compile errors: [1,61] matrix-lines-negative-reference.pas: Wrong number of function parameters
+Col(1,2) : Compile errors: [1,61] matrix-lines-negative-reference.pas: Wrong number of function parameters
+GetRow('bad') : Compile errors: [1,68] matrix-lines-negative-reference.pas: Incompatible types: 'string' and 'integer'
+GetCol(1,2) : Compile errors: [1,61] matrix-lines-negative-reference.pas: Wrong number of function parameters
+Head(1,2) : Compile errors: [1,61] matrix-lines-negative-reference.pas: Wrong number of function parameters
+RowSlice(1) : Compile errors: [1,61] matrix-lines-negative-reference.pas: Wrong number of function parameters
