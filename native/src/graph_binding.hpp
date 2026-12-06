@@ -54,6 +54,7 @@ struct GraphObjectBinding {
     std::vector<PropertyMetadata> properties;
 };
 GraphObjectBinding make_graph_object_binding(hir::Module&,Type owner,Type point,Type vector,SourceLocation);
+GraphObjectBinding make_graph_triangle_binding(hir::Module&,Type owner,Type point,SourceLocation);
 PropertyMetadata add_graph_visibility(hir::Module&,Type owner,SourceLocation);
 std::vector<PropertyMetadata> make_graph_cone_properties(hir::Module&,Type owner,bool cylinder,SourceLocation);
 struct PlotChartBinding {

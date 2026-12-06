@@ -1729,6 +1729,7 @@ public:
         if(graph_object_type_)prepare_graph_object_binding({});
         prepare_graph_cone_binding(GraphSolid::truncated_cone,{});
         prepare_graph_cone_binding(GraphSolid::cylinder,{});
+        prepare_graph_triangle_binding({});
         if(vector_type_)prepare_vector_binding({});
         if(matrix_type_)prepare_matrix_binding({});
         if(confusion_type_)prepare_confusion_binding({});
@@ -3481,7 +3482,7 @@ private:
         return *graph_material_type_;
     }
 
-    enum class GraphSolid { cube,box,sphere,ellipsoid,truncated_cone,cylinder };
+    enum class GraphSolid { cube,box,sphere,ellipsoid,truncated_cone,cylinder,triangle };
 
     void prepare_graph_object_binding(SourceLocation location){
         if(!source_signatures_ready_)return;
@@ -3541,10 +3542,29 @@ private:
         ready=true;
     }
 
+    void prepare_graph_triangle_binding(SourceLocation location){
+        const auto type=graph_solid_types_[static_cast<std::size_t>(GraphSolid::triangle)];
+        if(!type || !source_signatures_ready_ || graph_triangle_binding_ready_)return;
+        const auto first=module_.locals.size();
+        const auto point=graph_spatial_type(SpatialType::point,location);
+        auto binding=make_graph_triangle_binding(module_,*type,point,location);
+        for(const auto& [name,id]:binding.methods){
+            class_methods_[*type].try_emplace(name,id);
+            class_method_overloads_[*type][name].push_back(id);
+        }
+        for(auto& property:binding.properties){
+            class_properties_[property.owner][property.name]={
+                property.type,property.getter,property.setter,property.indices,property.default_indexer};
+            module_.instance_properties.push_back(std::move(property));
+        }
+        for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+        graph_triangle_binding_ready_=true;
+    }
+
     Type graph_solid_type(GraphSolid kind,SourceLocation location){
         constexpr std::string_view keys[]{"$graph3d_cube","$graph3d_box","$graph3d_sphere","$graph3d_ellipsoid",
-            "$graph3d_truncated_cone","$graph3d_cylinder"};
-        constexpr std::string_view names[]{"CubeT","BoxT","SphereT","EllipsoidT","TruncatedConeT","CylinderT"};
+            "$graph3d_truncated_cone","$graph3d_cylinder","$graph3d_triangle"};
+        constexpr std::string_view names[]{"CubeT","BoxT","SphereT","EllipsoidT","TruncatedConeT","CylinderT","TriangleT"};
         const auto index=static_cast<std::size_t>(kind);
         auto& slot=graph_solid_types_[index];
         if(!slot){
@@ -3558,6 +3578,7 @@ private:
             module_.types.push_back(std::move(shape));
         }
         if(kind==GraphSolid::truncated_cone || kind==GraphSolid::cylinder)prepare_graph_cone_binding(kind,location);
+        if(kind==GraphSolid::triangle)prepare_graph_triangle_binding(location);
         return *slot;
     }
 
@@ -3699,6 +3720,20 @@ private:
             result->kind=hir::ExprKind::user_call;result->type=graph_material_type(location);
             result->local=graph_helper(graph_material_factory_,result->type,add_graph_material_factory,location);
             result->arguments.push_back(graph_color_word(expression(*source.arguments.front(),graph_color_type(location)),location));
+            return result;
+        }
+        if(name=="triangle"){
+            const auto count=source.arguments.size();
+            if((count!=3 && count!=4) || !source.type_arguments.empty())invalid();
+            result->kind=hir::ExprKind::class_construct;
+            result->type=graph_solid_type(GraphSolid::triangle,location);
+            result->local=graph_helper(graph_solid_factories_[static_cast<std::size_t>(GraphSolid::triangle)],
+                result->type,add_graph_solid_constructor,location);
+            const auto point=graph_spatial_type(SpatialType::point,location);
+            for(std::size_t n=0;n<3;++n)append_spatial(convert(expression(*source.arguments[n],point),point));
+            result->arguments.push_back(count==4 ?
+                graph_material_word(expression(*source.arguments[3],graph_material_type(location)),location) :
+                graph_random_word(location));
             return result;
         }
         std::optional<GraphSolid> solid;
@@ -7327,6 +7362,7 @@ private:
             if(syntax.kind=="ellipsoidt")return graph_solid_type(GraphSolid::ellipsoid,syntax.token.location);
             if(syntax.kind=="truncatedconet")return graph_solid_type(GraphSolid::truncated_cone,syntax.token.location);
             if(syntax.kind=="cylindert")return graph_solid_type(GraphSolid::cylinder,syntax.token.location);
+            if(syntax.kind=="trianglet")return graph_solid_type(GraphSolid::triangle,syntax.token.location);
             if(syntax.kind=="object3d")return graph_object3d_type(false,syntax.token.location);
             if(syntax.kind=="objectwithmaterial3d")return graph_object3d_type(true,syntax.token.location);
             if(syntax.kind=="gmaterial")return graph_material_type(syntax.token.location);
@@ -16226,8 +16262,9 @@ private:
     std::optional<Type> graph_object_type_,graph_material_object_type_;
     bool graph_object_binding_ready_=false,graph_visibility_ready_=false;
     std::optional<std::size_t> graph_material_factory_;
-    std::array<std::optional<Type>,6> graph_solid_types_{};
-    std::array<std::optional<std::size_t>,6> graph_solid_factories_{};
+    std::array<std::optional<Type>,7> graph_solid_types_{};
+    std::array<std::optional<std::size_t>,7> graph_solid_factories_{};
+    bool graph_triangle_binding_ready_=false;
     std::array<bool,2> graph_cone_binding_ready_{};
     std::optional<std::size_t> graph_color_factory_,graph_color_packer_,graph_point_factory_;
     std::array<std::optional<Type>,4> plot_chart_types_;

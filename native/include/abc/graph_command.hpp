@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -39,7 +40,7 @@ struct GraphRotation {
 };
 
 struct GraphSolid3D {
-    enum class Kind { box, ellipsoid, truncated_cone };
+    enum class Kind { box, ellipsoid, truncated_cone, triangle };
     Kind kind=Kind::box;
     GraphVector3 center,dimensions;
     std::uint32_t argb=0xff000000;
@@ -49,6 +50,7 @@ struct GraphSolid3D {
     double uniform_scale=1;
     // Translation produced by rotation around local pivots, before scaling.
     GraphVector3 pivot_offset;
+    std::array<GraphVector3,3> triangle{};
 };
 
 enum class GraphMarker { none, circle, box, triangle, diamond, cross };
@@ -59,7 +61,7 @@ struct GraphCommand {
     enum class Kind { line, rectangle, ellipse, clear, resize, caption, save, close, turtle, arc, sector, polyline, polygon, image,
         camera_3d, background_3d, box_3d, ellipsoid_3d, hide_guides_3d, save_3d, update_solid_3d,
         plot_create, plot_title, plot_range, plot_line, plot_markers, plot_change, plot_color, plot_thickness, plot_marker,
-        plot_grid_create, plot_grid_resize, truncated_cone_3d };
+        plot_grid_create, plot_grid_resize, truncated_cone_3d, triangle_3d };
     Kind kind;
     double x=0, y=0, a=0, b=0;
     std::uint32_t argb=0xff000000;

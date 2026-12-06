@@ -333,13 +333,19 @@ std::size_t add_graph_solid_constructor(hir::Module& module, Type type, SourceLo
     const auto& name=module.types[static_cast<std::size_t>(type)-64].name;
     const bool ellipsoid=name=="$graph3d_sphere" || name=="$graph3d_ellipsoid";
     const bool cone=name=="$graph3d_cylinder" || name=="$graph3d_truncated_cone";
-    if(module.routines.size()>=256 || module.locals.size()+(cone ? 9 : 8)>4096)
+    const bool triangle=name=="$graph3d_triangle";
+    if(module.routines.size()>=256 || module.locals.size()+(triangle ? 11 : cone ? 9 : 8)>4096)
         throw Error("E_LIMIT",at,"Graph3D solid constructor limit exceeded");
     NativeClassBuilder builder{module,at,type,Type::int64,Type::invalid,0,0};
     builder.prefix="graph3d";
     std::vector<std::pair<Type,std::string>> parameters{
         {Type::real,"x"},{Type::real,"y"},{Type::real,"z"},{Type::real,"length"},
         {Type::real,"width"},{Type::real,"height"}};
+    if(triangle){
+        parameters.clear();
+        for(const auto name:{"x1","y1","z1","x2","y2","z2","x3","y3","z3"})
+            parameters.emplace_back(Type::real,name);
+    }
     if(cone)parameters.emplace_back(Type::boolean,"topcap");
     parameters.emplace_back(Type::int64,"argb");
     auto constructor=builder.routine(name,Type::unit,std::move(parameters));
@@ -347,10 +353,58 @@ std::size_t add_graph_solid_constructor(hir::Module& module, Type type, SourceLo
     std::vector<NativeExpr> args;
     for(std::size_t n=1;n<constructor.signature.parameters.size();++n)
         args.push_back(builder.read(constructor.signature.parameters[n].local));
-    const auto builtin=cone ? "$graph3d_add_cone" : ellipsoid ? "$graph3d_add_ellipsoid" : "$graph3d_add_box";
+    const auto builtin=triangle ? "$graph3d_add_triangle" : cone ? "$graph3d_add_cone" :
+        ellipsoid ? "$graph3d_add_ellipsoid" : "$graph3d_add_box";
     constructor.body.statements.push_back(builder.assign(builder.data(constructor.signature.parameters[0].local),builder.builtin(
         builtin,std::move(args))));
     return builder.add(std::move(constructor));
+}
+
+GraphObjectBinding make_graph_triangle_binding(hir::Module& module,Type owner,Type point,SourceLocation at){
+    if(module.routines.size()+7>256 || module.locals.size()+16>4096)
+        throw Error("E_LIMIT",at,"Graph3D triangle member limit exceeded");
+    GraphObjectBinding binding;
+    NativeClassBuilder builder{module,at,owner,Type::int64,Type::invalid,0,0};
+    builder.prefix="graph3d.triangle";
+    const auto field=[&](std::size_t slot,std::size_t axis){
+        auto value=builder.node(hir::ExprKind::field,Type::real);
+        value->left=builder.read(slot);
+        value->local=axis;
+        return value;
+    };
+    const auto append_point=[&](std::vector<NativeExpr>& args,std::size_t slot){
+        for(std::size_t axis=0;axis<3;++axis)args.push_back(field(slot,axis));
+    };
+    for(std::int32_t vertex=0;vertex<3;++vertex){
+        const auto suffix=std::to_string(vertex+1);
+        const auto name="p"+suffix;
+        auto getter=builder.routine(name+".get",point,{});
+        for(std::int32_t axis=0;axis<3;++axis){
+            std::vector<NativeExpr> args;
+            args.push_back(builder.data(getter.signature.parameters[0].local));
+            args.push_back(builder.integer(vertex));
+            args.push_back(builder.integer(axis));
+            getter.body.statements.push_back(builder.assign(field(getter.signature.result_local,axis),
+                builder.builtin("$graph3d_triangle_component",std::move(args))));
+        }
+        getter.body.statements.push_back(builder.returned(builder.read(getter.signature.result_local)));
+        const auto read=builder.add(std::move(getter));
+        auto setter=builder.routine(name+".set",Type::unit,{{point,"value"}});
+        std::vector<NativeExpr> args;
+        args.push_back(builder.data(setter.signature.parameters[0].local));
+        args.push_back(builder.integer(vertex));
+        append_point(args,setter.signature.parameters[1].local);
+        setter.body.statements.push_back(builder.call(builder.builtin("$graph3d_set_triangle_point",std::move(args))));
+        const auto write=builder.add(std::move(setter));
+        binding.properties.push_back({owner,name,point,read,write,{},MemberAccess::public_member,false,"P"+suffix});
+    }
+    auto setter=builder.routine("setpoints",Type::unit,{{point,"p1"},{point,"p2"},{point,"p3"}});
+    std::vector<NativeExpr> args;
+    args.push_back(builder.data(setter.signature.parameters[0].local));
+    for(std::size_t n=1;n<4;++n)append_point(args,setter.signature.parameters[n].local);
+    setter.body.statements.push_back(builder.call(builder.builtin("$graph3d_set_triangle_points",std::move(args))));
+    binding.methods.emplace_back("setpoints",builder.add(std::move(setter)));
+    return binding;
 }
 
 GraphObjectBinding make_graph_object_binding(hir::Module& module,Type owner,Type point,Type vector,SourceLocation at){

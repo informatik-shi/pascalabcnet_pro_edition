@@ -141,6 +141,13 @@ std::span<const Signature> signatures() {
                 Type::int64,Function::graph_wpf,"graph3d");
         add("$graph3d_add_cone",{Type::real,Type::real,Type::real,Type::real,Type::real,Type::real,Type::boolean,Type::int64},
             Type::int64,Function::graph_wpf,"graph3d");
+        add("$graph3d_add_triangle",{Type::real,Type::real,Type::real,Type::real,Type::real,Type::real,
+            Type::real,Type::real,Type::real,Type::int64},Type::int64,Function::graph_wpf,"graph3d");
+        add("$graph3d_triangle_component",{Type::int64,Type::integer,Type::integer},Type::real,Function::graph_wpf,"graph3d");
+        add("$graph3d_set_triangle_point",{Type::int64,Type::integer,Type::real,Type::real,Type::real},
+            Type::unit,Function::graph_wpf,"graph3d");
+        add("$graph3d_set_triangle_points",{Type::int64,Type::real,Type::real,Type::real,Type::real,Type::real,Type::real,
+            Type::real,Type::real,Type::real},Type::unit,Function::graph_wpf,"graph3d");
         add("$graph3d_solid_position",{Type::int64,Type::integer},Type::real,Function::graph_wpf,"graph3d");
         add("$graph3d_solid_visible",{Type::int64},Type::boolean,Function::graph_wpf,"graph3d");
         add("$graph3d_move_solid",{Type::int64,Type::real,Type::real,Type::real,Type::boolean},

@@ -284,6 +284,16 @@ std::vector<std::uint32_t> render_scene(int width,int height,const Camera& camer
     const auto project=[&](Vector p){
         return Projection{width*0.5+focal*p.x/p.z,height*0.5-focal*p.y/p.z,1/p.z};
     };
+    const auto view_point=[&](Vector world){
+        const auto offset=world-camera.position;
+        return Vector{dot(offset,right),dot(offset,up),dot(offset,forward)};
+    };
+    const auto draw_triangle=[&](const std::array<Vector,3>& view,std::uint32_t color){
+        const auto clipped=clip_near(view);
+        for(std::size_t n=1;n+1<clipped.count;++n)
+            raster_triangle(canvas,{project(clipped.vertices[0]),project(clipped.vertices[n]),
+                project(clipped.vertices[n+1])},color);
+    };
     for(const auto& solid:solids){
         if(!solid.visible || solid.uniform_scale==0)continue;
         if(solid.kind==GraphSolid3D::Kind::ellipsoid){
@@ -294,27 +304,34 @@ std::vector<std::uint32_t> render_scene(int width,int height,const Camera& camer
             raster_truncated_cone(canvas,camera,forward,right,up,focal,solid);
             continue;
         }
+        if(solid.kind==GraphSolid3D::Kind::triangle){
+            const auto& points=solid.triangle;
+            const auto world=[&](Vector p){
+                return solid.center+rotate_vector(solid.rotation,p)*solid.uniform_scale;
+            };
+            const auto a=world(points[0]), b=world(points[1]), c=world(points[2]);
+            auto normal=cross(b-a,c-a);
+            const auto norm=std::hypot(normal.x,normal.y,normal.z);
+            if(!(norm>0) || !std::isfinite(norm))continue;
+            normal=normal*((dot(normal,camera.position-a)<0 ? -1 : 1)/norm);
+            draw_triangle({view_point(a),view_point(b),view_point(c)},lit_color(solid.argb,normal));
+            continue;
+        }
         std::array<Vector,8> world{},view{};
         const auto dimensions=solid.dimensions;
         for(std::size_t i=0;i<corners.size();++i){
             const auto p=corners[i];
             world[i]=solid.center+rotate_vector(solid.rotation,
                 {p.x*dimensions.x/2,p.y*dimensions.y/2,p.z*dimensions.z/2})*solid.uniform_scale;
-            const auto offset=world[i]-camera.position;
-            view[i]={dot(offset,right),dot(offset,up),dot(offset,forward)};
+            view[i]=view_point(world[i]);
         }
         for(const auto& face:faces){
             const auto& i=face.index;
             const auto normal=rotate_vector(solid.rotation,face.normal)*std::copysign(1.0,solid.uniform_scale);
             if(dot(normal,camera.position-world[i[0]])<=0)continue;
             const auto color=lit_color(solid.argb,normal);
-            for(const auto& triangle:{std::array{view[i[0]],view[i[1]],view[i[2]]},
-                                      std::array{view[i[0]],view[i[2]],view[i[3]]}}){
-                const auto clipped=clip_near(triangle);
-                for(std::size_t n=1;n+1<clipped.count;++n)
-                    raster_triangle(canvas,{project(clipped.vertices[0]),project(clipped.vertices[n]),
-                        project(clipped.vertices[n+1])},color);
-            }
+            draw_triangle({view[i[0]],view[i[1]],view[i[2]]},color);
+            draw_triangle({view[i[0]],view[i[2]],view[i[3]]},color);
         }
     }
     return std::move(canvas.pixels);

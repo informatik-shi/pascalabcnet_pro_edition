@@ -177,6 +177,7 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
             command.ellipsoid.radii,command.ellipsoid.argb});
         return;
     case Kind::truncated_cone_3d:
+    case Kind::triangle_3d:
         activate_scene(location);
         solids_.push_back(command.solid);
         return;

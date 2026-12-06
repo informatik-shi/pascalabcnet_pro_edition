@@ -164,6 +164,12 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
             std::get<double>(arguments[first+2])});
     };
     using Kind=GraphCommand::Kind;
+    const auto submit_solid=[&](const GraphCommand& command,const GraphSolid3D& solid){
+        state.solids.push_back(solid);
+        try { options.graph(command,location); }
+        catch(...) { state.solids.pop_back(); throw; }
+        return static_cast<std::int64_t>(state.solids.size());
+    };
     if(name=="$graph3d_camera_set" || name=="$graph3d_camera_set_distance" ||
         name=="$graph3d_camera_move" || name=="$graph3d_camera_rotate"){
         GraphCommand command{Kind::camera_3d};
@@ -197,6 +203,12 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
         command.argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[0]));
         options.graph(command,location);
         state.background_3d=command.argb;
+    }else if(name=="$graph3d_add_triangle"){
+        GraphCommand command{Kind::triangle_3d};
+        command.solid.kind=GraphSolid3D::Kind::triangle;
+        command.solid.triangle={vector(0),vector(3),vector(6)};
+        command.solid.argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[9]));
+        return submit_solid(command,command.solid);
     }else if(name=="$graph3d_add_box" || name=="$graph3d_add_ellipsoid" || name=="$graph3d_add_cone"){
         const auto center=vector(0),size=vector(3);
         if(size.x<0 || size.y<0 || size.z<0)
@@ -216,21 +228,30 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
             command.solid=solid;
         }else if(ellipsoid)command.ellipsoid={center,size,color};
         else command.box={center,size,color};
-        state.solids.push_back(solid);
-        try { options.graph(command,location); }
-        catch(...) { state.solids.pop_back(); throw; }
-        return static_cast<std::int64_t>(state.solids.size());
+        return submit_solid(command,solid);
     }else if(name=="$graph3d_solid_position" || name=="$graph3d_solid_visible" ||
         name=="$graph3d_move_solid" || name=="$graph3d_show_solid" ||
         name=="$graph3d_cone_measure" || name=="$graph3d_set_cone_measure" ||
         name=="$graph3d_top_cap" || name=="$graph3d_set_top_cap" || name=="$graph3d_rotate_solid" ||
         name=="$graph3d_rotate_at" || name=="$graph3d_local_axis" || name=="$graph3d_scale_solid" ||
-        name=="$graph3d_move_local" || name=="$graph3d_set_component"){
+        name=="$graph3d_move_local" || name=="$graph3d_set_component" ||
+        name=="$graph3d_triangle_component" || name=="$graph3d_set_triangle_point" || name=="$graph3d_set_triangle_points"){
         const auto id=std::get<std::int64_t>(arguments[0]);
         if(id<=0 || static_cast<std::uint64_t>(id)>state.solids.size())
             throw Error("E_RANGE",location,"Invalid Graph3D object","Недопустимый объект Graph3D");
         const auto index=static_cast<std::size_t>(id-1);
         auto& current=state.solids[index];
+        const auto triangle_index=[&]{
+            const auto vertex=static_cast<std::size_t>(std::get<std::int32_t>(arguments[1]));
+            if(vertex>=current.triangle.size())
+                throw Error("E_RANGE",location,"Invalid Graph3D triangle vertex","Неизвестная вершина треугольника Graph3D");
+            return vertex;
+        };
+        if((name=="$graph3d_triangle_component" || name=="$graph3d_set_triangle_point" || name=="$graph3d_set_triangle_points")
+            && current.kind!=GraphSolid3D::Kind::triangle)
+            throw Error("E_TYPE",location,"Graph3D object is not a triangle","Объект Graph3D не является треугольником");
+        if(name=="$graph3d_triangle_component")
+            return current.triangle[triangle_index()].*graph_axis_member(std::get<std::int32_t>(arguments[2]),location);
         if(name=="$graph3d_solid_visible")return current.visible;
         if(name=="$graph3d_solid_position")
             return current.center.*graph_axis_member(std::get<std::int32_t>(arguments[1]),location);
@@ -244,7 +265,9 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
         GraphCommand command{Kind::update_solid_3d};
         command.solid_index=index;
         command.solid=current;
-        if(name=="$graph3d_show_solid")command.solid.visible=std::get<bool>(arguments[1]);
+        if(name=="$graph3d_set_triangle_point")command.solid.triangle[triangle_index()]=vector(2);
+        else if(name=="$graph3d_set_triangle_points")command.solid.triangle={vector(1),vector(4),vector(7)};
+        else if(name=="$graph3d_show_solid")command.solid.visible=std::get<bool>(arguments[1]);
         else if(name=="$graph3d_set_component"){
             const auto component=graph_axis_member(std::get<std::int32_t>(arguments[1]),location);
             command.solid.center.*component=finite_coordinate(std::get<double>(arguments[2]),location);

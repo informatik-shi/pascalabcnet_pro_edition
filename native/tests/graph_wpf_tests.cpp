@@ -336,6 +336,40 @@ end.
         cameras.front().up_direction.z==cameras.back().up_direction.z;
 }
 
+bool graph3d_triangle_points(){
+    const auto program=abc::compile(R"(
+uses Graph3D;
+var calls: integer;
+function Corner: Point3D;
+begin
+  Inc(calls);
+  Result:=P3D(0,0,1);
+end;
+begin
+  var face: TriangleT:=Triangle(P3D(0,0,0),P3D(1,0,0),Corner(),DiffuseMaterial(Colors.Gold));
+  face.P1:=P3D(2,0,0);
+  face.SetPoints(P3D(3,0,0),P3D(0,4,0),P3D(0,0,5));
+  face.MoveBy(1,2,3);
+  Writeln(face.P1.X,'|',face.P2.Y,'|',face.P3.Z,'|',face.Z,'|',calls);
+end.
+)");
+    using Kind=abc::GraphCommand::Kind;
+    std::vector<Kind> operations;
+    std::vector<abc::GraphSolid3D> solids;
+    abc::ExecutionOptions options;
+    options.graph=[&](const abc::GraphCommand& command,abc::SourceLocation){
+        operations.push_back(command.kind);
+        solids.push_back(command.solid);
+    };
+    std::istringstream input;
+    std::ostringstream output;
+    if(abc::execute(program,input,output,options)!=0 || output.str()!="3|4|5|3|1\n" ||
+        operations!=std::vector{Kind::triangle_3d,Kind::update_solid_3d,Kind::update_solid_3d,Kind::update_solid_3d})
+        return false;
+    return solids[0].triangle[2].z==1 && solids[1].triangle[0].x==2 &&
+        solids.back().triangle[1].y==4 && solids.back().triangle[2].z==5 && solids.back().center.z==3;
+}
+
 bool plot_wpf_series(){
     const auto program=abc::compile(R"(
 uses PlotWPF;
@@ -512,7 +546,7 @@ int main(){
     try {
         if(run_graph() && reset_turtle_state() && reset_window_state() && graph3d_scene_commands()
             && graph3d_cone_properties() && graph3d_rotations() && graph3d_scale() && graph3d_local_move()
-            && graph3d_camera_move() && plot_wpf_series() && plot_wpf_series_updates() &&
+            && graph3d_camera_move() && graph3d_triangle_points() && plot_wpf_series() && plot_wpf_series_updates() &&
             reports_missing_host() && rejects_invalid_paths()
             && rejects_invalid_plot_series() && plot_wpf_grid_commands())return 0;
         std::cerr<<"GraphWPF command, color or diagnostic differs\n";
