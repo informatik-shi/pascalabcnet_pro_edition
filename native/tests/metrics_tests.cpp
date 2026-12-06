@@ -37,7 +37,7 @@ int main(){
         error([&]{(void)abc::compile(prefix+statement+";end.");},"E_TYPE");
     error([&]{(void)abc::compile(prefix+"Metrics.MAE:=nil;end.");});
     error([]{(void)abc::compile("uses LinearAlgebraML;begin Metrics.MSE(Arr(1.0),Arr(1.0));end.");},"E_NAME");
-    error([&]{(void)abc::compile(prefix+"Metrics.LogLoss(one,one);end.");},"E_UNSUPPORTED");
+    error([&]{(void)abc::compile(prefix+"Metrics.ROC(one,one);end.");},"E_UNSUPPORTED");
     {
         const auto program=abc::compile("uses MetricsABC,LinearAlgebraML;function First:Vector;begin Write('A');Result:=nil;end;function Second:Vector;begin Write('B');Result:=nil;end;begin Metrics.RMSE(First(),Second());end.");
         std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");check(output.str()=="AB","Metrics must evaluate both arguments before validating nil");
@@ -121,6 +121,37 @@ int main(){
         const auto invalid=abc::compile("uses MetricsABC,LinearAlgebraML;begin var a:=new Vector(20);var b:=new Vector(20);a[0]:=real.NaN;Write('R');Metrics.MedianAE(a,b);end.");
         abc::ExecutionOptions options;options.allocation_limit=64;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(invalid,input,output,options);},"E_LIMIT");check(output.str()=="R","MedianAE must allocate its error array before validating finite input values");
+    }
+    for(const auto& expected:std::initializer_list<Failure>{
+        {"Metrics.LogLoss(nil,nil)","E_ARGUMENT","Argument yTrue is null","Аргумент yTrue равен nil"},
+        {"Metrics.LogLoss(one,nil)","E_ARGUMENT","Argument yPred is null","Аргумент yPred равен nil"},
+        {"Metrics.LogLoss(empty,one)","E_ML_DIMENSION","Dimension mismatch: 0 and 1","Размерности не совпадают: 0 и 1"},
+        {"Metrics.LogLoss(empty,empty)","E_ARGUMENT","Empty dataset for LogLoss","Пустой набор данных для LogLoss"},
+        {"Metrics.LogLoss(new Vector(Arr(0.5,real.NaN)),badPred)","E_ARGUMENT","Invalid value in yPred at index 0","Некорректное значение yPred на позиции 0"},
+        {"Metrics.LogLoss(Arr(0.5),Arr(0.0))","E_ARGUMENT","Invalid class label: 0.5","Некорректная метка класса: 0.5"},
+        {"Metrics.LogLoss(Arr(0.5),Arr(-0.2))","E_ARGUMENT","Invalid class label: 0.5","Некорректная метка класса: 0.5"},
+        {"Metrics.LogLoss(Arr(0.0),Arr(-0.2))","E_ARGUMENT","Probability out of range [0,1]: -0.2","Вероятность вне диапазона [0,1]: -0.2"},
+        {"Metrics.LogLoss(Arr(1.0),Arr(1.2))","E_ARGUMENT","Probability out of range [0,1]: 1.2","Вероятность вне диапазона [0,1]: 1.2"}}){
+        try{run(prefix+expected.call+";end.");check(false,"Expected a LogLoss failure");}
+        catch(const abc::Error& failure){check(failure.code==expected.code && std::string(failure.what())==expected.english && failure.russian==expected.russian,"LogLoss must preserve finite/label/probability validation order and exact localized values");}
+    }
+    for(const auto statement:{"Metrics.LogLoss()","Metrics.LogLoss(one)","Metrics.LogLoss(one,two,3)","Metrics.LogLoss('bad',two)","Metrics.LogLoss&<integer>(one,two)","var saved:Vector->real:=Metrics.LogLoss","var saved:(Vector,Vector)->integer:=Metrics.LogLoss"})
+        error([&]{(void)abc::compile(prefix+statement+";end.");},"E_TYPE");
+    error([&]{(void)abc::compile(prefix+"Metrics.LogLoss:=nil;end.");});
+    {
+        const auto program=abc::compile("uses MetricsABC,LinearAlgebraML;function First:Vector;begin Write('A');Result:=nil;end;function Second:Vector;begin Write('B');Result:=nil;end;begin Metrics.LogLoss(First(),Second());end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");check(output.str()=="AB","LogLoss must evaluate both inputs before validation");
+    }
+    try{run("uses MetricsABC,LinearAlgebraML;\nbegin\nvar saved:(Vector,Vector)->real:=Metrics.LogLoss;\nsaved(Arr(0.5),Arr(-0.2));\nend.");check(false,"Expected a saved LogLoss failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && failure.location.line==4 && std::string(failure.what())=="Invalid class label: 0.5","Saved LogLoss must retain its external invocation source site and label-before-probability order");}
+    {
+        const auto program=abc::compile("uses MetricsABC,LinearAlgebraML;begin var a:=new Vector(2000);var b:=new Vector(2000);Write('R');Metrics.LogLoss(a,b);end.");
+        for(bool cancelled:{false,true}){
+            abc::ExecutionOptions options;options.instruction_limit=cancelled ? 1000000 : 1000;
+            std::istringstream input;std::ostringstream output;std::size_t polls=0;
+            if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=80;};
+            error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","LogLoss must honor instruction limits and cancellation");
+        }
     }
     if(!failures)std::cout<<"Metrics static calls, validations, call sites and resources checked\n";
     return failures ? 1 : 0;

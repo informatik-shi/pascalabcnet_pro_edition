@@ -1,0 +1,22 @@
+nil-both|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент yTrue равен nil
+nil-pred|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент yPred равен nil
+length|MLDimensionException|Размерности не совпадают: 0 и 1
+empty|ArgumentException|Пустой набор данных для LogLoss
+finite-before-label|ArgumentException|Некорректное значение yPred на позиции 0
+label|ArgumentException|Некорректная метка класса: 0.5
+label-before-probability|ArgumentException|Некорректная метка класса: 0.5
+negative-probability|ArgumentException|Вероятность вне диапазона [0,1]: -0.2
+large-probability|ArgumentException|Вероятность вне диапазона [0,1]: 1.2
+nil-both|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument yTrue is null
+nil-pred|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument yPred is null
+length|MLDimensionException|Dimension mismatch: 0 and 1
+empty|ArgumentException|Empty dataset for LogLoss
+finite-before-label|ArgumentException|Invalid value in yPred at index 0
+label|ArgumentException|Invalid class label: 0.5
+label-before-probability|ArgumentException|Invalid class label: 0.5
+negative-probability|ArgumentException|Probability out of range [0,1]: -0.2
+large-probability|ArgumentException|Probability out of range [0,1]: 1.2

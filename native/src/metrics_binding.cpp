@@ -3,9 +3,9 @@
 #include "sorting.hpp"
 
 namespace abc {
-bool is_metrics_regression_name(std::string_view name){return name=="mse" || name=="rmse" || name=="mae" || name=="mape" || name=="r2" || name=="medianae";}
+bool is_metrics_regression_name(std::string_view name){return name=="mse" || name=="rmse" || name=="mae" || name=="mape" || name=="r2" || name=="medianae" || name=="logloss";}
 std::map<std::string,std::size_t> make_metrics_regression_binding(hir::Module& module,Type vector,Type reals,SourceLocation at){
-    if(module.routines.size()+6>256 || module.locals.size()+100>4096)
+    if(module.routines.size()+7>256 || module.locals.size()+125>4096)
         throw Error("E_LIMIT",at,"Metrics helper limit exceeded","Превышен лимит помощников Metrics");
     NativeClassBuilder b{module,at,vector,reals,Type::invalid,0,0};b.prefix="metrics";
     using Expr=NativeExpr;using Statements=std::vector<hir::Stmt>;
@@ -110,6 +110,31 @@ std::map<std::string,std::size_t> make_metrics_regression_binding(hir::Module& m
         routine.body.statements.push_back(when(b.binary("=",b.binary("mod",b.read(count),b.integer(2),Type::integer),b.integer(1),Type::boolean),list(b.returned(b.index(b.read(errors),b.read(middle))))));
         auto lower=b.index(b.read(errors),b.binary("-",b.read(middle),b.integer(1),Type::integer));auto upper=b.index(b.read(errors),b.read(middle));
         routine.body.statements.push_back(b.returned(b.binary("/",b.binary("+",std::move(lower),std::move(upper),Type::real),b.literal(Type::real,2.0),Type::real)));result["medianae"]=b.add(std::move(routine));
+    }
+    {
+        auto routine=b.routine("logloss",Type::real,{{vector,"yTrue"},{vector,"yPred"}},false);
+        const auto truth=routine.signature.parameters[0].local,prediction=routine.signature.parameters[1].local;
+        const auto count=b.local(routine,Type::integer),index=b.local(routine,Type::integer),sum=b.local(routine,Type::real),yt=b.local(routine,Type::real),probability=b.local(routine,Type::real);
+        const auto number=[&](double value){return b.literal(Type::real,value);};
+        routine.body.statements.push_back(guard(b.binary("=",b.read(truth),b.node(hir::ExprKind::default_value,vector),Type::boolean),b.builtin("$metrics_nil",args(b.integer(0)))));
+        routine.body.statements.push_back(guard(b.binary("=",b.read(prediction),b.node(hir::ExprKind::default_value,vector),Type::boolean),b.builtin("$metrics_nil",args(b.integer(1)))));
+        routine.body.statements.push_back(b.assign(b.read(count),b.length(b.data(truth))));
+        routine.body.statements.push_back(b.call(b.builtin("$ml_vector_lengths",args(b.read(count),b.length(b.data(prediction))))));
+        routine.body.statements.push_back(guard(b.binary("=",b.read(count),b.integer(0),Type::boolean),b.builtin("$metrics_empty",args(b.text(u"LogLoss")))));
+        routine.body.statements.push_back(b.assign(b.read(sum),number(0)));
+        auto invalid_label=b.binary("and",b.binary("<>",b.read(yt),number(0),Type::boolean),b.binary("<>",b.read(yt),number(1),Type::boolean),Type::boolean);
+        auto invalid_probability=b.binary("or",b.binary("<",b.read(probability),number(0),Type::boolean),b.binary(">",b.read(probability),number(1),Type::boolean),Type::boolean);
+        auto positive_term=b.binary("*",b.read(yt),b.builtin("ln",args(b.read(probability))),Type::real);
+        auto negative_term=b.binary("*",b.binary("-",number(1),b.read(yt),Type::real),b.builtin("ln",args(b.binary("-",number(1),b.read(probability),Type::real))),Type::real);
+        routine.body.statements.push_back(loop(index,b.read(count),list(
+            b.assign(b.read(yt),b.index(b.data(truth),b.read(index))),b.assign(b.read(probability),b.index(b.data(prediction),b.read(index))),
+            b.call(b.builtin("$metrics_finite",args(b.read(yt),b.integer(0),b.read(index)))),b.call(b.builtin("$metrics_finite",args(b.read(probability),b.integer(1),b.read(index)))),
+            guard(std::move(invalid_label),b.builtin("$metrics_label",args(b.read(yt)))),guard(std::move(invalid_probability),b.builtin("$metrics_probability",args(b.read(probability)))),
+            when(b.binary("<",b.read(probability),number(1e-15),Type::boolean),list(b.assign(b.read(probability),number(1e-15)))),
+            when(b.binary(">",b.read(probability),b.binary("-",number(1),number(1e-15),Type::real),Type::boolean),list(b.assign(b.read(probability),b.binary("-",number(1),number(1e-15),Type::real)))),
+            b.assign(b.read(sum),b.binary("+",b.read(sum),b.binary("+",std::move(positive_term),std::move(negative_term),Type::real),Type::real)))));
+        auto negative=b.node(hir::ExprKind::unary,Type::real);negative->operation="-";negative->left=b.read(sum);
+        routine.body.statements.push_back(b.returned(b.binary("/",std::move(negative),real(b.read(count)),Type::real)));result["logloss"]=b.add(std::move(routine));
     }
     return result;
 }

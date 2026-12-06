@@ -1,0 +1,8 @@
+Rejected: Metrics.LogLoss()
+Rejected: Metrics.LogLoss(one)
+Rejected: Metrics.LogLoss(one,two,3)
+Rejected: Metrics.LogLoss('bad',two)
+Rejected: Metrics.LogLoss&<integer>(one,two)
+Rejected: var saved:Vector->real:=Metrics.LogLoss
+Rejected: var saved:(Vector,Vector)->integer:=Metrics.LogLoss
+Rejected: Metrics.LogLoss:=nil

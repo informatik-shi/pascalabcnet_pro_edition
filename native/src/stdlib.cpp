@@ -416,6 +416,8 @@ std::span<const Signature> signatures() {
         add("$metrics_finite",{Type::real,Type::integer,Type::integer},Type::unit,Function::metrics_argument);
         add("$metrics_mape_finite",{Type::real,Type::integer},Type::unit,Function::metrics_argument);
         add("$metrics_mape_zero",{},Type::unit,Function::metrics_argument);
+        add("$metrics_label",{Type::real},Type::unit,Function::metrics_argument);
+        add("$metrics_probability",{Type::real},Type::unit,Function::metrics_argument);
         return entries;
     }();
     return catalog;
@@ -517,6 +519,11 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
     if(function==Function::metrics_argument){
+        if(signature.name=="$metrics_label" || signature.name=="$metrics_probability"){
+            const auto value=to_utf8(format_vector_number(arguments[0],u"G",pabc_number_settings(context.values),location));
+            if(signature.name=="$metrics_label")throw Error("E_ARGUMENT",location,"Invalid class label: "+value,"Некорректная метка класса: "+value);
+            throw Error("E_ARGUMENT",location,"Probability out of range [0,1]: "+value,"Вероятность вне диапазона [0,1]: "+value);
+        }
         if(signature.name=="$metrics_mape_zero")throw Error("E_ML",location,"All target values are zero — MAPE is undefined","Все значения целевой переменной равны нулю — MAPE не определена");
         if(signature.name=="$metrics_empty"){const auto name=to_utf8(std::get<std::u16string>(arguments[0]));throw Error("E_ARGUMENT",location,"Empty dataset for "+name,"Пустой набор данных для "+name);}
         const bool indexed=signature.name=="$metrics_finite",finite=indexed || signature.name=="$metrics_mape_finite";
