@@ -1,0 +1,8 @@
+2|1
+42|42|0000002A|17
+Averaging|MetricsABC|MetricsABC.MatrixNormalization
+avMacro,avMicro,avWeighted
+True|False|True|3|-1
+MetricsABC.Averaging|42|True|42
+avMacro|avMicro|Rows
+99|88|avMacro|Rows

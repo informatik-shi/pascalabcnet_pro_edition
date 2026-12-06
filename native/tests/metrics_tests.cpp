@@ -220,6 +220,13 @@ int main(){
         const auto binary=abc::compile("uses MetricsABC;begin var a:=new integer[20];var b:=new integer[20];b[0]:=1;Write('R');Metrics.Precision(a,b);end.");
         std::istringstream source;std::ostringstream destination;error([&]{abc::execute(binary,source,destination,options);},"E_LIMIT");check(destination.str()=="R","Binary classification must account for its label workspace");
     }
+    for(const auto statement:{"var value:Averaging:=Rows","var value:=Averaging()","var value:=Averaging(0,1)","var value:=Averaging.Unknown","var value:=Low(Averaging)","var a:Averaging:=avMacro;var value:=Low(a)","var value:=High(Averaging)","avMacro:=avMicro"})
+        error([&]{(void)abc::compile("uses MetricsABC;begin "+std::string(statement)+";end.");});
+    error([]{(void)abc::compile("uses MetricsABC;type AvgAlias=Averaging;begin Writeln(Low(AvgAlias));end.");},"E_TYPE");
+    error([]{(void)abc::compile("begin var value:Averaging;end.");},"E_UNSUPPORTED");
+    error([]{(void)abc::compile("uses MetricsABC;type AvgAlias=Averaging;begin Writeln(High(AvgAlias));end.");},"E_TYPE");
+    check(run("uses MetricsABC;begin Writeln(Averaging&<NoSuchType>(0));end.")=="avMacro\n","Metrics enum casts must retain the source intrinsic that ignores explicit generic syntax");
+    check(run("uses MetricsABC;type CountAlias=integer;begin Writeln(CountAlias(9.7),'|',CountAlias(Ord(avWeighted)));end.")=="9|2\n","Scalar alias casts must keep user type names that shadow library enums");
     if(!failures)std::cout<<"Metrics static calls, validations, call sites and resources checked\n";
     return failures ? 1 : 0;
 }

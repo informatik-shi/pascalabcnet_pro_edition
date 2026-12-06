@@ -726,6 +726,7 @@ private:
                 result->kind=name().text;
             }
             if(result->kind=="linearalgebraml" && accept(".")){result->unit="linearalgebraml";result->kind=name().text;}
+            if(result->kind=="metricsabc" && accept(".")){result->unit="metricsabc";result->kind=name().text;}
             if (result->kind=="pabcsystem" && is(".") && [&]{
                 auto probe=lexer_;
                 const auto name=probe.next().text;
@@ -3086,15 +3087,68 @@ private:
         add_default_arguments(*result,id);
         return result;
     }
+    bool metrics_shadowed(const Token& token)const{
+        if(lookup(token) || routine_names_.contains(token.text) || aliases_.contains(token.text))return true;
+        for(auto owner=current_owner_;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,token.text))return true;
+        return false;
+    }
+    bool metrics_namespace(const SyntaxExpr& source)const{return source.kind==SyntaxExprKind::name && source.token.text=="metricsabc" && !metrics_shadowed(source.token);}
+    static std::string_view metrics_enum_group(std::string_view name){
+        if(name=="avmacro" || name=="avmicro" || name=="avweighted")return "averaging";
+        if(name=="none" || name=="rows" || name=="all")return "matrixnormalization";
+        return {};
+    }
+    Type metrics_enum_type(std::string_view name,SourceLocation location){
+        const auto full="metricsabc."+std::string(name);
+        for(std::size_t n=0;n<module_.types.size();++n)if(module_.types[n].name==full && module_.types[n].kind==CompoundKind::enumeration)return static_cast<Type>(64+n);
+        if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+        TypeInfo shape{full,CompoundKind::enumeration,Type::integer,{}};shape.display_name=name=="averaging" ? "MetricsABC.Averaging" : "MetricsABC.MatrixNormalization";
+        if(name=="averaging")shape.enum_members={{"avmacro","avMacro",0},{"avmicro","avMicro",1},{"avweighted","avWeighted",2}};
+        else shape.enum_members={{"none","None",0},{"rows","Rows",1},{"all","All",2}};
+        module_.types.push_back(std::move(shape));const auto owner=static_cast<Type>(63+module_.types.size());enum_ready_members_[owner]=3;return owner;
+    }
+    Type metrics_enum_owner(const SyntaxExpr& source){
+        if(!imported_units_.contains("metricsabc"))return Type::invalid;
+        const auto& name=source.token.text;
+        if((source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::call) && !lookup(source.token)){
+            if(const auto found=aliases_.find(name);found!=aliases_.end()){
+                const auto type=found->second;
+                if(enumeration(type) && (info(type,source.token.location).name=="metricsabc.averaging" || info(type,source.token.location).name=="metricsabc.matrixnormalization"))return type;
+                return Type::invalid;
+            }
+            if((name=="averaging" || name=="matrixnormalization") && !metrics_shadowed(source.token))return metrics_enum_type(name,source.token.location);
+        }
+        if((source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call) && source.left && metrics_namespace(*source.left) && (name=="averaging" || name=="matrixnormalization"))return metrics_enum_type(name,source.token.location);
+        return Type::invalid;
+    }
+    std::unique_ptr<hir::Expr> bind_metrics_enum(const SyntaxExpr& source){
+        if(!imported_units_.contains("metricsabc"))return {};
+        if(source.kind==SyntaxExprKind::call || source.kind==SyntaxExprKind::member_call){
+            const auto owner=metrics_enum_owner(source);
+            if(owner!=Type::invalid){
+                if(source.arguments.size()!=1)throw Error("E_TYPE",source.token.location,"Wrong enumeration argument count","Неверное число аргументов перечисления");
+                // The source cast intrinsic discards explicit generic syntax,
+                // including names that never resolve to a declared type.
+                return enumeration_conversion(owner,expression(*source.arguments[0]),source.token.location);
+            }
+        }
+        Type owner=Type::invalid;const auto group=metrics_enum_group(source.token.text);
+        if(source.kind==SyntaxExprKind::name && !group.empty() && !metrics_shadowed(source.token))owner=metrics_enum_type(group,source.token.location);
+        if((source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call) && source.left){
+            owner=source.left->kind==SyntaxExprKind::name || source.left->kind==SyntaxExprKind::field ? metrics_enum_owner(*source.left) : Type::invalid;
+            if(owner==Type::invalid && !group.empty() && metrics_namespace(*source.left))owner=metrics_enum_type(group,source.token.location);
+        }
+        if(owner==Type::invalid)return {};
+        const auto& members=info(owner,source.token.location).enum_members;
+        const auto member=std::find_if(members.begin(),members.end(),[&](const auto& value){return value.name==source.token.text;});
+        if(member==members.end())throw Error("E_NAME",source.token.location,"Unknown enumeration member","Неизвестный элемент перечисления");
+        if(source.kind==SyntaxExprKind::member_call)throw Error("E_TYPE",source.token.location,"Enumeration member is not callable","Элемент перечисления нельзя вызвать");
+        auto out=std::make_unique<hir::Expr>();out->kind=hir::ExprKind::literal;out->type=owner;out->location=source.token.location;out->value=EnumValue{owner,member->value};return out;
+    }
     bool metrics_receiver(const SyntaxExpr& receiver)const{
         if(!imported_units_.contains("metricsabc"))return false;
-        const auto shadowed=[&](const Token& token){
-            if(lookup(token) || routine_names_.contains(token.text) || aliases_.contains(token.text))return true;
-            for(auto owner=current_owner_;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,token.text))return true;
-            return false;
-        };
-        const bool short_name=receiver.kind==SyntaxExprKind::name && receiver.token.text=="metrics" && !shadowed(receiver.token);
-        const bool qualified=receiver.kind==SyntaxExprKind::field && receiver.token.text=="metrics" && receiver.left && receiver.left->kind==SyntaxExprKind::name && receiver.left->token.text=="metricsabc" && !shadowed(receiver.left->token);
+        const bool short_name=receiver.kind==SyntaxExprKind::name && receiver.token.text=="metrics" && !metrics_shadowed(receiver.token);
+        const bool qualified=receiver.kind==SyntaxExprKind::field && receiver.token.text=="metrics" && receiver.left && metrics_namespace(*receiver.left);
         return short_name || qualified;
     }
     std::unique_ptr<hir::Expr> bind_metrics_regression(const SyntaxExpr& source,Type expected){
@@ -5985,7 +6039,7 @@ private:
         enum_initializing_=previous;return owner;
     }
     std::unique_ptr<hir::Expr> enum_expression(Type owner,EnumMethod method,std::vector<std::unique_ptr<hir::Expr>> arguments,SourceLocation location) {
-        if(native_reflection_enum(info(owner,location).name)
+        if((native_reflection_enum(info(owner,location).name) || info(owner,location).name=="metricsabc.averaging" || info(owner,location).name=="metricsabc.matrixnormalization")
             && (method==EnumMethod::low || method==EnumMethod::high || method==EnumMethod::low_value || method==EnumMethod::high_value))
             throw Error("E_TYPE",location,"Low and High do not accept this system enumeration",
                 "Low и High не принимают это системное перечисление");
@@ -6182,6 +6236,7 @@ private:
             }
             if(syntax.unit=="sf")throw Error("E_TYPE",syntax.token.location,"Unknown SF type","Неизвестный тип модуля SF");
         }
+        if(syntax.named && (syntax.kind=="averaging" || syntax.kind=="matrixnormalization") && (syntax.unit.empty() || syntax.unit=="metricsabc") && imported_units_.contains("metricsabc"))return metrics_enum_type(syntax.kind,syntax.token.location);
         if (syntax.kind=="object" && syntax.named && syntax.unit.empty()) return object_type(syntax.token.location);
         if(syntax.named && syntax.kind=="vector" && (syntax.unit.empty() || syntax.unit=="linearalgebraml") && imported_units_.contains("linearalgebraml"))return vector_type(syntax.token.location);
         if(syntax.named && syntax.kind=="matrix" && (syntax.unit.empty() || syntax.unit=="linearalgebraml") && imported_units_.contains("linearalgebraml"))return matrix_type(syntax.token.location);
@@ -7957,6 +8012,7 @@ private:
             if(linear_algebra_cast_owner(*base)!=Type::invalid)break;
             if(linear_algebra_static_owner(*base->left)!=Type::invalid)break;
             if(metrics_receiver(*base->left))break;
+            if(metrics_enum_owner(*base->left)!=Type::invalid || metrics_enum_owner(*base)!=Type::invalid || (!metrics_enum_group(base->token.text).empty() && metrics_namespace(*base->left)))break;
             if(base->token.text=="tickcount" && environment_tick_owner(*base->left))break;
             if(base->token.text=="groupby" && linq_enumerable_namespace(*base->left))break;
             if(reflection_enum_name(*base->left) || (base->kind==SyntaxExprKind::member_call && reflection_enum_name(*base)))break;
@@ -10202,6 +10258,7 @@ private:
         return result;
     }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> expression(const SyntaxExpr& source,Type expected=Type::invalid,unsigned parentheses_used=0) {
+        if(auto value=bind_metrics_enum(source))return value;
         if(auto metric=bind_metrics_regression(source,expected))return metric;
         // Member chains recursively bind their arguments. Keep the large general
         // expression frame off that path so valid nested queries fit a Windows
@@ -13942,6 +13999,11 @@ private:
     }
     void bind_builtin(hir::Expr& result, std::string_view name, std::string_view unit = {}) {
         if(bind_sf_output(result,name,unit))return;
+        if(unit.empty())if(const auto alias=aliases_.find(std::string(name));alias!=aliases_.end() && scalar(alias->second)){
+            if(result.arguments.size()!=1)throw Error("E_TYPE",result.location,"Scalar alias conversion requires one value","Для приведения к скалярному псевдониму нужно одно значение");
+            if(result.arguments.front()->type==alias->second){auto value=std::move(result.arguments.front());result=std::move(*value);return;}
+            bind_builtin(result,alias->second==Type::big_integer ? "biginteger" : type_name(alias->second),"pabcsystem");return;
+        }
         if(imported_units_.contains("sf") && (unit.empty() || unit=="sf") && (name=="int" || name=="bool" || name=="bi")){
             auto target=name=="int" ? Type::integer : name=="bool" ? Type::boolean : Type::big_integer;
             if(unit.empty())if(const auto alias=aliases_.find(std::string(name));alias!=aliases_.end())target=alias->second;

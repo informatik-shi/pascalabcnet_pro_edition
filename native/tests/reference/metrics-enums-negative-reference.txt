@@ -1,0 +1,8 @@
+Rejected: var value:Averaging:=Rows
+Rejected: var value:=Averaging()
+Rejected: var value:=Averaging(0,1)
+Rejected: var value:=Averaging.Unknown
+Rejected: var value:=Low(Averaging)
+Rejected: var a:Averaging:=avMacro;var value:=Low(a)
+Rejected: var value:=High(Averaging)
+Rejected: avMacro:=avMicro
