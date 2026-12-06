@@ -354,7 +354,7 @@ std::size_t add_graph_solid_constructor(hir::Module& module, Type type, SourceLo
 }
 
 GraphObjectBinding make_graph_object_binding(hir::Module& module,Type owner,Type point,Type vector,SourceLocation at){
-    if(module.routines.size()+11>256 || module.locals.size()+35>4096)
+    if(module.routines.size()+25>256 || module.locals.size()+71>4096)
         throw Error("E_LIMIT",at,"Graph3D object member limit exceeded");
     GraphObjectBinding binding;
     NativeClassBuilder builder{module,at,owner,Type::int64,Type::invalid,0,0};
@@ -378,11 +378,13 @@ GraphObjectBinding make_graph_object_binding(hir::Module& module,Type owner,Type
     get_position.body.statements.push_back(builder.returned(builder.read(result)));
     const auto getter=builder.add(std::move(get_position));
 
-    const auto move=[&](std::string name,bool relative,Type position_type,Type result_type){
+    const auto move=[&](std::string name,bool relative,Type position_type,Type result_type,bool local=false){
         const auto coordinates=position_type==Type::real;
+        const auto displacement=local && relative;
         auto parameters=coordinates
-            ? std::vector<std::pair<Type,std::string>>{{Type::real,"x"},{Type::real,"y"},{Type::real,"z"}}
-            : std::vector<std::pair<Type,std::string>>{{position_type,"position"}};
+            ? std::vector<std::pair<Type,std::string>>{{Type::real,displacement ? "dx" : "x"},
+                {Type::real,displacement ? "dy" : "y"},{Type::real,displacement ? "dz" : "z"}}
+            : std::vector<std::pair<Type,std::string>>{{position_type,local ? (relative ? "v" : "p") : "position"}};
         auto routine=builder.routine(std::move(name),result_type,std::move(parameters));
         const auto receiver=routine.signature.parameters[0].local;
         std::vector<NativeExpr> args;
@@ -390,8 +392,9 @@ GraphObjectBinding make_graph_object_binding(hir::Module& module,Type owner,Type
         for(std::size_t axis=0;axis<3;++axis)
             args.push_back(coordinates ? builder.read(routine.signature.parameters[axis+1].local)
                 : field(routine.signature.parameters[1].local,axis));
-        args.push_back(builder.literal(Type::boolean,relative));
-        routine.body.statements.push_back(builder.call(builder.builtin("$graph3d_move_solid",std::move(args))));
+        if(!local)args.push_back(builder.literal(Type::boolean,relative));
+        routine.body.statements.push_back(builder.call(builder.builtin(
+            local ? "$graph3d_move_local" : "$graph3d_move_solid",std::move(args))));
         if(result_type!=Type::unit)routine.body.statements.push_back(builder.returned(builder.read(receiver)));
         return builder.add(std::move(routine));
     };
@@ -403,6 +406,43 @@ GraphObjectBinding make_graph_object_binding(hir::Module& module,Type owner,Type
         const auto id=move("moveby",true,signature,owner);
         binding.methods.emplace_back("moveby",id);
         binding.methods.emplace_back("moveon",id);
+    }
+    for(const auto signature:{Type::real,point})
+        binding.methods.emplace_back("movetolocal",move("movetolocal",false,signature,Type::unit,true));
+    for(const auto signature:{Type::real,vector})
+        binding.methods.emplace_back("movebylocal",move("movebylocal",true,signature,Type::unit,true));
+    constexpr std::string_view coordinates[]{"x","y","z"};
+    constexpr std::string_view coordinate_labels[]{"X","Y","Z"};
+    for(std::int32_t axis=0;axis<3;++axis){
+        const std::string name(coordinates[axis]);
+        auto read=builder.routine(name+".get",Type::real,{});
+        std::vector<NativeExpr> get_args;
+        get_args.push_back(builder.data(read.signature.parameters[0].local));
+        get_args.push_back(builder.integer(axis));
+        read.body.statements.push_back(builder.returned(builder.builtin("$graph3d_solid_position",std::move(get_args))));
+        const auto read_id=builder.add(std::move(read));
+        auto write=builder.routine(name+".set",Type::unit,{{Type::real,"value"}});
+        std::vector<NativeExpr> set_args;
+        set_args.push_back(builder.data(write.signature.parameters[0].local));
+        set_args.push_back(builder.integer(axis));
+        set_args.push_back(builder.read(write.signature.parameters[1].local));
+        write.body.statements.push_back(builder.call(builder.builtin("$graph3d_set_component",std::move(set_args))));
+        const auto write_id=builder.add(std::move(write));
+        binding.properties.push_back({owner,name,Type::real,read_id,write_id,{},
+            MemberAccess::public_member,false,std::string(coordinate_labels[axis])});
+        auto method=builder.routine("moveby"+name,owner,{{Type::real,"d"+name}});
+        const auto receiver=method.signature.parameters[0].local;
+        std::vector<NativeExpr> move_args;
+        move_args.push_back(builder.data(receiver));
+        for(std::int32_t component=0;component<3;++component)
+            move_args.push_back(component==axis ? builder.read(method.signature.parameters[1].local)
+                : builder.literal(Type::real,0.0));
+        move_args.push_back(builder.literal(Type::boolean,true));
+        method.body.statements.push_back(builder.call(builder.builtin("$graph3d_move_solid",std::move(move_args))));
+        method.body.statements.push_back(builder.returned(builder.read(receiver)));
+        const auto id=builder.add(std::move(method));
+        binding.methods.emplace_back("moveby"+name,id);
+        binding.methods.emplace_back("moveon"+name,id);
     }
     for(bool around_point:{false,true}){
         const auto name=around_point ? "rotateat" : "rotate";

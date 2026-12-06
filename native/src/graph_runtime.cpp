@@ -118,11 +118,11 @@ void invoke_turtle(std::string_view name,std::span<const Value> arguments,const 
     update_turtle_pose(options,turtle,location);
 }
 
-double graph_axis_component(GraphVector3 vector,std::int32_t axis,SourceLocation location){
+double GraphVector3::* graph_axis_member(std::int32_t axis,SourceLocation location){
     switch(axis){
-    case 0:return vector.x;
-    case 1:return vector.y;
-    case 2:return vector.z;
+    case 0:return &GraphVector3::x;
+    case 1:return &GraphVector3::y;
+    case 2:return &GraphVector3::z;
     default:throw Error("E_RANGE",location,"Invalid Graph3D axis","Неизвестная ось Graph3D");
     }
 }
@@ -136,8 +136,8 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
         throw Error("E_RANGE",location,"Invalid Graph3D camera property","Неизвестное свойство камеры Graph3D");
     };
     if(name=="$graph3d_camera_component"){
-        return graph_axis_component(camera(std::get<std::int32_t>(arguments[0])),
-            std::get<std::int32_t>(arguments[1]),location);
+        return camera(std::get<std::int32_t>(arguments[0])).*
+            graph_axis_member(std::get<std::int32_t>(arguments[1]),location);
     }
     if(name=="$graph3d_background")return static_cast<std::int64_t>(state.background_3d);
     require_graph_host(options,location);
@@ -190,7 +190,8 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
         name=="$graph3d_move_solid" || name=="$graph3d_show_solid" ||
         name=="$graph3d_cone_measure" || name=="$graph3d_set_cone_measure" ||
         name=="$graph3d_top_cap" || name=="$graph3d_set_top_cap" || name=="$graph3d_rotate_solid" ||
-        name=="$graph3d_rotate_at" || name=="$graph3d_local_axis" || name=="$graph3d_scale_solid"){
+        name=="$graph3d_rotate_at" || name=="$graph3d_local_axis" || name=="$graph3d_scale_solid" ||
+        name=="$graph3d_move_local" || name=="$graph3d_set_component"){
         const auto id=std::get<std::int64_t>(arguments[0]);
         if(id<=0 || static_cast<std::uint64_t>(id)>state.solids.size())
             throw Error("E_RANGE",location,"Invalid Graph3D object","Недопустимый объект Graph3D");
@@ -198,25 +199,31 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
         auto& current=state.solids[index];
         if(name=="$graph3d_solid_visible")return current.visible;
         if(name=="$graph3d_solid_position")
-            return graph_axis_component(current.center,std::get<std::int32_t>(arguments[1]),location);
+            return current.center.*graph_axis_member(std::get<std::int32_t>(arguments[1]),location);
         if(name=="$graph3d_local_axis"){
             const auto axis=std::get<std::int32_t>(arguments[1]);
             constexpr GraphVector3 basis[]{{1,0,0},{0,1,0},{0,0,1}};
             if(axis<0 || axis>2)throw Error("E_RANGE",location,"Invalid Graph3D axis","Неизвестная ось Graph3D");
-            return graph_axis_component(graph3d::rotate_vector(current.rotation,basis[axis]),
-                std::get<std::int32_t>(arguments[2]),location)*current.uniform_scale;
+            const auto direction=graph3d::rotate_vector(current.rotation,basis[axis]);
+            return (direction.*graph_axis_member(std::get<std::int32_t>(arguments[2]),location))*current.uniform_scale;
         }
         GraphCommand command{Kind::update_solid_3d};
         command.solid_index=index;
         command.solid=current;
         if(name=="$graph3d_show_solid")command.solid.visible=std::get<bool>(arguments[1]);
-        else if(name=="$graph3d_move_solid"){
+        else if(name=="$graph3d_set_component"){
+            const auto component=graph_axis_member(std::get<std::int32_t>(arguments[1]),location);
+            command.solid.center.*component=finite_coordinate(std::get<double>(arguments[2]),location);
+        }else if(name=="$graph3d_move_solid" || name=="$graph3d_move_local"){
             auto position=vector(1);
-            if(std::get<bool>(arguments[4])){
+            const bool local=name=="$graph3d_move_local";
+            if(local)position=graph3d::rotate_vector(current.rotation,position);
+            if(local || std::get<bool>(arguments[4])){
+                const auto scale=local ? current.uniform_scale : 1.0;
                 position={
-                    finite_coordinate(current.center.x+position.x,location),
-                    finite_coordinate(current.center.y+position.y,location),
-                    finite_coordinate(current.center.z+position.z,location)};
+                    finite_coordinate(std::fma(scale,position.x,current.center.x),location),
+                    finite_coordinate(std::fma(scale,position.y,current.center.y),location),
+                    finite_coordinate(std::fma(scale,position.z,current.center.z),location)};
             }
             command.solid.center=position;
         }else if(name=="$graph3d_scale_solid"){

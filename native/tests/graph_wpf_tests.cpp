@@ -281,6 +281,32 @@ end.
         scales==std::vector<double>{2,2,2,-1,0,0};
 }
 
+bool graph3d_local_move(){
+    const auto program=abc::compile(R"(
+uses Graph3D;
+begin
+  var cube:=Cube(0,0,0,2,DiffuseMaterial(Colors.Gold));
+  cube.Rotate(V3D(0,0,1),90).Scale(2);
+  cube.MoveToLocal(P3D(1,2,3));
+  cube.MoveByLocal(V3D(1,-1,0));
+  cube.X+=1;
+  cube.MoveOnZ(-3);
+  Writeln(Round(cube.X),'|',Round(cube.Y),'|',Round(cube.Z));
+end.
+)");
+    using Kind=abc::GraphCommand::Kind;
+    std::vector<abc::GraphVector3> positions;
+    abc::ExecutionOptions options;
+    options.graph=[&](const abc::GraphCommand& command,abc::SourceLocation){
+        if(command.kind==Kind::update_solid_3d)positions.push_back(command.solid.center);
+    };
+    std::istringstream input;
+    std::ostringstream output;
+    if(abc::execute(program,input,output,options)!=0 || output.str()!="-1|4|3\n" || positions.size()!=6)return false;
+    const auto& local_target=positions[2];
+    return std::abs(local_target.x+4)<1e-12 && std::abs(local_target.y-2)<1e-12 && local_target.z==6;
+}
+
 bool plot_wpf_series(){
     const auto program=abc::compile(R"(
 uses PlotWPF;
@@ -456,7 +482,8 @@ end.
 int main(){
     try {
         if(run_graph() && reset_turtle_state() && reset_window_state() && graph3d_scene_commands()
-            && graph3d_cone_properties() && graph3d_rotations() && graph3d_scale() && plot_wpf_series() && plot_wpf_series_updates() &&
+            && graph3d_cone_properties() && graph3d_rotations() && graph3d_scale() && graph3d_local_move()
+            && plot_wpf_series() && plot_wpf_series_updates() &&
             reports_missing_host() && rejects_invalid_paths()
             && rejects_invalid_plot_series() && plot_wpf_grid_commands())return 0;
         std::cerr<<"GraphWPF command, color or diagnostic differs\n";
