@@ -1,0 +1,10 @@
+nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент yTrue равен nil
+pred-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент yPred равен nil
+length|MLDimensionException|Размерности не совпадают: 0 и 1
+nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument yTrue is null
+pred-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument yPred is null
+length|MLDimensionException|Dimension mismatch: 0 and 1

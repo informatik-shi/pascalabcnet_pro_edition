@@ -1,0 +1,1 @@
+uses MetricsABC;begin var n:=46342;var y:=new integer[n];var p:=new integer[n];for var i:=0 to n-1 do begin y[i]:=i mod 2;p[i]:=(i div 2) mod 2;end;Writeln(n,'|',Metrics.AdjustedRandIndex(y,p).ToString('G17'));end.

@@ -1,0 +1,16 @@
+Rejected: Metrics.AdjustedRandIndex()
+[0][1,65] stage193-negative-0.pas: Wrong number of function parameters
+Rejected: Metrics.AdjustedRandIndex(one)
+[0][1,65] stage193-negative-1.pas: Wrong number of function parameters
+Rejected: Metrics.AdjustedRandIndex(one,two,3)
+[0][1,65] stage193-negative-2.pas: Wrong number of function parameters
+Rejected: Metrics.AdjustedRandIndex(Arr(0.0),two)
+[0][1,83] stage193-negative-3.pas: Incompatible types: 'array of real' and 'array of integer'
+Rejected: Metrics.AdjustedRandIndex&<integer>(one,two)
+[0][1,65] stage193-negative-4.pas: Non-generic methods cannot be used with type arguments
+Rejected: var saved:(array of integer,array of integer)->string:=Metrics.AdjustedRandIndex
+[0][1,120] stage193-negative-5.pas: Incompatible types: 'real' and 'Func<array of integer,array of integer,string>'
+Rejected: var saved:integer->real:=Metrics.AdjustedRandIndex
+[0][1,90] stage193-negative-6.pas: Incompatible types: 'real' and 'Func<integer,real>'
+Rejected: Metrics.AdjustedRandIndex:=nil
+[0][1,65] stage193-negative-7.pas: Variable expected

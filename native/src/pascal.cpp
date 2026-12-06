@@ -52,6 +52,7 @@
 #include "linear_solver_binding.hpp"
 #include "metrics_binding.hpp"
 #include "metrics_report_binding.hpp"
+#include "metrics_ari_binding.hpp"
 #include "confusion_binding.hpp"
 #include "interfaces.hpp"
 #include "ordinal_range.hpp"
@@ -3206,13 +3207,18 @@ private:
         const MetricsReportTypes types{owner,sequence_type(CompoundKind::array,Type::integer),sequence_type(CompoundKind::array,Type::string),sequence_type(CompoundKind::array,Type::real,2),string_builder_type(location),metrics_enum_type("averaging",location),class_constructor_overloads_.at(owner)[0],*class_properties_.at(owner).at("classcount").getter,methods.at("getclassdisplayname"),methods.at("precisionforclass"),methods.at("recallforclass"),methods.at("f1forclass"),methods.at("tpforclass"),methods.at("fnforclass"),{metrics_regression_routines_.at("precision.averaging"),metrics_regression_routines_.at("recall.averaging"),metrics_regression_routines_.at("f1.averaging")}};
         const auto first=module_.locals.size();metrics_regression_routines_["classificationreport"]=make_metrics_report_binding(module_,types,location);for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
     }
-    std::unique_ptr<hir::Expr> bind_metrics_regression(const SyntaxExpr& source,Type expected){
+    ABC_PASCAL_NOINLINE void prepare_adjusted_rand_binding(SourceLocation location){
+        if(metrics_regression_routines_.contains("adjustedrandindex"))return;
+        const auto first=module_.locals.size();metrics_regression_routines_["adjustedrandindex"]=make_adjusted_rand_binding(module_,sequence_type(CompoundKind::array,Type::integer),sequence_type(CompoundKind::array,Type::integer,2),location);for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+    }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_metrics_regression(const SyntaxExpr& source,Type expected){
         if((source.kind!=SyntaxExprKind::field && source.kind!=SyntaxExprKind::member_call) || !source.left || !metrics_receiver(*source.left))return {};
         const auto location=source.token.location;
         if(!is_metrics_regression_name(source.token.text))throw Error("E_UNSUPPORTED",location,"This MetricsABC method is not ported","Этот метод MetricsABC ещё не перенесён");
         if(!source.type_arguments.empty())throw Error("E_TYPE",location,"Metrics methods have no generic type arguments","Метрики не принимают аргументы generic-типов");
         prepare_metrics_binding(location);
         if(source.token.text=="classificationreport")prepare_metrics_report_binding(location);
+        if(source.token.text=="adjustedrandindex")prepare_adjusted_rand_binding(location);
         auto key=source.token.text;
         const bool overloaded=key=="precision" || key=="recall" || key=="f1";
         if(overloaded && ((source.kind==SyntaxExprKind::member_call && source.arguments.size()==3) || (source.kind==SyntaxExprKind::field && callable_type(expected) && info(expected,location).parameters.size()==3)))key+=".averaging";
