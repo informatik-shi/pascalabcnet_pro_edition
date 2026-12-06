@@ -4091,16 +4091,28 @@ private:
         auto result=std::make_unique<hir::Expr>();
         result->kind=hir::ExprKind::call;
         result->location=location;
-        if((global || qualified) && name=="textout"){
+        if((global || qualified) && (name=="textwidth" || name=="textheight")){
+            if(source.arguments.size()!=1 || !source.type_arguments.empty())invalid();
+            result->arguments.push_back(convert(expression(*source.arguments[0],Type::string),Type::string));
+            bind_builtin(*result,name=="textwidth" ? "$graph_text_width" : "$graph_text_height","graphwpf");
+            return result;
+        }
+        if((global || qualified) && (name=="textout" || name=="drawtext")){
+            const bool rectangle=name=="drawtext";
             const auto count=source.arguments.size();
-            if(count<2 || count>6 || !source.type_arguments.empty())invalid();
+            if(count<(rectangle ? 5 : 2) || count>(rectangle ? 8 : 6) || !source.type_arguments.empty())invalid();
             auto first=expression(*source.arguments[0],Type::real);
             std::size_t next=1;
-            if(graph_point_type_ && first->type==*graph_point_type_)graph_point_coordinates(*result,std::move(first));
+            if(!rectangle && graph_point_type_ && first->type==*graph_point_type_)
+                graph_point_coordinates(*result,std::move(first));
             else{
                 if(count<3)invalid();
                 result->arguments.push_back(convert(std::move(first),Type::real));
                 result->arguments.push_back(convert(expression(*source.arguments[next++],Type::real),Type::real));
+                if(rectangle){
+                    for(std::size_t n=0;n<2;++n)
+                        result->arguments.push_back(convert(expression(*source.arguments[next++],Type::real),Type::real));
+                }
             }
             auto text=expression(*source.arguments[next++]);
             if(text->type!=Type::string){
@@ -4111,7 +4123,7 @@ private:
             }
             result->arguments.push_back(std::move(text));
             auto color=graph_literal(Type::int64,std::int64_t{-1},location);
-            auto alignment=graph_literal(Type::integer,std::int32_t{0},location);
+            auto alignment=graph_literal(Type::integer,std::int32_t{rectangle ? 4 : 0},location);
             auto angle=graph_literal(Type::real,0.0,location);
             if(next<count){
                 auto option=expression(*source.arguments[next++]);
@@ -4126,7 +4138,7 @@ private:
             result->arguments.push_back(std::move(color));
             result->arguments.push_back(std::move(alignment));
             result->arguments.push_back(std::move(angle));
-            bind_builtin(*result,"$graph_text_out","graphwpf");
+            bind_builtin(*result,rectangle ? "$graph_draw_text" : "$graph_text_out","graphwpf");
             return result;
         }
         if(member && source.left && name=="load" &&

@@ -406,6 +406,34 @@ end.
     return abc::execute(program,input,output,options)==0 && correct && draws==2 && output.str()=="128\n";
 }
 
+bool graph_wpf_drawtext(){
+    const auto program=abc::compile(R"(
+uses GraphWPF;
+begin
+  Font.Size:=20;
+  DrawText(10,20,-42,55,'Текст');
+  Writeln(TextWidth('Текст'),'|',TextHeight('Текст'));
+end.
+)");
+    unsigned draws=0,measurements=0;
+    bool correct=true;
+    abc::ExecutionOptions options;
+    options.graph=[&](const abc::GraphCommand& command,abc::SourceLocation){
+        ++draws;
+        correct &= command.kind==abc::GraphCommand::Kind::text_out && command.x==10 && command.y==20 &&
+            command.a==-42 && command.b==55 && command.text_alignment==abc::GraphTextAlignment::center;
+    };
+    options.graph_text_metrics=[&](const abc::GraphCommand& command,abc::SourceLocation){
+        ++measurements;
+        correct &= command.text==u"Текст" && command.font_family==u"Arial" && command.font_size==20;
+        return abc::GraphTextMetrics{42.5,23};
+    };
+    std::istringstream input;
+    std::ostringstream output;
+    return abc::execute(program,input,output,options)==0 && correct && draws==1 && measurements==2 &&
+        output.str()=="42.5|23\n";
+}
+
 bool plot_wpf_series(){
     const auto program=abc::compile(R"(
 uses PlotWPF;
@@ -582,7 +610,7 @@ int main(){
     try {
         if(run_graph() && reset_turtle_state() && reset_window_state() && graph3d_scene_commands()
             && graph3d_cone_properties() && graph3d_rotations() && graph3d_scale() && graph3d_local_move()
-            && graph3d_camera_move() && graph3d_triangle_points() && graph_wpf_text()
+            && graph3d_camera_move() && graph3d_triangle_points() && graph_wpf_text() && graph_wpf_drawtext()
             && plot_wpf_series() && plot_wpf_series_updates() &&
             reports_missing_host() && rejects_invalid_paths()
             && rejects_invalid_plot_series() && plot_wpf_grid_commands())return 0;

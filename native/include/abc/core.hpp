@@ -639,6 +639,7 @@ Program compile(std::string_view source, std::string_view module_name = "Program
 void verify(const Program& program);
 
 struct GraphCommand;
+struct GraphTextMetrics { double width=0, height=0; };
 
 struct ExecutionOptions {
     std::uint64_t instruction_limit = 10'000'000;
@@ -653,6 +654,7 @@ struct ExecutionOptions {
     std::size_t cleanup_allocation_limit = 4096;
     std::function<void(std::u16string_view,std::u16string_view,SourceLocation)> show_message;
     std::function<void(const GraphCommand&,SourceLocation)> graph;
+    std::function<GraphTextMetrics(const GraphCommand&,SourceLocation)> graph_text_metrics;
 };
 
 // Returns the native program exit code; Halt stops this execution, not the host.

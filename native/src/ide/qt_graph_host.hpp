@@ -13,6 +13,7 @@ namespace abc {
 class QtGraphHost {
 public:
     void submit(const GraphCommand& command, SourceLocation location);
+    GraphTextMetrics text_metrics(const GraphCommand& command,SourceLocation location);
     void show();
 
 private:

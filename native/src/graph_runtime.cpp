@@ -557,23 +557,36 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
         state.font_style=static_cast<GraphFontStyle>(style);
         return std::int32_t{0};
     }
-    if(name=="$graph_text_out"){
+    if(name=="$graph_text_out" || name=="$graph_draw_text" || name=="$graph_text_width" || name=="$graph_text_height"){
         if(state.font_size<=0)
             throw Error("E_RANGE",location,"GraphWPF font size must be positive","Размер шрифта GraphWPF должен быть положительным");
-        const auto align=std::get<std::int32_t>(arguments[4]);
-        if(align<0 || align>static_cast<int>(GraphTextAlignment::right_bottom))
-            throw Error("E_RANGE",location,"Invalid GraphWPF text alignment","Недопустимое выравнивание текста GraphWPF");
-        const auto color=std::get<std::int64_t>(arguments[3]);
         GraphCommand command{GraphCommand::Kind::text_out};
-        command.x=finite_coordinate(std::get<double>(arguments[0]),location);
-        command.y=finite_coordinate(std::get<double>(arguments[1]),location);
-        command.text=std::get<std::u16string>(arguments[2]);
-        command.argb=color<0 ? state.font_color : static_cast<std::uint32_t>(color);
         command.font_family=state.font_family;
         command.font_size=state.font_size;
         command.font_style=state.font_style;
+        if(name=="$graph_text_width" || name=="$graph_text_height"){
+            if(!options.graph_text_metrics)
+                throw Error("E_UI",location,"GraphWPF font metrics require a Qt runner",
+                    "Для измерения текста GraphWPF нужен запуск через Qt");
+            command.text=std::get<std::u16string>(arguments[0]);
+            const auto metrics=options.graph_text_metrics(command,location);
+            return name=="$graph_text_width" ? metrics.width : metrics.height;
+        }
+        command.x=finite_coordinate(std::get<double>(arguments[0]),location);
+        command.y=finite_coordinate(std::get<double>(arguments[1]),location);
+        std::size_t next=2;
+        if(name=="$graph_draw_text"){
+            command.a=finite_coordinate(std::get<double>(arguments[next++]),location);
+            command.b=finite_coordinate(std::get<double>(arguments[next++]),location);
+        }
+        command.text=std::get<std::u16string>(arguments[next++]);
+        const auto color=std::get<std::int64_t>(arguments[next++]);
+        const auto align=std::get<std::int32_t>(arguments[next++]);
+        if(align<0 || align>static_cast<int>(GraphTextAlignment::right_bottom))
+            throw Error("E_RANGE",location,"Invalid GraphWPF text alignment","Недопустимое выравнивание текста GraphWPF");
+        command.argb=color<0 ? state.font_color : static_cast<std::uint32_t>(color);
         command.text_alignment=static_cast<GraphTextAlignment>(align);
-        command.start_angle=finite_coordinate(std::get<double>(arguments[5]),location);
+        command.start_angle=finite_coordinate(std::get<double>(arguments[next]),location);
         options.graph(command,location);
         return std::int32_t{0};
     }

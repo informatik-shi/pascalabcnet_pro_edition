@@ -13,8 +13,11 @@
 #include <QPainterPath>
 #include <QPixmap>
 #include <QPolygonF>
+#include <QRawFont>
 #include <QSaveFile>
+#include <QStringList>
 #include <QVBoxLayout>
+#include <QtEndian>
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -24,6 +27,47 @@ namespace abc {
 namespace {
 
 constexpr int canvas_side_limit=4096;
+
+struct CanvasTextLayout {
+    QFont font;
+    QStringList lines;
+    GraphTextMetrics size;
+    double ascent=0, line_spacing=0;
+};
+
+CanvasTextLayout layout_text(const GraphCommand& command,const QPaintDevice& device){
+    CanvasTextLayout layout;
+    layout.font.setFamily(QString::fromUtf16(command.font_family.data(),static_cast<qsizetype>(command.font_family.size())));
+    layout.font.setPointSizeF(command.font_size*72.0/device.logicalDpiY());
+    layout.font.setBold(command.font_style==GraphFontStyle::bold || command.font_style==GraphFontStyle::bold_italic);
+    layout.font.setItalic(command.font_style==GraphFontStyle::italic || command.font_style==GraphFontStyle::bold_italic);
+    if(command.text.empty())return layout;
+    auto text=QString::fromUtf16(command.text.data(),static_cast<qsizetype>(command.text.size()));
+    text.replace(QStringLiteral("\r\n"),QStringLiteral("\n"));
+    text.replace(u'\r',u'\n');
+    layout.lines=text.split(u'\n');
+    const QFontMetricsF metrics(layout.font,&device);
+    auto design_font=layout.font;
+    design_font.setHintingPreference(QFont::PreferNoHinting);
+    const QFontMetricsF design_metrics(design_font,&device);
+    for(const auto& line:layout.lines){
+        auto end=line.size();
+        while(end>0 && line[end-1].isSpace())--end;
+        layout.size.width=std::max(layout.size.width,design_metrics.horizontalAdvance(line.left(end)));
+    }
+    layout.ascent=metrics.ascent();
+    layout.line_spacing=metrics.lineSpacing();
+    // Include the font's horizontal line gap in the GraphWPF line advance.
+    const auto raw=QRawFont::fromFont(design_font);
+    const auto horizontal_header=raw.fontTable("hhea");
+    if(horizontal_header.size()>=10 && raw.unitsPerEm()>0){
+        const auto metric=[&](int offset){return qFromBigEndian<qint16>(horizontal_header.constData()+offset);};
+        const auto design_height=metric(4)-metric(6)+std::max(0,int(metric(8)));
+        if(design_height>0)layout.line_spacing=command.font_size*design_height/raw.unitsPerEm();
+    }
+    layout.size.height=layout.line_spacing*layout.lines.size();
+    return layout;
+}
 
 int canvas_size(double value, SourceLocation location) {
     if(!std::isfinite(value) || value<1 || value>canvas_side_limit)
@@ -270,32 +314,19 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
     painter.setBrush(command.fill ? QBrush(QColor::fromRgba(command.fill_argb)) : QBrush(Qt::NoBrush));
     switch(command.kind){
     case Kind::text_out: {
-        QFont font(QString::fromUtf16(command.font_family.data(),static_cast<qsizetype>(command.font_family.size())));
-        font.setPointSizeF(command.font_size*72.0/image_.logicalDpiY());
-        font.setBold(command.font_style==GraphFontStyle::bold || command.font_style==GraphFontStyle::bold_italic);
-        font.setItalic(command.font_style==GraphFontStyle::italic || command.font_style==GraphFontStyle::bold_italic);
-        painter.setFont(font);
+        const auto layout=layout_text(command,image_);
+        painter.setFont(layout.font);
         painter.setPen(QColor::fromRgba(command.argb));
         painter.setRenderHint(QPainter::TextAntialiasing);
-        const auto text=QString::fromUtf16(command.text.data(),static_cast<qsizetype>(command.text.size()));
-        auto lines=text.split(u'\n');
-        const QFontMetricsF metrics(font,&image_);
-        double width=0;
-        for(auto& line:lines){
-            if(line.endsWith(u'\r'))line.chop(1);
-            auto end=line.size();
-            while(end>0 && line[end-1].isSpace())--end;
-            width=std::max(width,metrics.horizontalAdvance(line.left(end)));
-        }
-        const auto height=metrics.height()+metrics.lineSpacing()*(lines.size()-1);
         const auto align=static_cast<int>(command.text_alignment);
-        const auto left=-width*(align%3)/2;
-        auto baseline=metrics.ascent()-height*(align/3)/2;
-        painter.translate(command.x,command.y);
+        const auto horizontal=(align%3)/2.0,vertical=(align/3)/2.0;
+        const auto left=std::min(command.a,0.0)-layout.size.width*horizontal;
+        auto baseline=std::min(command.b,0.0)+layout.ascent-layout.size.height*vertical;
+        painter.translate(command.x+std::abs(command.a)*horizontal,command.y+std::abs(command.b)*vertical);
         painter.rotate(command.start_angle);
-        for(const auto& line:lines){
+        for(const auto& line:layout.lines){
             painter.drawText(QPointF(left,baseline),line);
-            baseline+=metrics.lineSpacing();
+            baseline+=layout.line_spacing;
         }
         break;
     }
@@ -345,6 +376,12 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
     default:
         throw Error("E_UI",location,"Unknown GraphWPF operation","Неизвестная операция GraphWPF");
     }
+}
+
+GraphTextMetrics QtGraphHost::text_metrics(const GraphCommand& command,SourceLocation location){
+    ensure_qt_application(location,"GraphWPF");
+    ensure_image(location);
+    return layout_text(command,image_).size;
 }
 
 void QtGraphHost::show() {

@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <iostream>
+#include <span>
 
 bool turtle_images(const QTemporaryDir& directory,const QByteArray& output){
     if(output!="400|300\n175|85|5\n102|229|81\n"){
@@ -340,24 +341,13 @@ bool graph3d_triangle_image(const QTemporaryDir& directory,const QByteArray& out
     return match;
 }
 
-bool graph_wpf_text_image(const QTemporaryDir& directory,const QByteArray& output){
-    if(output!="Arial|14|0\nArial|20|139|1\n"){
-        std::cerr<<"GraphWPF font defaults or text evaluation differ\n"<<output.constData();
-        return false;
-    }
-    const QImage image(directory.filePath("graph-wpf-text.png"));
+struct TextLabel { QColor color; QRect expected; Qt::Alignment horizontal; };
+
+bool graph_wpf_text_bounds(const QImage& image,std::span<const TextLabel> labels){
     if(image.size()!=QSize(320,200)){
         std::cerr<<"GraphWPF text image has incorrect dimensions\n";
         return false;
     }
-    struct Label { QColor color; QRect expected; Qt::Alignment horizontal; };
-    const std::array labels{
-        Label{QColor(34,139,34),QRect(25,23,128,22),Qt::AlignLeft},
-        Label{QColor(100,149,237),QRect(36,74,103,19),Qt::AlignLeft},
-        Label{QColor(220,20,60),QRect(45,118,22,15),Qt::AlignLeft},
-        Label{QColor(255,140,0),QRect(207,92,43,26),Qt::AlignHCenter},
-        Label{QColor(128,0,128),QRect(228,157,57,19),Qt::AlignRight},
-    };
     for(const auto& [ink,expected,horizontal]:labels){
         QRect bounds;
         std::size_t pixels=0;
@@ -385,6 +375,42 @@ bool graph_wpf_text_image(const QTemporaryDir& directory,const QByteArray& outpu
         }
     }
     return true;
+}
+
+bool graph_wpf_text_image(const QTemporaryDir& directory,const QByteArray& output){
+    if(output!="Arial|14|0\nArial|20|139|1\n"){
+        std::cerr<<"GraphWPF font defaults or text evaluation differ\n"<<output.constData();
+        return false;
+    }
+    const std::array labels{
+        TextLabel{QColor(34,139,34),QRect(25,23,128,22),Qt::AlignLeft},
+        TextLabel{QColor(100,149,237),QRect(36,74,103,19),Qt::AlignLeft},
+        TextLabel{QColor(220,20,60),QRect(45,118,22,15),Qt::AlignLeft},
+        TextLabel{QColor(255,140,0),QRect(207,92,43,26),Qt::AlignHCenter},
+        TextLabel{QColor(128,0,128),QRect(228,157,57,19),Qt::AlignRight},
+    };
+    return graph_wpf_text_bounds(QImage(directory.filePath("graph-wpf-text.png")),labels);
+}
+
+bool graph_wpf_drawtext_image(const QTemporaryDir& directory,const QByteArray& output){
+    const auto lines=output.trimmed().split('\n');
+    if(lines.size()!=3 || lines[2]!="True")return false;
+    const auto first=lines[0].split('|'), second=lines[1].split('|');
+    if(first.size()!=2 || second.size()!=3 || second[2]!="0")return false;
+    // The test compares line layout while allowing the system to substitute fonts.
+    const auto line_height=first[1].toInt();
+    if(std::abs(first[0].toInt()-10478)>2600 || std::abs(line_height-2300)>400 ||
+        std::abs(second[0].toInt()-2225)>600 || std::abs(second[1].toInt()-2*line_height)>1){
+        std::cerr<<"GraphWPF text measurement differs\n"<<output.constData();
+        return false;
+    }
+    const std::array labels{
+        TextLabel{QColor(34,139,34),QRect(24,32,59,15),Qt::AlignLeft},
+        TextLabel{QColor(100,149,237),QRect(226,45,71,19),Qt::AlignRight},
+        TextLabel{QColor(255,140,0),QRect(66,96,57,29),Qt::AlignHCenter},
+        TextLabel{QColor(220,20,60),QRect(225,152,22,15),Qt::AlignHCenter},
+    };
+    return graph_wpf_text_bounds(QImage(directory.filePath("graph-wpf-drawtext.png")),labels);
 }
 
 bool plot_wpf_image(const QTemporaryDir& directory,const QByteArray& output){
@@ -509,12 +535,13 @@ int main(int argc,char** argv){
     const bool camera3d=args.size()==4 && args[3]=="camera3d";
     const bool triangle3d=args.size()==4 && args[3]=="triangle3d";
     const bool text=args.size()==4 && args[3]=="text";
+    const bool drawtext=args.size()==4 && args[3]=="drawtext";
     const bool plot=args.size()==4 && args[3]=="plot";
     const bool markers=args.size()==4 && args[3]=="markers";
     const bool plot_series=args.size()==4 && args[3]=="plot-series";
     const bool plot_grid=args.size()==4 && args[3]=="plot-grid";
     if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d && !object3d && !cones3d &&
-        !rotations3d && !scale3d && !local_move3d && !camera3d && !triangle3d && !text &&
+        !rotations3d && !scale3d && !local_move3d && !camera3d && !triangle3d && !text && !drawtext &&
         !plot && !markers && !plot_series && !plot_grid)
         return 1;
     QTemporaryDir directory;
@@ -558,6 +585,8 @@ int main(int argc,char** argv){
         return graph3d_triangle_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(text)
         return graph_wpf_text_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
+    if(drawtext)
+        return graph_wpf_drawtext_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(plot)
         return plot_wpf_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(markers)

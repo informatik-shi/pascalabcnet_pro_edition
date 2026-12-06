@@ -117,6 +117,10 @@ std::span<const Signature> signatures() {
             Type::unit,Function::graph_wpf,"graphwpf");
         add("$graph_text_out",{Type::real,Type::real,Type::string,Type::int64,Type::integer,Type::real},
             Type::unit,Function::graph_wpf,"graphwpf");
+        add("$graph_draw_text",{Type::real,Type::real,Type::real,Type::real,Type::string,Type::int64,Type::integer,Type::real},
+            Type::unit,Function::graph_wpf,"graphwpf");
+        for(const auto name:{"$graph_text_width","$graph_text_height"})
+            add(name,{Type::string},Type::real,Function::graph_wpf,"graphwpf");
         add("$graph_pixel",{Type::real,Type::real,Type::int64},Type::unit,Function::graph_wpf,"graphwpf");
         add("$graph_resize",{Type::real,Type::real},Type::unit,Function::graph_wpf,"graphwpf");
         add("$graph_clear",{Type::int64},Type::unit,Function::graph_wpf,"graphwpf");
