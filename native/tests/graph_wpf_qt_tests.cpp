@@ -3,6 +3,7 @@
 #include <QProcess>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <iostream>
@@ -349,13 +350,15 @@ bool graph_wpf_text_image(const QTemporaryDir& directory,const QByteArray& outpu
         std::cerr<<"GraphWPF text image has incorrect dimensions\n";
         return false;
     }
-    struct Label { QColor color; QRect expected; };
+    struct Label { QColor color; QRect expected; Qt::Alignment horizontal; };
     const std::array labels{
-        Label{QColor(34,139,34),QRect(25,23,128,22)},Label{QColor(100,149,237),QRect(36,74,103,19)},
-        Label{QColor(220,20,60),QRect(45,118,22,15)},Label{QColor(255,140,0),QRect(207,92,43,26)},
-        Label{QColor(128,0,128),QRect(228,157,57,19)},
+        Label{QColor(34,139,34),QRect(25,23,128,22),Qt::AlignLeft},
+        Label{QColor(100,149,237),QRect(36,74,103,19),Qt::AlignLeft},
+        Label{QColor(220,20,60),QRect(45,118,22,15),Qt::AlignLeft},
+        Label{QColor(255,140,0),QRect(207,92,43,26),Qt::AlignHCenter},
+        Label{QColor(128,0,128),QRect(228,157,57,19),Qt::AlignRight},
     };
-    for(const auto& [ink,expected]:labels){
+    for(const auto& [ink,expected,horizontal]:labels){
         QRect bounds;
         std::size_t pixels=0;
         for(int y=0;y<image.height();++y){
@@ -367,7 +370,15 @@ bool graph_wpf_text_image(const QTemporaryDir& directory,const QByteArray& outpu
                 ++pixels;
             }
         }
-        if(pixels<30 || std::abs(bounds.left()-expected.left())>7 || std::abs(bounds.right()-expected.right())>7 ||
+        const auto anchor=[&](QRect box){
+            if(horizontal==Qt::AlignLeft)return box.left();
+            if(horizontal==Qt::AlignRight)return box.right();
+            return box.center().x();
+        };
+        // Qt can select different substitute fonts when Arial is unavailable.
+        const auto width_tolerance=std::max(7,expected.width()/4);
+        if(pixels<30 || std::abs(anchor(bounds)-anchor(expected))>7 ||
+            std::abs(bounds.width()-expected.width())>width_tolerance ||
             std::abs(bounds.top()-expected.top())>7 || std::abs(bounds.bottom()-expected.bottom())>7){
             std::cerr<<"GraphWPF text bounds differ for "<<ink.name().toStdString()<<'\n';
             return false;
