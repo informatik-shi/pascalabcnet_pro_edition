@@ -63,6 +63,38 @@ end.
         && caption==u"Графика" && saved_path==u"graph.png";
 }
 
+bool reset_turtle_state(){
+    const auto program=abc::compile(R"(
+uses TurtleWPF;
+begin
+  MoveTo(100,50);
+  Down;
+  Forw(10);
+  Hide;
+end.
+)");
+    using Kind=abc::GraphCommand::Kind;
+    std::vector<abc::GraphCommand> poses,lines;
+    abc::ExecutionOptions options;
+    options.graph=[&](const abc::GraphCommand& command,abc::SourceLocation){
+        if(command.kind==Kind::turtle)poses.push_back(command);
+        if(command.kind==Kind::line)lines.push_back(command);
+    };
+    for(int run=0;run<2;++run){
+        poses.clear();
+        lines.clear();
+        std::istringstream input;
+        std::ostringstream output;
+        if(abc::execute(program,input,output,options)!=0 || poses.size()!=4 || lines.size()!=1)return false;
+        const auto& initial=poses.front();
+        const auto& end=poses.back();
+        const auto& line=lines.front();
+        if(!initial.visible || initial.x!=400 || initial.y!=300 || initial.a!=-90 || end.visible ||
+            line.x!=100 || line.y!=50 || line.a!=100 || line.b!=40)return false;
+    }
+    return true;
+}
+
 bool reports_missing_host(){
     const auto program=abc::compile("uses GraphWPF;\nbegin\nLine(0,0,1,1);\nend.");
     std::istringstream input;
@@ -79,7 +111,7 @@ bool reports_missing_host(){
 
 int main(){
     try {
-        if(run_graph() && reports_missing_host())return 0;
+        if(run_graph() && reset_turtle_state() && reports_missing_host())return 0;
         std::cerr<<"GraphWPF command, color or diagnostic differs\n";
     } catch(const abc::Error& e){
         std::cerr<<abc::format_diagnostic(e,"GraphWPF fixture");

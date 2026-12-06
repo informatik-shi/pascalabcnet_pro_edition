@@ -51,6 +51,20 @@ void QtGraphHost::resize(double width, double height, SourceLocation location) {
     image_=std::move(scaled);
 }
 
+QImage QtGraphHost::rendered_canvas() const {
+    if(!turtle_visible_)return image_;
+    const QImage sprite(QStringLiteral(":/abc/turtle.png"));
+    if(sprite.isNull())return image_;
+    QImage result=image_;
+    QPainter painter(&result);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.translate(turtle_x_,turtle_y_);
+    painter.rotate(std::remainder(turtle_angle_,360.0)+90);
+    painter.drawImage(QRectF(-12,-12,24,24),sprite);
+    painter.end();
+    return result;
+}
+
 void QtGraphHost::save(std::u16string_view path, SourceLocation location) const {
     const auto filename=QStringView(path).toString();
     const auto ext=QFileInfo(filename).suffix().toLower();
@@ -59,7 +73,7 @@ void QtGraphHost::save(std::u16string_view path, SourceLocation location) const 
     QSaveFile file(filename);
     if(file.open(QIODevice::WriteOnly)) {
         QImageWriter writer(&file,format);
-        if(writer.write(image_) && file.commit()) return;
+        if(writer.write(rendered_canvas()) && file.commit()) return;
     }
     throw Error("E_IO",location,"Cannot save the GraphWPF image",
         "Не удалось сохранить изображение GraphWPF");
@@ -70,6 +84,13 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
     switch(command.kind){
     case Kind::resize: resize(command.x,command.y,location); return;
     case Kind::caption: ensure_image(location); title_=QStringView(command.text).toString(); return;
+    case Kind::turtle:
+        ensure_image(location);
+        turtle_visible_=command.visible;
+        turtle_x_=command.x;
+        turtle_y_=command.y;
+        turtle_angle_=command.a;
+        return;
     case Kind::close: closed_=true; return;
     default: break;
     }
@@ -112,7 +133,7 @@ void QtGraphHost::show() {
     auto* layout=new QVBoxLayout(&window);
     layout->setContentsMargins(0,0,0,0);
     auto* canvas=new QLabel(&window);
-    canvas->setPixmap(QPixmap::fromImage(image_));
+    canvas->setPixmap(QPixmap::fromImage(rendered_canvas()));
     layout->addWidget(canvas);
     window.exec();
 }

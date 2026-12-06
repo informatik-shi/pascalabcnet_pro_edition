@@ -5,11 +5,45 @@
 
 #include <iostream>
 
+bool turtle_images(const QTemporaryDir& directory,const QByteArray& output){
+    if(output!="400|300\n175|85|5\n102|229|81\n"){
+        std::cerr<<"TurtleWPF coordinates or color sequence differ\n"<<output.constData();
+        return false;
+    }
+    const QImage hidden(directory.filePath("turtle-hidden.png"));
+    const QImage visible(directory.filePath("turtle-visible.png"));
+    if(hidden.size()!=QSize(240,160) || visible.size()!=hidden.size()){
+        std::cerr<<"TurtleWPF image has incorrect dimensions\n";
+        return false;
+    }
+    const QColor blue(Qt::blue),white(Qt::white);
+    if(hidden.pixelColor(40,55)!=blue || hidden.pixelColor(80,40)!=blue ||
+        hidden.pixelColor(105,60)!=blue || hidden.pixelColor(100,85)!=blue ||
+        hidden.pixelColor(120,83)!=white || hidden.pixelColor(150,85)!=white ||
+        hidden.pixelColor(175,85)!=white){
+        std::cerr<<"TurtleWPF trail color or coordinates differ\n";
+        return false;
+    }
+    QRect sprite;
+    for(int y=0;y<hidden.height();++y){
+        for(int x=0;x<hidden.width();++x){
+            if(hidden.pixel(x,y)!=visible.pixel(x,y))sprite|=QRect(x,y,1,1);
+        }
+    }
+    // The WPF sprite's nontransparent pixels occupy (163,75) through (186,94).
+    if(sprite.isEmpty() || !QRect(161,73,28,24).contains(sprite) || sprite.width()<20 || sprite.height()<16){
+        std::cerr<<"TurtleWPF sprite placement differs\n";
+        return false;
+    }
+    return true;
+}
+
 int main(int argc,char** argv){
     QCoreApplication app(argc,argv);
     const auto args=app.arguments();
     const bool pen=args.size()==4 && args[3]=="pen";
-    if(args.size()!=3 && !pen)return 1;
+    const bool turtle=args.size()==4 && args[3]=="turtle";
+    if(args.size()!=3 && !pen && !turtle)return 1;
     QTemporaryDir directory;
     if(!directory.isValid())return 1;
     QProcess runner;
@@ -29,6 +63,7 @@ int main(int argc,char** argv){
         std::cerr<<runner.readAllStandardError().constData()<<'\n';
         return 1;
     }
+    if(turtle)return turtle_images(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     const QImage image(directory.filePath("graph-wpf.png"));
     if(image.size()!=QSize(240,160)){
         std::cerr<<"GraphWPF image has incorrect dimensions\n";

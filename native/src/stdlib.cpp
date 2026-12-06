@@ -1,6 +1,7 @@
 #include "stdlib.hpp"
 #include "graph_runtime.hpp"
 #include "graph_style_members.hpp"
+#include "turtle_calls.hpp"
 #include "matrix_spectral.hpp"
 #include "utils_eval.hpp"
 #include <bit>
@@ -116,6 +117,14 @@ std::span<const Signature> signatures() {
         add("$graph_close",{},Type::unit,Function::graph_wpf,"graphwpf");
         add("$graph_color_channel",{Type::int64,Type::integer},Type::byte,Function::graph_wpf,"graphwpf");
         add("$graph_pen_motion",{Type::real,Type::real,Type::integer},Type::unit,Function::graph_wpf,"graphwpf");
+        add("$graph_random_channel",{},Type::byte,Function::graph_wpf,"graphwpf");
+        add("$turtle_init",{},Type::unit,Function::graph_wpf,"turtlewpf");
+        for(const auto& command:turtle_calls){
+            if(!command.builtin.starts_with("$turtle_") || command.name=="turnright")continue;
+            if(command.count==0)add(command.builtin,{},Type::unit,Function::graph_wpf,"turtlewpf");
+            if(command.count==1)add(command.builtin,{command.parameters[0]},Type::unit,Function::graph_wpf,"turtlewpf");
+            if(command.count==2)add(command.builtin,{command.parameters[0],command.parameters[1]},Type::unit,Function::graph_wpf,"turtlewpf");
+        }
         for(const auto& member:graph_style_members){
             add(member.getter,{},member.storage,Function::graph_wpf,"graphwpf");
             if(!member.setter.empty())add(member.setter,{member.storage},Type::unit,Function::graph_wpf,"graphwpf");
@@ -743,6 +752,8 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     }
     if(typed_utils_eval(function))return utils_eval(context.values,arguments[0],signature.result,context.options);
     if(function==Function::graph_wpf){
+        if(signature.name=="$graph_random_channel")
+            return static_cast<std::uint8_t>(random.range(0,256,location));
         auto value=invoke_graph_command(signature.name,arguments,context.options,context.graph,location);
         if(signature.name=="$graph_close")throw ProgramTermination{0};
         return value;

@@ -17,9 +17,13 @@ private:
     void resize(double width, double height, SourceLocation location);
     void save(std::u16string_view path, SourceLocation location) const;
 
+    QImage rendered_canvas() const;
+
     QImage image_;
     QString title_=QStringLiteral("Графика WPF");
     bool closed_=false;
+    bool turtle_visible_=false;
+    double turtle_x_=0, turtle_y_=0, turtle_angle_=0;
 };
 
 } // namespace abc

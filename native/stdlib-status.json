@@ -1273,7 +1273,8 @@
     {
       "name": "TurtleWPF",
       "source": "bin/Lib/TurtleWPF.pas",
-      "status": "pending"
+      "status": "partial",
+      "notes": "Qt preview and PNG support the turtle sprite and trail, Forw, Back, Turn, TurnLeft, TurnRight, MoveTo, Up, Down, Hide, Show, SetWidth, SetColor, RGB, RandomColor and the Colors palette. Turtle coordinates and the shared GraphWPF pen are scoped to one program execution. Original coordinates, color sequence and PNG regions are checked. SetSpeed and live animation are pending."
     },
     {
       "name": "TwoPanelsWindow",

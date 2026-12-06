@@ -1910,6 +1910,9 @@ install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../doc/license.txt" DESTINATION licen
 if(ABC_BUILD_IDE)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets)
     qt_add_executable(abc-qt src/main.cpp src/runtime_log.cpp src/ide/message_dialog.cpp src/ide/qt_graph_host.cpp src/ide/theme.cpp)
+    qt_add_resources(abc-qt abc_turtle_art PREFIX "/abc"
+        BASE "${CMAKE_CURRENT_SOURCE_DIR}/../bin/Lib"
+        FILES "${CMAKE_CURRENT_SOURCE_DIR}/../bin/Lib/turtle.png")
     target_compile_definitions(abc-qt PRIVATE ABC_QT_MESSAGE_HOST)
     target_compile_definitions(abc-qt PRIVATE ABC_NATIVE_BUILD_ID="${ABC_BUILD_REVISION}")
     target_link_libraries(abc-qt PRIVATE abc_core Qt6::Widgets)
@@ -1968,7 +1971,9 @@ if(ABC_BUILD_IDE)
             $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph-wpf-image.pas")
         add_test(NAME qt_graph_wpf_pen_image COMMAND abc_graph_wpf_qt_tests
             $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph-wpf-pen-image.pas" pen)
-        set_tests_properties(qt_graph_wpf_image qt_graph_wpf_pen_image PROPERTIES TIMEOUT 20)
+        add_test(NAME qt_turtle_wpf_image COMMAND abc_graph_wpf_qt_tests
+            $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/turtle-wpf-image.pas" turtle)
+        set_tests_properties(qt_graph_wpf_image qt_graph_wpf_pen_image qt_turtle_wpf_image PROPERTIES TIMEOUT 20)
         add_executable(abc_qt_message_tests tests/qt_message_tests.cpp src/ide/message_dialog.cpp src/ide/theme.cpp)
         target_link_libraries(abc_qt_message_tests PRIVATE abc_core Qt6::Widgets)
         if(MSVC)

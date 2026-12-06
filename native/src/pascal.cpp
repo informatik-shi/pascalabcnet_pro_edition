@@ -57,6 +57,7 @@
 #include "metrics_centroid_binding.hpp"
 #include "graph_binding.hpp"
 #include "graph_style_members.hpp"
+#include "turtle_calls.hpp"
 #include "confusion_binding.hpp"
 #include "interfaces.hpp"
 #include "ordinal_range.hpp"
@@ -366,6 +367,7 @@ struct SyntaxStmt {
     std::vector<std::shared_ptr<SyntaxRoutine>> routines;
     std::vector<std::shared_ptr<SyntaxRoutine>> method_definitions;
     std::set<std::string> imported_units;
+    bool turtle_precedes_graph=false;
     bool collections_imported = false;
     bool declares_control = false, descending = false;
     Token assignment_operator{};
@@ -425,10 +427,12 @@ public:
             do {
                 auto module = name();while(accept("."))module.text+="."+name().text;
                 if (module.text != "pabcsystem" && module.text != "pabcextensions" && module.text != "arrays" && module.text != "collections" && module.text != "system.collections.generic"
-                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "system.linq" && module.text != "sf" && module.text != "mlexceptions" && module.text != "mlutilsabc" && module.text != "linearalgebraml" && module.text != "metricsabc" && module.text != "graphwpf"
+                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "system.linq" && module.text != "sf" && module.text != "mlexceptions" && module.text != "mlutilsabc" && module.text != "linearalgebraml" && module.text != "metricsabc" && module.text != "graphwpf" && module.text != "turtlewpf"
                     && module.text != "filesoperations" && module.text != "events" && module.text != "pointrect" && module.text != "school" && module.text != "system" && module.text != "system.text" && module.text != "system.numerics" && module.text != "system.data.sqltypes" && module.text != "inifile" && module.text != "oberon00system" && module.text != "sockets" && module.text != "clientserver" && module.text != "utils" && module.text != "countries")
                     throw Error("E_UNSUPPORTED", module.location, "Unit is not ported yet: '" + module.text + "'");
                 if (module.text == "collections") root.collections_imported = true;
+                if(module.text=="turtlewpf" || module.text=="graphwpf")
+                    root.turtle_precedes_graph=module.text=="turtlewpf";
                 root.imported_units.insert(module.text);
             } while (accept(","));
             expect(";");
@@ -1607,6 +1611,7 @@ public:
     hir::Module analyze(SyntaxStmt source) {
         syntax_root_=&source;module_.routines.reserve(256);
         collections_imported_ = source.collections_imported;
+        turtle_precedes_graph_=source.turtle_precedes_graph;
         imported_units_=source.imported_units; imported_units_.insert("pabcsystem");imported_units_.insert("pabcextensions");
         if(imported_units_.contains("clientserver")) {
             module_.client_server=ClientServerGlobals{module_.locals.size(),module_.locals.size()+1};
@@ -1756,6 +1761,14 @@ public:
         module_.body.statements.push_back(statement(source.statements.back()));
         for (auto& statement:module_.body.statements) constant_initializers_.push_back(std::move(statement));
         module_.body.statements=std::move(constant_initializers_);
+        if(imported_units_.contains("turtlewpf")){
+            hir::Stmt init;
+            init.kind=hir::StmtKind::call;
+            init.expression=std::make_unique<hir::Expr>();
+            init.expression->kind=hir::ExprKind::call;
+            bind_builtin(*init.expression,"$turtle_init","turtlewpf");
+            module_.body.statements.insert(module_.body.statements.begin(),std::move(init));
+        }
         if(module_.client_server){
             const auto initialize=[&](std::size_t slot,Value value){
                 hir::Stmt initial;initial.kind=hir::StmtKind::assign;initial.local=slot;
@@ -3190,8 +3203,74 @@ private:
     }
 
 
+    bool turtle_namespace(const SyntaxExpr& source)const{
+        return source.kind==SyntaxExprKind::name && source.token.text=="turtlewpf" &&
+            imported_units_.contains("turtlewpf") && !metrics_shadowed(source.token);
+    }
+
+    bool graph_palette_owner(const SyntaxExpr& source)const{
+        if(imported_units_.contains("graphwpf") && graph_owner(source,"colors"))return true;
+        if(!imported_units_.contains("turtlewpf") || source.token.text!="colors")return false;
+        if(source.kind==SyntaxExprKind::name)return !metrics_shadowed(source.token);
+        return source.kind==SyntaxExprKind::field && source.left && turtle_namespace(*source.left);
+    }
+
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_turtle_expression(const SyntaxExpr& source){
+        const auto qualified=(source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call)
+            && source.left && turtle_namespace(*source.left);
+        const auto unqualified=(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::call)
+            && !metrics_shadowed(source.token);
+        if(!qualified && !unqualified)return {};
+        const auto location=source.token.location;
+        const auto invalid=[&]{
+            throw Error("E_TYPE",location,"Wrong TurtleWPF signature","Неподходящая сигнатура TurtleWPF");
+        };
+        if(source.token.text=="randomcolor"){
+            if(!source.arguments.empty() || !source.type_arguments.empty())invalid();
+            std::vector<std::unique_ptr<hir::Expr>> channels;
+            channels.push_back(graph_literal(Type::byte,std::uint8_t{255},location));
+            for(int index=0;index<3;++index){
+                auto channel=std::make_unique<hir::Expr>();
+                channel->kind=hir::ExprKind::call;channel->location=location;
+                bind_builtin(*channel,"$graph_random_channel","graphwpf");
+                channels.push_back(std::move(channel));
+            }
+            return graph_color_call(std::move(channels),location);
+        }
+        if(source.token.text=="rgb"){
+            if(source.kind==SyntaxExprKind::name)return {};
+            if(source.arguments.size()!=3 || !source.type_arguments.empty())invalid();
+            std::vector<std::unique_ptr<hir::Expr>> channels;
+            channels.push_back(graph_literal(Type::byte,std::uint8_t{255},location));
+            for(const auto& argument:source.arguments)
+                channels.push_back(convert(expression(*argument,Type::byte),Type::byte));
+            return graph_color_call(std::move(channels),location);
+        }
+        for(const auto& motion:turtle_calls){
+            if(source.token.text!=motion.name)continue;
+            if(!qualified && motion.name=="moveto" && !turtle_precedes_graph_)return {};
+            if(source.arguments.size()!=motion.count || !source.type_arguments.empty())invalid();
+            auto result=std::make_unique<hir::Expr>();
+            result->kind=hir::ExprKind::call;result->location=location;
+            for(std::size_t n=0;n<motion.count;++n){
+                const auto type=motion.parameters[n];
+                if(motion.name=="setcolor")
+                    result->arguments.push_back(graph_color_word(expression(*source.arguments[n],graph_color_type(location)),location));
+                else result->arguments.push_back(convert(expression(*source.arguments[n],type),type));
+            }
+            bind_builtin(*result,motion.builtin,motion.builtin.starts_with("$turtle_") ? "turtlewpf" : "graphwpf");
+            return result;
+        }
+        return {};
+    }
+
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_graph_expression(const SyntaxExpr& source){
-        if(!imported_units_.contains("graphwpf"))return {};
+        const bool turtle=imported_units_.contains("turtlewpf");
+        const bool graph=imported_units_.contains("graphwpf");
+        if(turtle){
+            if(auto call=bind_turtle_expression(source))return call;
+        }
+        if(!turtle && !graph)return {};
         const auto location=source.token.location;
         if(const auto style=graph_style_member(source))return graph_style_value(*style,location);
         const auto& name=source.token.text;
@@ -3201,7 +3280,7 @@ private:
         const auto invalid=[&]{
             throw Error("E_TYPE",location,"Wrong GraphWPF signature","Неподходящая сигнатура GraphWPF");
         };
-        if(member && source.left && graph_owner(*source.left,"colors")){
+        if(member && source.left && graph_palette_owner(*source.left)){
             if(source.kind!=SyntaxExprKind::field)invalid();
             const auto color=graph_named_color(name);
             if(!color)throw Error("E_NAME",location,"Unknown GraphWPF color","Неизвестный цвет GraphWPF");
@@ -3210,6 +3289,7 @@ private:
                 channels.push_back(graph_literal(Type::byte,static_cast<std::uint8_t>(*color>>shift),location));
             return graph_color_call(std::move(channels),location);
         }
+        if(!graph)return {};
         if((global || qualified) && (name=="rgb" || name=="argb")){
             const bool rgb=name=="rgb";
             if(source.arguments.size()!=(rgb ? 3U : 4U) || !source.type_arguments.empty())invalid();
@@ -8276,8 +8356,7 @@ private:
         std::vector<const SyntaxExpr*> chain;const auto* base=&source;
         while((base->kind==SyntaxExprKind::field || base->kind==SyntaxExprKind::member_call) && base->left){
             if(!base->type_arguments.empty())break;
-            if(imported_units_.contains("graphwpf")
-                && (graph_style_member(*base) || graph_owner(*base->left,"colors")))break;
+            if(graph_style_member(*base) || graph_palette_owner(*base->left))break;
             if(linear_algebra_cast_owner(*base)!=Type::invalid)break;
             if(confusion_cast_owner(*base)!=Type::invalid)break;
             if(linear_algebra_static_owner(*base->left)!=Type::invalid)break;
@@ -15400,6 +15479,7 @@ private:
     bool in_routine_ = false;
     bool collections_imported_ = false;
     std::set<std::string> imported_units_;
+    bool turtle_precedes_graph_=false;
     Type current_result_ = Type::unit;
     std::string current_name_;
     std::vector<std::map<std::string, std::size_t>> scopes_;

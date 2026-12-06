@@ -2,6 +2,7 @@
 #include "abc/graph_command.hpp"
 
 #include <cmath>
+#include <numbers>
 
 namespace abc {
 namespace {
@@ -22,6 +23,65 @@ void set_pen(GraphCommand& command,const GraphState& state,SourceLocation locati
     command.round_cap=state.round_cap;
 }
 
+void update_turtle_pose(const ExecutionOptions& options,const TurtleState& turtle,SourceLocation location){
+    GraphCommand command{GraphCommand::Kind::turtle};
+    command.x=turtle.x;
+    command.y=turtle.y;
+    command.a=turtle.angle;
+    command.visible=turtle.visible;
+    options.graph(command,location);
+}
+
+void move_pen(const ExecutionOptions& options,GraphState& state,double x,double y,bool draw,SourceLocation location){
+    if(draw){
+        GraphCommand command{GraphCommand::Kind::line};
+        command.x=state.x;
+        command.y=state.y;
+        command.a=x;
+        command.b=y;
+        set_pen(command,state,location);
+        command.argb=command.stroke_argb;
+        options.graph(command,location);
+    }
+    state.x=x;
+    state.y=y;
+}
+
+void invoke_turtle(std::string_view name,std::span<const Value> arguments,const ExecutionOptions& options,
+    GraphState& state,SourceLocation location){
+    auto& turtle=state.turtle;
+    if(name=="$turtle_init"){
+        GraphCommand caption{GraphCommand::Kind::caption};
+        caption.text=u"Исполнитель Черепаха WPF";
+        options.graph(caption,location);
+        move_pen(options,state,turtle.x,turtle.y,false,location);
+    }else if(name=="$turtle_move"){
+        const auto x=finite_coordinate(std::get<double>(arguments[0]),location);
+        const auto y=finite_coordinate(std::get<double>(arguments[1]),location);
+        move_pen(options,state,x,y,false,location);
+        turtle.x=x;
+        turtle.y=y;
+    }else if(name=="$turtle_forward" || name=="$turtle_back"){
+        auto distance=finite_coordinate(std::get<double>(arguments[0]),location);
+        if(name=="$turtle_back")distance=-distance;
+        const auto angle=std::remainder(turtle.angle,360.0)*(std::numbers::pi/180.0);
+        const auto x=finite_coordinate(turtle.x+distance*std::cos(angle),location);
+        const auto y=finite_coordinate(turtle.y+distance*std::sin(angle),location);
+        move_pen(options,state,x,y,turtle.drawing,location);
+        turtle.x=x;
+        turtle.y=y;
+    }else if(name=="$turtle_turn" || name=="$turtle_left"){
+        const auto delta=std::get<double>(arguments[0]);
+        turtle.angle=finite_coordinate(turtle.angle+(name=="$turtle_left" ? -delta : delta),location);
+    }else if(name=="$turtle_down" || name=="$turtle_up"){
+        turtle.drawing=name=="$turtle_down";
+        return;
+    }else{
+        turtle.visible=name=="$turtle_show";
+    }
+    update_turtle_pose(options,turtle,location);
+}
+
 } // namespace
 
 Value invoke_graph_command(std::string_view name,std::span<const Value> arguments,
@@ -37,6 +97,10 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
         throw Error("E_UI",location,"GraphWPF drawing requires the Qt runner",
             "Для рисования GraphWPF нужен запуск через Qt");
 
+    if(name.starts_with("$turtle_")){
+        invoke_turtle(name,arguments,options,state,location);
+        return std::int32_t{0};
+    }
     if(name=="$graph_pen_x")return state.x;
     if(name=="$graph_pen_y")return state.y;
     if(name=="$graph_pen_width")return state.width;
@@ -66,14 +130,7 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
             x=finite_coordinate(state.x+x,location);
             y=finite_coordinate(state.y+y,location);
         }
-        if(mode&2){
-            command.kind=Kind::line;
-            command.x=state.x;command.y=state.y;command.a=x;command.b=y;
-            set_pen(command,state,location);
-            command.argb=command.stroke_argb;
-            options.graph(command,location);
-        }
-        state.x=x;state.y=y;
+        move_pen(options,state,x,y,(mode&2)!=0,location);
         return std::int32_t{0};
     }
     if(name=="$graph_save" || name=="$graph_caption"){
