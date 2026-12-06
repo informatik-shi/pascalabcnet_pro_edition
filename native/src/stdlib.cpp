@@ -403,6 +403,10 @@ std::span<const Signature> signatures() {
         add("$matrix_pca_features_error",{},Type::unit,Function::matrix_pca_argument);
         add("$matrix_pca_samples_error",{},Type::unit,Function::matrix_pca_argument);
         add("$matrix_pca_iterations",{Type::integer},Type::integer,Function::matrix_pca_iterations);
+        add("$matrix_solver_lengths",{Type::integer,Type::integer},Type::unit,Function::matrix_solver_lengths);
+        add("$matrix_solver_not_spd",{},Type::unit,Function::matrix_solver_not_spd);
+        add("$matrix_cholesky_not_spd",{},Type::unit,Function::matrix_solver_not_spd);
+        add("$matrix_cholesky_square",{Type::integer,Type::integer},Type::unit,Function::matrix_cholesky_square);
         return entries;
     }();
     return catalog;
@@ -503,6 +507,13 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::matrix_solver_lengths){const auto actual=std::get<std::int32_t>(arguments[0]),required=std::get<std::int32_t>(arguments[1]);if(actual!=required)throw Error("E_ML_DIMENSION",location,"Vector size mismatch: "+std::to_string(actual)+" and "+std::to_string(required),"Несоответствие длины вектора: "+std::to_string(actual)+" и "+std::to_string(required));return std::int32_t{0};}
+    if(function==Function::matrix_solver_not_spd){
+        // Keep the untranslated source payload in the compatibility reference;
+        // native diagnostics have separate English and Russian messages.
+        throw Error("E_ML_NOT_SPD",location,"Matrix is not SPD","Матрица не является положительно определённой (SPD)");
+    }
+    if(function==Function::matrix_cholesky_square){if(std::get<std::int32_t>(arguments[0])!=std::get<std::int32_t>(arguments[1]))throw Error("E_ARGUMENT",location,"Matrix must be square for Cholesky","Матрица должна быть квадратной для Cholesky");return std::int32_t{0};}
     if(function==Function::matrix_pca_argument){
         if(signature.name=="$matrix_pca_k_error")throw Error("E_ARGUMENT",location,"k must be >= 1","k должно быть >= 1");
         if(signature.name=="$matrix_pca_features_error")throw Error("E_ARGUMENT",location,"k cannot exceed number of features","k не может превышать число признаков");

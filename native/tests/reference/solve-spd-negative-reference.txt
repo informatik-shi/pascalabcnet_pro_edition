@@ -1,0 +1,8 @@
+Rejected: SolveSPD()
+Rejected: SolveSPD(a)
+Rejected: SolveSPD(a,b,1)
+Rejected: SolveSPD(b,a)
+Rejected: SolveSPD&<integer>(a,b)
+Rejected: var saved:Vector->Vector:=SolveSPD
+Rejected: var saved:(Vector,Matrix)->Vector:=SolveSPD
+Rejected: Cholesky(a)

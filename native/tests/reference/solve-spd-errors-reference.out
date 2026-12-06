@@ -1,0 +1,18 @@
+rectangle|ArgumentException|Матрица должна быть квадратной
+length|MLDimensionException|Несоответствие длины вектора: 1 и 2
+order|MLDimensionException|Несоответствие длины вектора: 1 и 2
+asym|MLNotSPDException|Матрица не является положительно определённой (SPD)!!Matrix is not SPD
+indefinite|MLNotSPDException|Матрица не является положительно определённой (SPD)
+zero|MLNotSPDException|Матрица не является положительно определённой (SPD)
+nan|MLNotSPDException|Матрица не является положительно определённой (SPD)
+nil-a|NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+nil-b|NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+rectangle|ArgumentException|Matrix must be square
+length|MLDimensionException|Vector size mismatch: 1 and 2
+order|MLDimensionException|Vector size mismatch: 1 and 2
+asym|MLNotSPDException|Матрица не является положительно определённой (SPD)!!Matrix is not SPD
+indefinite|MLNotSPDException|Матрица не является положительно определённой (SPD)
+zero|MLNotSPDException|Матрица не является положительно определённой (SPD)
+nan|MLNotSPDException|Матрица не является положительно определённой (SPD)
+nil-a|NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+nil-b|NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.

@@ -49,6 +49,7 @@
 #include "ml_labels.hpp"
 #include "vector_binding.hpp"
 #include "matrix_binding.hpp"
+#include "linear_solver_binding.hpp"
 #include "interfaces.hpp"
 #include "ordinal_range.hpp"
 #include "real_interval.hpp"
@@ -3054,6 +3055,31 @@ private:
         const auto id=ml_vector_routines_.at(name);const auto signature=module_.routines[id].signature;
         if(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field)return routine_value(id,location,expected);
         if(source.arguments.size()!=signature.parameters.size())throw Error("E_TYPE",location,"Wrong ML vector function argument count","Неверное число аргументов функции векторов ML");
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=signature.result;result->local=id;result->location=location;
+        for(std::size_t n=0;n<source.arguments.size();++n)result->arguments.push_back(convert(expression(*source.arguments[n],signature.parameters[n].type),signature.parameters[n].type));
+        return result;
+    }
+    std::unique_ptr<hir::Expr> bind_linear_solver(const SyntaxExpr& source,Type expected){
+        if(!imported_units_.contains("linearalgebraml") || source.token.text!="solvespd")return {};
+        const auto shadowed=[&](const Token& token){
+            if(lookup(token) || routine_names_.contains(token.text) || aliases_.contains(token.text))return true;
+            for(auto owner=current_owner_;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,token.text))return true;
+            return false;
+        };
+        if(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::call){if(shadowed(source.token))return {};}
+        else if((source.kind!=SyntaxExprKind::field && source.kind!=SyntaxExprKind::member_call) || !source.left || source.left->kind!=SyntaxExprKind::name || source.left->token.text!="linearalgebraml" || shadowed(source.left->token))return {};
+        const auto location=source.token.location;
+        if(!source.type_arguments.empty())throw Error("E_TYPE",location,"Linear solver functions have no generic type arguments","Решатели линейных систем не принимают аргументы generic-типов");
+        if(linear_solver_routines_.empty()){
+            const auto matrix=matrix_type(location),vector=vector_type(location);
+            const LinearSolverTypes types{matrix,vector,sequence_type(CompoundKind::array,Type::real),sequence_type(CompoundKind::array,Type::real,2),
+                class_constructor_overloads_.at(matrix)[0],class_constructor_overloads_.at(vector)[0],class_methods_.at(matrix).at("transpose"),class_methods_.at(matrix).at("issymmetric")};
+            const auto first=module_.locals.size();linear_solver_routines_=make_linear_solver_binding(module_,types,location);
+            for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+        }
+        const auto id=linear_solver_routines_.at(source.token.text);const auto signature=module_.routines[id].signature;
+        if(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field)return routine_value(id,location,expected);
+        if(source.arguments.size()!=signature.parameters.size())throw Error("E_TYPE",location,"Wrong linear solver argument count","Неверное число аргументов решателя линейных систем");
         auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=signature.result;result->local=id;result->location=location;
         for(std::size_t n=0;n<source.arguments.size();++n)result->arguments.push_back(convert(expression(*source.arguments[n],signature.parameters[n].type),signature.parameters[n].type));
         return result;
@@ -10167,6 +10193,7 @@ private:
         if (!source.type_arguments.empty()) {
             if(auto labels=bind_ml_labels(source,expected))return labels;
             if(auto vectors=bind_ml_vectors(source,expected))return vectors;
+            if(auto solver=bind_linear_solver(source,expected))return solver;
             if(auto lifecycle=bind_sf_lifecycle(source,expected))return lifecycle;
             if(auto procedure=bind_sf_array_procedure(source,expected))return procedure;
             if(auto result=explicit_array_library(source,expected))return result;
@@ -10185,6 +10212,7 @@ private:
         if (auto member=implicit_class_member(source,expected)) return member;
         if(auto labels=bind_ml_labels(source,expected))return labels;
         if(auto vectors=bind_ml_vectors(source,expected))return vectors;
+        if(auto solver=bind_linear_solver(source,expected))return solver;
         if(auto lifecycle=bind_sf_lifecycle(source,expected))return lifecycle;
         if(auto procedure=bind_sf_array_procedure(source,expected))return procedure;
         if(auto input=bind_sf_input(source,expected))return input;
@@ -14945,6 +14973,7 @@ private:
     std::map<std::string,std::size_t> sf_lifecycle_routines_;
     std::map<ArrayOperation,std::size_t> ml_label_routines_;
     std::map<std::string,std::size_t> ml_vector_routines_;
+    std::map<std::string,std::size_t> linear_solver_routines_;
     std::optional<Type> vector_type_;
     std::optional<Type> matrix_type_;
     bool matrix_binding_ready_=false;

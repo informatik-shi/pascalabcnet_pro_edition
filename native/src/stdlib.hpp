@@ -35,7 +35,8 @@ enum class Function {
     vector_operator_lengths,vector_divisor,matrix_size,matrix_rows_empty,matrix_vector_nil,matrix_rows_match,
     matrix_axis_index,matrix_row_slice_range,matrix_dimensions,matrix_nonempty_rows,matrix_square,matrix_argument_nil,
     matrix_eigen_finite,matrix_eigen_argument,matrix_eigen_convergence,
-    matrix_pca_argument,matrix_pca_iterations
+    matrix_pca_argument,matrix_pca_iterations,
+    matrix_solver_lengths,matrix_solver_not_spd,matrix_cholesky_square
 };
 inline bool typed_utils_eval(Function function) {
     return function>=Function::eval_int && function<=Function::eval_string;
