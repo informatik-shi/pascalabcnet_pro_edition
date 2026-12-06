@@ -1,4 +1,5 @@
 #include "graph3d_scene.hpp"
+#include "graph3d_rotation.hpp"
 
 #include <algorithm>
 #include <array>
@@ -116,6 +117,14 @@ constexpr Face faces[]{
 
 struct ScreenBounds { int x0=0,x1=0,y0=0,y1=0; };
 
+Vector rotated_extents(GraphRotation rotation,Vector extents){
+    const auto x=rotate_vector(rotation,{extents.x,0,0});
+    const auto y=rotate_vector(rotation,{0,extents.y,0});
+    const auto z=rotate_vector(rotation,{0,0,extents.z});
+    return {std::abs(x.x)+std::abs(y.x)+std::abs(z.x),std::abs(x.y)+std::abs(y.y)+std::abs(z.y),
+        std::abs(x.z)+std::abs(y.z)+std::abs(z.z)};
+}
+
 ScreenBounds screen_bounds(const Canvas& canvas,const Camera& camera,Vector forward,Vector right,Vector up,
     double focal,Vector center,Vector extents){
     double xmin=canvas.width,xmax=0,ymin=canvas.height,ymax=0;
@@ -151,14 +160,18 @@ void raster_ellipsoid(Canvas& canvas,const Camera& camera,Vector forward,Vector 
     const auto to_unit=[&](Vector v){
         return Vector{v.x/radii.x,v.y/radii.y,v.z/radii.z};
     };
-    const auto origin=to_unit(camera.position-shape.center);
+    const auto origin=to_unit(inverse_rotate_vector(shape.rotation,camera.position-shape.center));
     const auto c=dot(origin,origin)-1;
     if(!std::isfinite(c))return;
-    const auto [x0,x1,y0,y1]=screen_bounds(canvas,camera,forward,right,up,focal,shape.center,radii);
+    const auto [x0,x1,y0,y1]=screen_bounds(canvas,camera,forward,right,up,focal,shape.center,
+        rotated_extents(shape.rotation,radii));
+    const auto local_forward=inverse_rotate_vector(shape.rotation,forward);
+    const auto local_right=inverse_rotate_vector(shape.rotation,right);
+    const auto local_up=inverse_rotate_vector(shape.rotation,up);
     for(int y=y0;y<y1;++y){
-        const auto row_ray=forward+up*((canvas.height*0.5-y-0.5)/focal);
+        const auto row_ray=local_forward+local_up*((canvas.height*0.5-y-0.5)/focal);
         for(int x=x0;x<x1;++x){
-            const auto ray=to_unit(row_ray+right*((x+0.5-canvas.width*0.5)/focal));
+            const auto ray=to_unit(row_ray+local_right*((x+0.5-canvas.width*0.5)/focal));
             const auto a=dot(ray,ray), b=dot(origin,ray);
             const auto discriminant=b*b-a*c;
             if(!(a>0) || !(discriminant>=0))continue;
@@ -174,7 +187,7 @@ void raster_ellipsoid(Canvas& canvas,const Camera& camera,Vector forward,Vector 
             const auto length=std::hypot(normal.x,normal.y,normal.z);
             if(!(length>0) || !std::isfinite(length))continue;
             canvas.depths[index]=depth;
-            canvas.pixels[index]=lit_color(shape.argb,normal*(1/length));
+            canvas.pixels[index]=lit_color(shape.argb,rotate_vector(shape.rotation,normal*(1/length)));
         }
     }
 }
@@ -186,15 +199,19 @@ void raster_truncated_cone(Canvas& canvas,const Camera& camera,Vector forward,Ve
     const auto slope=(top-base)/height;
     const auto radius=std::max(base,top);
     const auto [x0,x1,y0,y1]=screen_bounds(canvas,camera,forward,right,up,focal,
-        shape.center+Vector{0,0,height/2},{radius,radius,height/2});
-    const auto origin=camera.position-shape.center;
+        shape.center+rotate_vector(shape.rotation,{0,0,height/2}),
+        rotated_extents(shape.rotation,{radius,radius,height/2}));
+    const auto origin=inverse_rotate_vector(shape.rotation,camera.position-shape.center);
+    const auto local_forward=inverse_rotate_vector(shape.rotation,forward);
+    const auto local_right=inverse_rotate_vector(shape.rotation,right);
+    const auto local_up=inverse_rotate_vector(shape.rotation,up);
     const auto radius_at_origin=base+slope*origin.z;
     const auto c=origin.x*origin.x+origin.y*origin.y-radius_at_origin*radius_at_origin;
     constexpr std::uint32_t inside_material=0xffadd8e6;
     for(int y=y0;y<y1;++y){
-        const auto row_ray=forward+up*((canvas.height*0.5-y-0.5)/focal);
+        const auto row_ray=local_forward+local_up*((canvas.height*0.5-y-0.5)/focal);
         for(int x=x0;x<x1;++x){
-            const auto ray=row_ray+right*((x+0.5-canvas.width*0.5)/focal);
+            const auto ray=row_ray+local_right*((x+0.5-canvas.width*0.5)/focal);
             auto depth=std::numeric_limits<double>::infinity();
             Vector normal{};
             const auto side=[&](double candidate){
@@ -233,7 +250,8 @@ void raster_truncated_cone(Canvas& canvas,const Camera& camera,Vector forward,Ve
             if(!(length>0) || !std::isfinite(length))continue;
             const auto back=dot(normal,ray)>0;
             canvas.depths[position]=inverse_depth;
-            canvas.pixels[position]=lit_color(back ? inside_material : shape.argb,normal*((back ? -1 : 1)/length));
+            canvas.pixels[position]=lit_color(back ? inside_material : shape.argb,
+                rotate_vector(shape.rotation,normal*((back ? -1 : 1)/length)));
         }
     }
 }
@@ -269,14 +287,16 @@ std::vector<std::uint32_t> render_scene(int width,int height,const Camera& camer
         const auto dimensions=solid.dimensions;
         for(std::size_t i=0;i<corners.size();++i){
             const auto p=corners[i];
-            world[i]=solid.center+Vector{p.x*dimensions.x/2,p.y*dimensions.y/2,p.z*dimensions.z/2};
+            world[i]=solid.center+rotate_vector(solid.rotation,
+                {p.x*dimensions.x/2,p.y*dimensions.y/2,p.z*dimensions.z/2});
             const auto offset=world[i]-camera.position;
             view[i]={dot(offset,right),dot(offset,up),dot(offset,forward)};
         }
         for(const auto& face:faces){
             const auto& i=face.index;
-            if(dot(face.normal,camera.position-world[i[0]])<=0)continue;
-            const auto color=lit_color(solid.argb,face.normal);
+            const auto normal=rotate_vector(solid.rotation,face.normal);
+            if(dot(normal,camera.position-world[i[0]])<=0)continue;
+            const auto color=lit_color(solid.argb,normal);
             for(const auto& triangle:{std::array{view[i[0]],view[i[1]],view[i[2]]},
                                       std::array{view[i[0]],view[i[2]],view[i[3]]}}){
                 const auto clipped=clip_near(triangle);

@@ -34,6 +34,10 @@ struct GraphConeProfile {
 };
 enum class GraphConeMeasure { height,base_radius,top_radius,radius };
 
+struct GraphRotation {
+    double w=1,x=0,y=0,z=0;
+};
+
 struct GraphSolid3D {
     enum class Kind { box, ellipsoid, truncated_cone };
     Kind kind=Kind::box;
@@ -41,6 +45,7 @@ struct GraphSolid3D {
     std::uint32_t argb=0xff000000;
     bool visible=true;
     GraphConeProfile cone;
+    GraphRotation rotation;
 };
 
 enum class GraphMarker { none, circle, box, triangle, diamond, cross };

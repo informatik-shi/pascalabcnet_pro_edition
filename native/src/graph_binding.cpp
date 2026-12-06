@@ -354,7 +354,7 @@ std::size_t add_graph_solid_constructor(hir::Module& module, Type type, SourceLo
 }
 
 GraphObjectBinding make_graph_object_binding(hir::Module& module,Type owner,Type point,Type vector,SourceLocation at){
-    if(module.routines.size()+6>256 || module.locals.size()+20>4096)
+    if(module.routines.size()+11>256 || module.locals.size()+35>4096)
         throw Error("E_LIMIT",at,"Graph3D object member limit exceeded");
     GraphObjectBinding binding;
     NativeClassBuilder builder{module,at,owner,Type::int64,Type::invalid,0,0};
@@ -403,6 +403,43 @@ GraphObjectBinding make_graph_object_binding(hir::Module& module,Type owner,Type
         const auto id=move("moveby",true,signature,owner);
         binding.methods.emplace_back("moveby",id);
         binding.methods.emplace_back("moveon",id);
+    }
+    for(bool around_point:{false,true}){
+        const auto name=around_point ? "rotateat" : "rotate";
+        std::vector<std::pair<Type,std::string>> parameters{{vector,"axis"},{Type::real,"angle"}};
+        if(around_point)parameters.emplace_back(point,"center");
+        auto routine=builder.routine(name,owner,std::move(parameters));
+        const auto& inputs=routine.signature.parameters;
+        std::vector<NativeExpr> args;
+        args.push_back(builder.data(inputs[0].local));
+        for(std::size_t component=0;component<3;++component)
+            args.push_back(field(inputs[1].local,component));
+        args.push_back(builder.read(inputs[2].local));
+        if(around_point){
+            for(std::size_t component=0;component<3;++component)
+                args.push_back(field(inputs[3].local,component));
+        }
+        routine.body.statements.push_back(builder.call(builder.builtin(
+            around_point ? "$graph3d_rotate_at" : "$graph3d_rotate_solid",std::move(args))));
+        routine.body.statements.push_back(builder.returned(builder.read(inputs[0].local)));
+        binding.methods.emplace_back(name,builder.add(std::move(routine)));
+    }
+    constexpr std::string_view axis_names[]{"localaxisx","localaxisy","localaxisz"};
+    constexpr std::string_view axis_display[]{"LocalAxisX","LocalAxisY","LocalAxisZ"};
+    for(std::size_t axis=0;axis<3;++axis){
+        auto getter=builder.routine(std::string(axis_names[axis])+".get",vector,{});
+        for(std::size_t component=0;component<3;++component){
+            std::vector<NativeExpr> args;
+            args.push_back(builder.data(getter.signature.parameters[0].local));
+            args.push_back(builder.integer(static_cast<std::int32_t>(axis)));
+            args.push_back(builder.integer(static_cast<std::int32_t>(component)));
+            getter.body.statements.push_back(builder.assign(field(getter.signature.result_local,component),
+                builder.builtin("$graph3d_local_axis",std::move(args))));
+        }
+        getter.body.statements.push_back(builder.returned(builder.read(getter.signature.result_local)));
+        const auto read=builder.add(std::move(getter));
+        binding.properties.push_back({owner,std::string(axis_names[axis]),vector,read,{},{},
+            MemberAccess::public_member,false,std::string(axis_display[axis])});
     }
     return binding;
 }

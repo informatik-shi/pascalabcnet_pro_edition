@@ -223,6 +223,36 @@ end.
         cones[1].base_radius==0.75 && cones[1].top_radius==0.75 && cones[2].height==2 && !cones[2].top_cap && cones[3].top_cap;
 }
 
+bool graph3d_rotations(){
+    const auto program=abc::compile(R"(
+uses Graph3D;
+begin
+  var cube:=Cube(0,0,0,2,DiffuseMaterial(Colors.Gold));
+  var alias: Object3D:=cube;
+  alias.RotateAt(V3D(0,0,2),90,P3D(1,0,0)).MoveBy(V3D(2,0,0));
+  var p:=cube.Position;
+  var axis:=cube.LocalAxisX;
+  Writeln(Round(p.X),'|',Round(p.Y),'|',Round(axis.X),'|',Round(axis.Y),'|',Round(axis.Z));
+end.
+)");
+    using Kind=abc::GraphCommand::Kind;
+    std::vector<Kind> operations;
+    bool correct=true;
+    abc::ExecutionOptions options;
+    options.graph=[&](const abc::GraphCommand& command,abc::SourceLocation){
+        operations.push_back(command.kind);
+        if(command.kind==Kind::update_solid_3d){
+            correct &= command.solid_index==0 && std::abs(command.solid.rotation.w-std::sqrt(0.5))<1e-12 &&
+                std::abs(command.solid.rotation.z-std::sqrt(0.5))<1e-12 &&
+                std::abs(command.solid.center.y+1)<1e-12;
+        }
+    };
+    std::istringstream input;
+    std::ostringstream output;
+    return abc::execute(program,input,output,options)==0 && correct && output.str()=="3|-1|0|1|0\n" &&
+        operations==std::vector{Kind::box_3d,Kind::update_solid_3d,Kind::update_solid_3d};
+}
+
 bool plot_wpf_series(){
     const auto program=abc::compile(R"(
 uses PlotWPF;
@@ -398,7 +428,7 @@ end.
 int main(){
     try {
         if(run_graph() && reset_turtle_state() && reset_window_state() && graph3d_scene_commands()
-            && graph3d_cone_properties() && plot_wpf_series() && plot_wpf_series_updates() &&
+            && graph3d_cone_properties() && graph3d_rotations() && plot_wpf_series() && plot_wpf_series_updates() &&
             reports_missing_host() && rejects_invalid_paths()
             && rejects_invalid_plot_series() && plot_wpf_grid_commands())return 0;
         std::cerr<<"GraphWPF command, color or diagnostic differs\n";

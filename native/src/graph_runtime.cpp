@@ -1,4 +1,5 @@
 #include "graph_runtime.hpp"
+#include "graph3d_rotation.hpp"
 #include "abc/graph_command.hpp"
 #include "runtime_values.hpp"
 
@@ -117,6 +118,15 @@ void invoke_turtle(std::string_view name,std::span<const Value> arguments,const 
     update_turtle_pose(options,turtle,location);
 }
 
+double graph_axis_component(GraphVector3 vector,std::int32_t axis,SourceLocation location){
+    switch(axis){
+    case 0:return vector.x;
+    case 1:return vector.y;
+    case 2:return vector.z;
+    default:throw Error("E_RANGE",location,"Invalid Graph3D axis","Неизвестная ось Graph3D");
+    }
+}
+
 Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,const ExecutionOptions& options,
     GraphState& state,SourceLocation location){
     const auto camera=[&](std::int32_t item)->GraphVector3&{
@@ -126,13 +136,8 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
         throw Error("E_RANGE",location,"Invalid Graph3D camera property","Неизвестное свойство камеры Graph3D");
     };
     if(name=="$graph3d_camera_component"){
-        const auto& vector=camera(std::get<std::int32_t>(arguments[0]));
-        switch(std::get<std::int32_t>(arguments[1])){
-        case 0:return vector.x;
-        case 1:return vector.y;
-        case 2:return vector.z;
-        default:throw Error("E_RANGE",location,"Invalid Graph3D axis","Неизвестная ось Graph3D");
-        }
+        return graph_axis_component(camera(std::get<std::int32_t>(arguments[0])),
+            std::get<std::int32_t>(arguments[1]),location);
     }
     if(name=="$graph3d_background")return static_cast<std::int64_t>(state.background_3d);
     require_graph_host(options,location);
@@ -184,20 +189,22 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
     }else if(name=="$graph3d_solid_position" || name=="$graph3d_solid_visible" ||
         name=="$graph3d_move_solid" || name=="$graph3d_show_solid" ||
         name=="$graph3d_cone_measure" || name=="$graph3d_set_cone_measure" ||
-        name=="$graph3d_top_cap" || name=="$graph3d_set_top_cap"){
+        name=="$graph3d_top_cap" || name=="$graph3d_set_top_cap" || name=="$graph3d_rotate_solid" ||
+        name=="$graph3d_rotate_at" || name=="$graph3d_local_axis"){
         const auto id=std::get<std::int64_t>(arguments[0]);
         if(id<=0 || static_cast<std::uint64_t>(id)>state.solids.size())
             throw Error("E_RANGE",location,"Invalid Graph3D object","Недопустимый объект Graph3D");
         const auto index=static_cast<std::size_t>(id-1);
         auto& current=state.solids[index];
         if(name=="$graph3d_solid_visible")return current.visible;
-        if(name=="$graph3d_solid_position"){
-            switch(std::get<std::int32_t>(arguments[1])){
-            case 0:return current.center.x;
-            case 1:return current.center.y;
-            case 2:return current.center.z;
-            default:throw Error("E_RANGE",location,"Invalid Graph3D axis","Неизвестная ось Graph3D");
-            }
+        if(name=="$graph3d_solid_position")
+            return graph_axis_component(current.center,std::get<std::int32_t>(arguments[1]),location);
+        if(name=="$graph3d_local_axis"){
+            const auto axis=std::get<std::int32_t>(arguments[1]);
+            constexpr GraphVector3 basis[]{{1,0,0},{0,1,0},{0,0,1}};
+            if(axis<0 || axis>2)throw Error("E_RANGE",location,"Invalid Graph3D axis","Неизвестная ось Graph3D");
+            return graph_axis_component(graph3d::rotate_vector(current.rotation,basis[axis]),
+                std::get<std::int32_t>(arguments[2]),location);
         }
         GraphCommand command{Kind::update_solid_3d};
         command.solid_index=index;
@@ -212,6 +219,25 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
                     finite_coordinate(current.center.z+position.z,location)};
             }
             command.solid.center=position;
+        }else if(name=="$graph3d_rotate_solid" || name=="$graph3d_rotate_at"){
+            const auto axis=vector(1);
+            const auto scale=std::max({std::abs(axis.x),std::abs(axis.y),std::abs(axis.z)});
+            if(scale==0)throw Error("E_RANGE",location,"Graph3D rotation axis cannot be zero",
+                "Ось поворота Graph3D не может быть нулевой");
+            const GraphVector3 scaled{axis.x/scale,axis.y/scale,axis.z/scale};
+            const auto norm=std::hypot(scaled.x,scaled.y,scaled.z);
+            const auto angle=finite_coordinate(std::get<double>(arguments[4]),location);
+            const auto extra=graph3d::axis_rotation({scaled.x/norm,scaled.y/norm,scaled.z/norm},angle);
+            if(name=="$graph3d_rotate_at"){
+                const auto pivot=vector(5),rotated=graph3d::rotate_vector(extra,pivot);
+                const auto offset=graph3d::rotate_vector(current.rotation,
+                    {pivot.x-rotated.x,pivot.y-rotated.y,pivot.z-rotated.z});
+                command.solid.center={
+                    finite_coordinate(current.center.x+offset.x,location),
+                    finite_coordinate(current.center.y+offset.y,location),
+                    finite_coordinate(current.center.z+offset.z,location)};
+            }
+            command.solid.rotation=graph3d::compose_rotation(current.rotation,extra);
         }else{
             if(current.kind!=GraphSolid3D::Kind::truncated_cone)
                 throw Error("E_TYPE",location,"Graph3D object has no conical profile","У объекта Graph3D нет профиля конуса");
