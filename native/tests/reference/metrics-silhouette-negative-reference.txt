@@ -1,0 +1,16 @@
+Rejected: Metrics.SilhouetteSamples()
+[0][1,91] stage194-negative-0.pas: Wrong number of function parameters
+Rejected: Metrics.SilhouetteSamples(x)
+[0][1,91] stage194-negative-1.pas: Wrong number of function parameters
+Rejected: Metrics.SilhouetteSamples(x,labels,3)
+[0][1,91] stage194-negative-2.pas: Wrong number of function parameters
+Rejected: Metrics.SilhouetteScore&<integer>(x,labels)
+[0][1,91] stage194-negative-3.pas: Non-generic methods cannot be used with type arguments
+Rejected: Metrics.SilhouetteSamples(labels,labels)
+[0][1,109] stage194-negative-4.pas: Incompatible types: 'array of integer' and 'Matrix'
+Rejected: Metrics.SilhouetteScore(x,Arr(0.0))
+[0][1,109] stage194-negative-5.pas: Incompatible types: 'array of real' and 'array of integer'
+Rejected: var saved:(Matrix,array of integer)->real:=Metrics.SilhouetteSamples
+[0][1,134] stage194-negative-6.pas: Incompatible types: 'Vector' and 'Func<Matrix,array of integer,real>'
+Rejected: var saved:(Matrix,array of integer)->Vector:=Metrics.SilhouetteScore
+[0][1,136] stage194-negative-7.pas: Incompatible types: 'real' and 'Func<Matrix,array of integer,Vector>'

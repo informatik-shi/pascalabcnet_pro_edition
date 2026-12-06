@@ -53,6 +53,7 @@
 #include "metrics_binding.hpp"
 #include "metrics_report_binding.hpp"
 #include "metrics_ari_binding.hpp"
+#include "metrics_silhouette_binding.hpp"
 #include "confusion_binding.hpp"
 #include "interfaces.hpp"
 #include "ordinal_range.hpp"
@@ -3211,6 +3212,11 @@ private:
         if(metrics_regression_routines_.contains("adjustedrandindex"))return;
         const auto first=module_.locals.size();metrics_regression_routines_["adjustedrandindex"]=make_adjusted_rand_binding(module_,sequence_type(CompoundKind::array,Type::integer),sequence_type(CompoundKind::array,Type::integer,2),location);for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
     }
+    ABC_PASCAL_NOINLINE void prepare_metrics_silhouette_binding(SourceLocation location){
+        if(metrics_regression_routines_.contains("silhouettesamples"))return;
+        const auto matrix=matrix_type(location),vector=vector_type(location);const MetricsSilhouetteTypes types{matrix,vector,sequence_type(CompoundKind::array,Type::integer),sequence_type(CompoundKind::array,Type::real),sequence_type(CompoundKind::array,Type::real,2),class_constructor_overloads_.at(vector)[0]};
+        const auto first=module_.locals.size();auto routines=make_metrics_silhouette_binding(module_,types,location);metrics_regression_routines_.insert(routines.begin(),routines.end());for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_metrics_regression(const SyntaxExpr& source,Type expected){
         if((source.kind!=SyntaxExprKind::field && source.kind!=SyntaxExprKind::member_call) || !source.left || !metrics_receiver(*source.left))return {};
         const auto location=source.token.location;
@@ -3219,6 +3225,7 @@ private:
         prepare_metrics_binding(location);
         if(source.token.text=="classificationreport")prepare_metrics_report_binding(location);
         if(source.token.text=="adjustedrandindex")prepare_adjusted_rand_binding(location);
+        if(source.token.text=="silhouettesamples" || source.token.text=="silhouettescore")prepare_metrics_silhouette_binding(location);
         auto key=source.token.text;
         const bool overloaded=key=="precision" || key=="recall" || key=="f1";
         if(overloaded && ((source.kind==SyntaxExprKind::member_call && source.arguments.size()==3) || (source.kind==SyntaxExprKind::field && callable_type(expected) && info(expected,location).parameters.size()==3)))key+=".averaging";

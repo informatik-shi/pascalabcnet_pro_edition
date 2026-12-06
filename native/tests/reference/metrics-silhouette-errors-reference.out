@@ -1,0 +1,22 @@
+nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент X равен nil
+labels-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент labels равен nil
+empty|ArgumentException|Пустой набор данных для SilhouetteSamples
+score-empty|ArgumentException|Пустой набор данных для SilhouetteSamples
+length|MLDimensionException|Размерности не совпадают: 1 и 3
+clusters|ArgumentException|Для вычисления Silhouette требуется минимум 2 кластера
+finite-i|ArgumentException|Некорректное значение в X на позиции 0
+finite-t|ArgumentException|Некорректное значение в X на позиции 1
+finite-pair-order|ArgumentException|Некорректное значение в X на позиции 1
+nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument X is null
+labels-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument labels is null
+empty|ArgumentException|Empty dataset for SilhouetteSamples
+score-empty|ArgumentException|Empty dataset for SilhouetteSamples
+length|MLDimensionException|Dimension mismatch: 1 and 3
+clusters|ArgumentException|Silhouette requires at least 2 clusters
+finite-i|ArgumentException|Invalid value in X at index 0
+finite-t|ArgumentException|Invalid value in X at index 1
+finite-pair-order|ArgumentException|Invalid value in X at index 1

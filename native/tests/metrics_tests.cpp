@@ -37,7 +37,7 @@ int main(){
         error([&]{(void)abc::compile(prefix+statement+";end.");},"E_TYPE");
     error([&]{(void)abc::compile(prefix+"Metrics.MAE:=nil;end.");});
     error([]{(void)abc::compile("uses LinearAlgebraML;begin Metrics.MSE(Arr(1.0),Arr(1.0));end.");},"E_NAME");
-    error([&]{(void)abc::compile(prefix+"Metrics.SilhouetteScore(one,one);end.");},"E_UNSUPPORTED");
+    error([&]{(void)abc::compile(prefix+"Metrics.SilhouetteScore(one,one);end.");},"E_TYPE");
     {
         const auto program=abc::compile("uses MetricsABC,LinearAlgebraML;function First:Vector;begin Write('A');Result:=nil;end;function Second:Vector;begin Write('B');Result:=nil;end;begin Metrics.RMSE(First(),Second());end.");
         std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");check(output.str()=="AB","Metrics must evaluate both arguments before validating nil");
