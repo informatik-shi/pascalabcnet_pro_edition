@@ -2,9 +2,9 @@
 #include "native_class_builder.hpp"
 
 namespace abc {
-bool is_linear_solver_name(std::string_view name){return name=="solve" || name=="solvespd" || name=="solveridge" || name=="solveauto";}
+bool is_linear_solver_name(std::string_view name){return name=="solve" || name=="solvespd" || name=="solveridge" || name=="solveauto" || name=="solveleastsquaresqr";}
 std::map<std::string,std::size_t> make_linear_solver_binding(hir::Module& module,LinearSolverTypes types,SourceLocation at){
-    if(module.routines.size()+7>256 || module.locals.size()+125>4096)
+    if(module.routines.size()+8>256 || module.locals.size()+165>4096)
         throw Error("E_LIMIT",at,"Linear solver helper limit exceeded","Превышен лимит помощников решателя линейных систем");
     NativeClassBuilder b{module,at,types.matrix,types.matrix_data,Type::invalid,0,0};b.prefix="linearalgebraml";
     using Expr=NativeExpr;using Statements=std::vector<hir::Stmt>;
@@ -153,6 +153,53 @@ std::map<std::string,std::size_t> make_linear_solver_binding(hir::Module& module
     automatic.body.statements.push_back(when(b.binary("=",b.read(auto_factor),b.node(hir::ExprKind::default_value,types.matrix),Type::boolean),list(fallback())));
     automatic.body.statements.push_back(b.assign(b.read(auto_intermediate),call(lower_id,types.vector,b.read(auto_factor),b.read(auto_rhs))));
     automatic.body.statements.push_back(b.returned(call(upper_id,types.vector,call(types.transpose,types.matrix,b.read(auto_factor)),b.read(auto_intermediate))));
-    return {{"solvespd",spd_id},{"solve",solve_id},{"solveridge",ridge_id},{"solveauto",b.add(std::move(automatic))}};
+    const auto auto_id=b.add(std::move(automatic));
+    auto qr=b.routine("solveleastsquaresqr",types.vector,{{types.matrix,"A"},{types.vector,"b"}},false);
+    const auto qr_input=qr.signature.parameters[0].local,qr_rhs=qr.signature.parameters[1].local;
+    const auto qr_local=[&](Type type,const char* name){return b.local(qr,type,name);};
+    const auto qr_rows=qr_local(Type::integer,"$m"),qr_columns=qr_local(Type::integer,"$n");
+    const auto qr_matrix=qr_local(types.matrix,"$R"),qr_y=qr_local(types.vector,"$y"),qr_output=qr_local(types.vector,"$x");
+    const auto qr_step=qr_local(Type::integer,"$next"),qr_k=qr_local(Type::integer,"$k"),qr_i=qr_local(Type::integer,"$i"),qr_j=qr_local(Type::integer,"$j");
+    const auto qr_norm=qr_local(Type::real,"$normx"),qr_vnorm=qr_local(Type::real,"$vnorm2"),qr_beta=qr_local(Type::real,"$beta"),qr_dot=qr_local(Type::real,"$s"),qr_sy=qr_local(Type::real,"$sy"),qr_sum=qr_local(Type::real,"$sum");
+    const auto qr_continue=[&]{hir::Stmt out;out.kind=hir::StmtKind::continue_stmt;out.location=at;return out;};
+    qr.body.statements.push_back(b.call(b.builtin("$ml_vector_lengths",args(dimension(qr_input,0),b.length(vector_data(qr_rhs))))));
+    qr.body.statements.push_back(b.assign(b.read(qr_rows),dimension(qr_input,0)));
+    qr.body.statements.push_back(b.assign(b.read(qr_columns),dimension(qr_input,1)));
+    qr.body.statements.push_back(when(b.binary("<",b.read(qr_rows),b.read(qr_columns),Type::boolean),list(b.call(b.builtin("$matrix_qr_shape")))));
+    qr.body.statements.push_back(b.assign(b.read(qr_matrix),call(types.clone,types.matrix,b.read(qr_input))));
+    qr.body.statements.push_back(b.assign(b.read(qr_y),call(types.vector_clone,types.vector,b.read(qr_rhs))));
+    qr.body.statements.push_back(b.assign(b.read(qr_step),b.integer(0)));
+    // Increment before either source continue, retaining the current column.
+    auto qr_steps=list(b.assign(b.read(qr_k),b.read(qr_step)),b.assign(b.read(qr_step),b.binary("+",b.read(qr_step),b.integer(1),Type::integer)),b.assign(b.read(qr_norm),number(0)));
+    qr_steps.push_back(loop(qr_i,b.read(qr_k),b.read(qr_rows),list(b.assign(b.read(qr_norm),add(b.read(qr_norm),multiply(cell(qr_matrix,b.read(qr_i),b.read(qr_k)),cell(qr_matrix,b.read(qr_i),b.read(qr_k))))))));
+    qr_steps.push_back(b.assign(b.read(qr_norm),b.builtin("sqrt",args(b.read(qr_norm)))));
+    qr_steps.push_back(when(b.binary("=",b.read(qr_norm),number(0),Type::boolean),list(qr_continue())));
+    auto negative_norm=b.node(hir::ExprKind::unary,Type::real);negative_norm->operation="-";negative_norm->left=b.read(qr_norm);
+    qr_steps.push_back(when(b.binary(">=",cell(qr_matrix,b.read(qr_k),b.read(qr_k)),number(0),Type::boolean),list(b.assign(b.read(qr_norm),std::move(negative_norm)))));
+    qr_steps.push_back(b.assign(cell(qr_matrix,b.read(qr_k),b.read(qr_k)),subtract(cell(qr_matrix,b.read(qr_k),b.read(qr_k)),b.read(qr_norm))));
+    qr_steps.push_back(b.assign(b.read(qr_vnorm),number(0)));
+    qr_steps.push_back(loop(qr_i,b.read(qr_k),b.read(qr_rows),list(b.assign(b.read(qr_vnorm),add(b.read(qr_vnorm),multiply(cell(qr_matrix,b.read(qr_i),b.read(qr_k)),cell(qr_matrix,b.read(qr_i),b.read(qr_k))))))));
+    qr_steps.push_back(when(b.binary("<",b.read(qr_vnorm),number(1e-12),Type::boolean),list(qr_continue())));
+    qr_steps.push_back(b.assign(b.read(qr_beta),divide(number(2),b.read(qr_vnorm))));
+    auto qr_column_dot=loop(qr_i,b.read(qr_k),b.read(qr_rows),list(b.assign(b.read(qr_dot),add(b.read(qr_dot),multiply(cell(qr_matrix,b.read(qr_i),b.read(qr_k)),cell(qr_matrix,b.read(qr_i),b.read(qr_j)))))));
+    auto qr_column_update=loop(qr_i,b.read(qr_k),b.read(qr_rows),list(b.assign(cell(qr_matrix,b.read(qr_i),b.read(qr_j)),subtract(cell(qr_matrix,b.read(qr_i),b.read(qr_j)),multiply(b.read(qr_dot),cell(qr_matrix,b.read(qr_i),b.read(qr_k)))))));
+    qr_steps.push_back(loop(qr_j,b.binary("+",b.read(qr_k),b.integer(1),Type::integer),b.read(qr_columns),list(b.assign(b.read(qr_dot),number(0)),std::move(qr_column_dot),b.assign(b.read(qr_dot),multiply(b.read(qr_dot),b.read(qr_beta))),std::move(qr_column_update))));
+    qr_steps.push_back(b.assign(b.read(qr_sy),number(0)));
+    qr_steps.push_back(loop(qr_i,b.read(qr_k),b.read(qr_rows),list(b.assign(b.read(qr_sy),add(b.read(qr_sy),multiply(cell(qr_matrix,b.read(qr_i),b.read(qr_k)),vector_cell(qr_y,b.read(qr_i))))))));
+    qr_steps.push_back(b.assign(b.read(qr_sy),multiply(b.read(qr_sy),b.read(qr_beta))));
+    qr_steps.push_back(loop(qr_i,b.read(qr_k),b.read(qr_rows),list(b.assign(vector_cell(qr_y,b.read(qr_i)),subtract(vector_cell(qr_y,b.read(qr_i)),multiply(b.read(qr_sy),cell(qr_matrix,b.read(qr_i),b.read(qr_k))))))));
+    qr_steps.push_back(b.assign(cell(qr_matrix,b.read(qr_k),b.read(qr_k)),b.read(qr_norm)));
+    qr_steps.push_back(loop(qr_i,b.binary("+",b.read(qr_k),b.integer(1),Type::integer),b.read(qr_rows),list(b.assign(cell(qr_matrix,b.read(qr_i),b.read(qr_k)),number(0)))));
+    qr.body.statements.push_back(b.loop(qr_step,b.read(qr_columns),std::move(qr_steps)));
+    qr.body.statements.push_back(b.assign(b.read(qr_output),allocate_vector(b.read(qr_columns))));
+    qr.body.statements.push_back(b.assign(b.read(qr_i),b.binary("-",b.read(qr_columns),b.integer(1),Type::integer)));
+    auto qr_back_terms=loop(qr_j,b.binary("+",b.read(qr_i),b.integer(1),Type::integer),b.read(qr_columns),list(b.assign(b.read(qr_sum),subtract(b.read(qr_sum),multiply(cell(qr_matrix,b.read(qr_i),b.read(qr_j)),vector_cell(qr_output,b.read(qr_j)))))));
+    auto qr_back=list(b.assign(b.read(qr_sum),vector_cell(qr_y,b.read(qr_i))),std::move(qr_back_terms),
+        when(b.binary("<",b.builtin("abs",args(cell(qr_matrix,b.read(qr_i),b.read(qr_i)))),number(1e-14),Type::boolean),list(b.call(b.builtin("$matrix_qr_singular")))),
+        b.assign(vector_cell(qr_output,b.read(qr_i)),divide(b.read(qr_sum),cell(qr_matrix,b.read(qr_i),b.read(qr_i)))),
+        b.assign(b.read(qr_i),b.binary("-",b.read(qr_i),b.integer(1),Type::integer)));
+    hir::Stmt qr_reverse;qr_reverse.kind=hir::StmtKind::loop;qr_reverse.location=at;qr_reverse.expression=b.binary(">=",b.read(qr_i),b.integer(0),Type::boolean);qr_reverse.body=std::make_unique<hir::Stmt>(block(std::move(qr_back)));
+    qr.body.statements.push_back(std::move(qr_reverse));qr.body.statements.push_back(b.returned(b.read(qr_output)));
+    return {{"solvespd",spd_id},{"solve",solve_id},{"solveridge",ridge_id},{"solveauto",auto_id},{"solveleastsquaresqr",b.add(std::move(qr))}};
 }
 }

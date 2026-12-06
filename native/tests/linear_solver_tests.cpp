@@ -178,6 +178,44 @@ int main(){
         abc::ExecutionOptions options;options.allocation_limit=700;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str()=="R","SolveAuto must propagate its Cholesky allocation failure");
     }
+    {
+        const std::string prefix="uses LinearAlgebraML;begin var a:=Matrix.Identity(2);var short:=new Vector(1);var rhs:=new Vector(2);var zero:=new Matrix(2,2);var tiny:=new Matrix(1,1);tiny[0,0]:=1e-15;var underflow:=new Matrix(1,1);underflow[0,0]:=1e-200;";
+        struct Failure {const char* call;const char* code;const char* english;const char* russian;};
+        for(const auto& expected:std::initializer_list<Failure>{
+            {"SolveLeastSquaresQR(a,short)","E_ML_DIMENSION","Dimension mismatch: 2 and 1","Размерности не совпадают: 2 и 1"},
+            {"SolveLeastSquaresQR(new Matrix(1,2),new Vector(0))","E_ML_DIMENSION","Dimension mismatch: 1 and 0","Размерности не совпадают: 1 и 0"},
+            {"SolveLeastSquaresQR(new Matrix(1,2),short)","E_ARGUMENT","QR decomposition requires m >= n","Для QR-разложения требуется m >= n"},
+            {"SolveLeastSquaresQR(new Matrix(0,1),new Vector(0))","E_ARGUMENT","QR decomposition requires m >= n","Для QR-разложения требуется m >= n"},
+            {"SolveLeastSquaresQR(zero,rhs)","E_ARGUMENT","Matrix is singular or ill-conditioned","Матрица вырождена или плохо обусловлена"},
+            {"SolveLeastSquaresQR(tiny,short)","E_ARGUMENT","Matrix is singular or ill-conditioned","Матрица вырождена или плохо обусловлена"},
+            {"SolveLeastSquaresQR(underflow,short)","E_ARGUMENT","Matrix is singular or ill-conditioned","Матрица вырождена или плохо обусловлена"}}){
+            try{run(prefix+expected.call+";end.");check(false,"Expected a source SolveLeastSquaresQR failure");}
+            catch(const abc::Error& failure){check(failure.code==expected.code && std::string(failure.what())==expected.english && failure.russian==expected.russian,"SolveLeastSquaresQR must preserve source length-before-shape validation and both singularity thresholds");}
+        }
+        error([&]{run(prefix+"SolveLeastSquaresQR(nil,rhs);end.");},"E_NIL");
+        error([&]{run(prefix+"SolveLeastSquaresQR(a,nil);end.");},"E_NIL");
+        for(const auto statement:{"SolveLeastSquaresQR()","SolveLeastSquaresQR(a)","SolveLeastSquaresQR(a,rhs,1)","SolveLeastSquaresQR(rhs,a)","SolveLeastSquaresQR&<integer>(a,rhs)","var saved:Vector->Vector:=SolveLeastSquaresQR","var saved:(Vector,Matrix)->Vector:=SolveLeastSquaresQR"})
+            error([&]{(void)abc::compile(prefix+statement+";end.");},"E_TYPE");
+        error([&]{(void)abc::compile(prefix+"CheckMatrixFinite(a);end.");},"E_NAME");
+        error([]{(void)abc::compile("begin SolveLeastSquaresQR(nil,nil);end.");},"E_NAME");
+    }
+    {
+        const auto program=abc::compile("uses LinearAlgebraML;function First:Matrix;begin Write('A');Result:=new Matrix(1,2);end;function Second:Vector;begin Write('B');Result:=new Vector(0);end;begin SolveLeastSquaresQR(First(),Second());end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ML_DIMENSION");check(output.str()=="AB","SolveLeastSquaresQR must evaluate both arguments before validating dimensions");
+    }
+    try{run("uses LinearAlgebraML;\nbegin\nvar saved:(Matrix,Vector)->Vector:=SolveLeastSquaresQR;\nsaved(new Matrix(1,2),new Vector(1));\nend.");check(false,"Expected a saved SolveLeastSquaresQR shape failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && failure.location.line==4,"Saved SolveLeastSquaresQR must report its external invocation source site");}
+    {
+        const auto program=abc::compile("uses LinearAlgebraML;begin var a:=Matrix.Identity(20);var b:=new Vector(20);Write('R');SolveLeastSquaresQR(a,b);end.");
+        for(bool cancelled:{false,true}){
+            abc::ExecutionOptions options;options.instruction_limit=cancelled ? 100000 : 1000;
+            std::istringstream input;std::ostringstream output;std::size_t polls=0;
+            if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=80;};
+            error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","SolveLeastSquaresQR typed reflectors must honor instruction limits and cancellation");
+        }
+        abc::ExecutionOptions options;options.allocation_limit=700;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str()=="R","SolveLeastSquaresQR must account for its independent R clone");
+    }
     if(!failures)std::cout<<"Linear solver validation, call sites and resources checked\n";
     return failures ? 1 : 0;
 }

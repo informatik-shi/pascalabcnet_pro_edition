@@ -3073,7 +3073,7 @@ private:
         if(linear_solver_routines_.empty()){
             const auto matrix=matrix_type(location),vector=vector_type(location);
             const LinearSolverTypes types{matrix,vector,sequence_type(CompoundKind::array,Type::real),sequence_type(CompoundKind::array,Type::real,2),sequence_type(CompoundKind::array,Type::integer),
-                class_constructor_overloads_.at(matrix)[0],class_constructor_overloads_.at(vector)[0],class_methods_.at(matrix).at("transpose"),class_methods_.at(matrix).at("issymmetric"),class_methods_.at(matrix).at("clone")};
+                class_constructor_overloads_.at(matrix)[0],class_constructor_overloads_.at(vector)[0],class_methods_.at(matrix).at("transpose"),class_methods_.at(matrix).at("issymmetric"),class_methods_.at(matrix).at("clone"),class_methods_.at(vector).at("clone")};
             const auto first=module_.locals.size(),first_routine=module_.routines.size();linear_solver_routines_=make_linear_solver_binding(module_,types,location);register_native_defaults(first_routine,location);
             for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
         }

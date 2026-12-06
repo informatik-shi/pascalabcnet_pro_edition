@@ -1,0 +1,18 @@
+length|MLDimensionException|Размерности не совпадают: 2 и 1
+length-before-shape|MLDimensionException|Размерности не совпадают: 1 и 0
+shape|ArgumentException|Для QR-разложения требуется m >= n
+zero-rows|ArgumentException|Для QR-разложения требуется m >= n
+zero|ArgumentException|Матрица вырождена или плохо обусловлена
+tiny|ArgumentException|Матрица вырождена или плохо обусловлена
+underflow|ArgumentException|Матрица вырождена или плохо обусловлена
+nil-a|NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+nil-b|NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+length|MLDimensionException|Dimension mismatch: 2 and 1
+length-before-shape|MLDimensionException|Dimension mismatch: 1 and 0
+shape|ArgumentException|QR decomposition requires m >= n
+zero-rows|ArgumentException|QR decomposition requires m >= n
+zero|ArgumentException|Matrix is singular or ill-conditioned
+tiny|ArgumentException|Matrix is singular or ill-conditioned
+underflow|ArgumentException|Matrix is singular or ill-conditioned
+nil-a|NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+nil-b|NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.

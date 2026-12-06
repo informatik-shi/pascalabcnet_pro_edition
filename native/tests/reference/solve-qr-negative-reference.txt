@@ -1,0 +1,8 @@
+Rejected: SolveLeastSquaresQR()
+Rejected: SolveLeastSquaresQR(a)
+Rejected: SolveLeastSquaresQR(a,b,1)
+Rejected: SolveLeastSquaresQR(b,a)
+Rejected: SolveLeastSquaresQR&<integer>(a,b)
+Rejected: var saved:Vector->Vector:=SolveLeastSquaresQR
+Rejected: var saved:(Vector,Matrix)->Vector:=SolveLeastSquaresQR
+Rejected: CheckMatrixFinite(a)
