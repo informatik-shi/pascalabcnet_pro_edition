@@ -51,6 +51,7 @@
 #include "matrix_binding.hpp"
 #include "linear_solver_binding.hpp"
 #include "metrics_binding.hpp"
+#include "confusion_binding.hpp"
 #include "interfaces.hpp"
 #include "ordinal_range.hpp"
 #include "real_interval.hpp"
@@ -1696,6 +1697,7 @@ public:
         source_signatures_ready_=true;
         if(vector_type_)prepare_vector_binding({});
         if(matrix_type_)prepare_matrix_binding({});
+        if(confusion_type_)prepare_confusion_binding({});
         for(const auto& method:module_.static_methods)if(class_methods_.contains(method.owner)&&class_methods_.at(method.owner).contains(method.name))throw Error("E_UNSUPPORTED",{},"Mixed static and instance method overloads are not ported yet","Смешанные перегрузки статических и нестатических методов ещё не перенесены");
         for(auto& type:module_.static_classes)if(const auto found=routine_names_.find("$initialize_static_"+std::to_string(static_cast<unsigned>(type.owner)));found!=routine_names_.end())type.initializer=found->second;
         register_virtual_methods(source);
@@ -2188,7 +2190,8 @@ private:
                 for(const auto candidate:named->second){
                     const auto& ancestor=module_.routines[candidate].signature;
                     if(!virtual_signature_matches(method,ancestor))continue;
-                    bind(candidate);
+                    // Imported native methods already carry their virtual metadata.
+                    if(candidate<source.routines.size())bind(candidate);
                     if(!ancestor.virtual_root)
                         throw Error("E_TYPE",syntax.name.location,"Base method is not virtual","Базовый метод не является виртуальным");
                     method.virtual_root=ancestor.virtual_root;
@@ -3151,18 +3154,57 @@ private:
         const bool qualified=receiver.kind==SyntaxExprKind::field && receiver.token.text=="metrics" && receiver.left && metrics_namespace(*receiver.left);
         return short_name || qualified;
     }
+    ABC_PASCAL_NOINLINE void prepare_metrics_binding(SourceLocation location){
+        if(!metrics_regression_routines_.empty())return;
+        const auto vector=vector_type(location),reals=sequence_type(CompoundKind::array,Type::real);const auto first=module_.locals.size();
+        const auto integers=sequence_type(CompoundKind::array,Type::integer),class_matrix=sequence_type(CompoundKind::array,Type::integer,2);
+        const MetricsLibraryTypes types{vector,reals,integers,tuple_type({vector,vector},location),class_constructor_overloads_.at(vector)[0],class_matrix,metrics_enum_type("averaging",location),tuple_type({class_matrix,integers},location)};
+        metrics_regression_routines_=make_metrics_regression_binding(module_,types,location);
+        for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+    }
+    ABC_PASCAL_NOINLINE Type confusion_type(SourceLocation location){
+        if(!confusion_type_){
+            const auto integers=sequence_type(CompoundKind::array,Type::integer),matrix=sequence_type(CompoundKind::array,Type::integer,2),strings=sequence_type(CompoundKind::array,Type::string),dictionary=dictionary_type(Type::integer,Type::integer);
+            if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+            confusion_type_=static_cast<Type>(64+module_.types.size());
+            TypeInfo shape{std::string(confusion_class_name),CompoundKind::object_class,Type::invalid,{{"$fmatrix",matrix,false,MemberAccess::private_member},{"$fclasscount",Type::integer,false,MemberAccess::private_member},{"$flabels",integers,false,MemberAccess::private_member},{"$fclassnames",strings,false,MemberAccess::private_member},{"$flabeltoindex",dictionary,false,MemberAccess::private_member}}};shape.display_name="MetricsABC.ConfusionMatrix";module_.types.push_back(std::move(shape));
+        }
+        prepare_confusion_binding(location);return *confusion_type_;
+    }
+    ABC_PASCAL_NOINLINE void prepare_confusion_binding(SourceLocation location){
+        if(!source_signatures_ready_ || confusion_binding_ready_)return;confusion_binding_ready_=true;
+        prepare_metrics_binding(location);const auto owner=*confusion_type_,data=module_.routines[metrics_regression_routines_.at("$confusion.data")].signature.result;
+        const ConfusionLibraryTypes types{sequence_type(CompoundKind::array,Type::integer,2),sequence_type(CompoundKind::array,Type::integer),sequence_type(CompoundKind::array,Type::string),dictionary_type(Type::integer,Type::integer),string_builder_type(location),metrics_enum_type("matrixnormalization",location),data,sequence_type(CompoundKind::array,Type::real,2),metrics_regression_routines_.at("$confusion.data")};
+        const auto first=module_.locals.size(),first_routine=module_.routines.size();auto binding=make_confusion_binding(module_,owner,types,location);register_native_defaults(first_routine,location);
+        for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+        class_constructors_[owner]=binding.constructors[0];class_constructor_overloads_[owner]=binding.constructors;
+        for(const auto& [name,id]:binding.methods){class_methods_[owner][name]=id;class_method_overloads_[owner][name].push_back(id);}
+        for(const auto& [name,ids]:binding.additional_overloads){auto& overloads=class_method_overloads_[owner][name];overloads.insert(overloads.end(),ids.begin(),ids.end());}
+        for(const auto& property:binding.properties){class_properties_[owner][property.name]={property.type,property.getter,property.setter,property.indices,property.default_indexer};module_.instance_properties.push_back(property);}
+    }
+    ABC_PASCAL_NOINLINE Type confusion_cast_owner(const SyntaxExpr& source){
+        if(!imported_units_.contains("metricsabc"))return Type::invalid;
+        if(source.kind==SyntaxExprKind::call && !lookup(source.token) && !routine_names_.contains(source.token.text)){
+            if(const auto alias=aliases_.find(source.token.text);alias!=aliases_.end())return compound(alias->second) && info(alias->second,source.token.location).name==confusion_class_name ? alias->second : Type::invalid;
+            if(source.token.text=="confusionmatrix" && !metrics_shadowed(source.token))return confusion_type(source.token.location);
+        }
+        if(source.kind==SyntaxExprKind::member_call && source.token.text=="confusionmatrix" && source.left && metrics_namespace(*source.left))return confusion_type(source.token.location);
+        return Type::invalid;
+    }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_confusion_cast(const SyntaxExpr& source){
+        const auto owner=confusion_cast_owner(source);if(owner==Type::invalid)return {};
+        if(source.arguments.size()!=1 || !source.type_arguments.empty())throw Error("E_TYPE",source.token.location,"ConfusionMatrix conversion requires one value","Для приведения к ConfusionMatrix нужно одно значение");
+        auto value=expression(*source.arguments[0],owner);
+        if(boxed_object(value->type,source.token.location)){const auto object=value->type;return object_conversion(std::move(value),owner,object);}
+        if(class_reference_compatible(module_.types,owner,value->type))return interface_conversion(std::move(value),owner,true);
+        return convert(std::move(value),owner);
+    }
     std::unique_ptr<hir::Expr> bind_metrics_regression(const SyntaxExpr& source,Type expected){
         if((source.kind!=SyntaxExprKind::field && source.kind!=SyntaxExprKind::member_call) || !source.left || !metrics_receiver(*source.left))return {};
         const auto location=source.token.location;
         if(!is_metrics_regression_name(source.token.text))throw Error("E_UNSUPPORTED",location,"This MetricsABC method is not ported","Этот метод MetricsABC ещё не перенесён");
         if(!source.type_arguments.empty())throw Error("E_TYPE",location,"Metrics methods have no generic type arguments","Метрики не принимают аргументы generic-типов");
-        if(metrics_regression_routines_.empty()){
-            const auto vector=vector_type(location),reals=sequence_type(CompoundKind::array,Type::real);const auto first=module_.locals.size();
-            const auto integers=sequence_type(CompoundKind::array,Type::integer),class_matrix=sequence_type(CompoundKind::array,Type::integer,2);
-            const MetricsLibraryTypes types{vector,reals,integers,tuple_type({vector,vector},location),class_constructor_overloads_.at(vector)[0],class_matrix,metrics_enum_type("averaging",location),tuple_type({class_matrix,integers},location)};
-            metrics_regression_routines_=make_metrics_regression_binding(module_,types,location);
-            for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
-        }
+        prepare_metrics_binding(location);
         auto key=source.token.text;
         const bool overloaded=key=="precision" || key=="recall" || key=="f1";
         if(overloaded && ((source.kind==SyntaxExprKind::member_call && source.arguments.size()==3) || (source.kind==SyntaxExprKind::field && callable_type(expected) && info(expected,location).parameters.size()==3)))key+=".averaging";
@@ -6241,6 +6283,7 @@ private:
             if(syntax.unit=="sf")throw Error("E_TYPE",syntax.token.location,"Unknown SF type","Неизвестный тип модуля SF");
         }
         if(syntax.named && (syntax.kind=="averaging" || syntax.kind=="matrixnormalization") && (syntax.unit.empty() || syntax.unit=="metricsabc") && imported_units_.contains("metricsabc"))return metrics_enum_type(syntax.kind,syntax.token.location);
+        if(syntax.named && syntax.kind=="confusionmatrix" && (syntax.unit.empty() || syntax.unit=="metricsabc") && imported_units_.contains("metricsabc"))return confusion_type(syntax.token.location);
         if (syntax.kind=="object" && syntax.named && syntax.unit.empty()) return object_type(syntax.token.location);
         if(syntax.named && syntax.kind=="vector" && (syntax.unit.empty() || syntax.unit=="linearalgebraml") && imported_units_.contains("linearalgebraml"))return vector_type(syntax.token.location);
         if(syntax.named && syntax.kind=="matrix" && (syntax.unit.empty() || syntax.unit=="linearalgebraml") && imported_units_.contains("linearalgebraml"))return matrix_type(syntax.token.location);
@@ -7468,7 +7511,7 @@ private:
         const auto captured=module_.locals.size();
         module_.locals.push_back({"$bound_receiver",receiver->type,!in_routine_});
         hir::RoutineBody body;
-        body.signature.name=(info(signature.owner,location).name==vector_class_name ? "$bound_method_native_vector_" : info(signature.owner,location).name==matrix_class_name ? "$bound_method_native_matrix_" : "$bound_method_")+std::to_string(module_.routines.size());
+        body.signature.name=(info(signature.owner,location).name==vector_class_name ? "$bound_method_native_vector_" : info(signature.owner,location).name==matrix_class_name ? "$bound_method_native_matrix_" : info(signature.owner,location).name==confusion_class_name ? "$bound_method_native_confusion_" : "$bound_method_")+std::to_string(module_.routines.size());
         body.signature.result=signature.result;
         body.signature.captures.push_back(captured);
         const auto local=[&](std::string name,Type type){
@@ -7896,6 +7939,8 @@ private:
                         throw Error("E_TYPE",result->location,"Vector has no parameterless constructor","У Vector нет конструктора без параметров");
                     if(info(type,result->location).name==matrix_class_name && source.arguments.empty())
                         throw Error("E_TYPE",result->location,"Matrix has no parameterless constructor","У Matrix нет конструктора без параметров");
+                    if(info(type,result->location).name==confusion_class_name && source.arguments.empty())
+                        throw Error("E_TYPE",result->location,"ConfusionMatrix has no parameterless constructor","У ConfusionMatrix нет конструктора без параметров");
                     if(const auto constructor=find_user_constructor(type,source.arguments.size())){
                         bind_class_constructor(*result,source,type,*constructor);
                     }else if(!source.arguments.empty() && ini_ancestor(module_.types,type)!=Type::invalid
@@ -8014,6 +8059,7 @@ private:
         while((base->kind==SyntaxExprKind::field || base->kind==SyntaxExprKind::member_call) && base->left){
             if(!base->type_arguments.empty())break;
             if(linear_algebra_cast_owner(*base)!=Type::invalid)break;
+            if(confusion_cast_owner(*base)!=Type::invalid)break;
             if(linear_algebra_static_owner(*base->left)!=Type::invalid)break;
             if(metrics_receiver(*base->left))break;
             if(metrics_enum_owner(*base->left)!=Type::invalid || metrics_enum_owner(*base)!=Type::invalid || (!metrics_enum_group(base->token.text).empty() && metrics_namespace(*base->left)))break;
@@ -10261,9 +10307,26 @@ private:
         } while(false);
         return result;
     }
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_binary_expression(const SyntaxExpr& source) {
+        auto result=std::make_unique<hir::Expr>();result->location=source.token.location;result->operation=source.token.text;
+        result->kind = hir::ExprKind::binary;
+        if(source.token.text=="in"){
+            result->right=expression(*source.right);if(const auto target=enumerable_contract(result->right->type,result->location);target!=Type::invalid && target!=result->right->type)result->right=convert(std::move(result->right),target);const auto owner=result->right->type;Type element=Type::invalid;
+            if(owner==Type::string || owner==Type::character)element=Type::string;
+            else if(compound(owner)){const auto shape=info(owner,result->location);if(shape.kind==CompoundKind::sequence || enumerable_collection(shape))element=shape.element;}
+            result->left=expression(*source.left,element);
+        }else{
+            result->left = expression(*source.left);
+            result->right = expression(*source.right,callable_type(result->left->type) ? result->left->type : Type::invalid);
+        }
+        return bind_binary(std::move(result));
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> expression(const SyntaxExpr& source,Type expected=Type::invalid,unsigned parentheses_used=0) {
+        // Binary trees recurse through a small frame instead of expression_impl.
+        if(source.kind==SyntaxExprKind::binary && source.type_arguments.empty() && !initializer_array(expected))return bind_binary_expression(source);
         if(auto value=bind_metrics_enum(source))return value;
         if(auto metric=bind_metrics_regression(source,expected))return metric;
+        if(!initializer_array(expected))if(auto confusion=bind_confusion_cast(source))return confusion;
         // Member chains recursively bind their arguments. Keep the large general
         // expression frame off that path so valid nested queries fit a Windows
         // thread stack even when MSVC changes its inlining decisions.
@@ -10530,19 +10593,7 @@ private:
             if (source.token.text == "not" ? result->type != Type::boolean && !integer_type(result->type) && result->type!=Type::big_integer : !numeric(result->type))
                 throw Error("E_TYPE", source.token.location, "Invalid operand for '" + source.token.text + "'");
             break;
-        case SyntaxExprKind::binary: {
-            result->kind = hir::ExprKind::binary;
-            if(source.token.text=="in"){
-                result->right=expression(*source.right);if(const auto target=enumerable_contract(result->right->type,result->location);target!=Type::invalid && target!=result->right->type)result->right=convert(std::move(result->right),target);const auto owner=result->right->type;Type element=Type::invalid;
-                if(owner==Type::string || owner==Type::character)element=Type::string;
-                else if(compound(owner)){const auto shape=info(owner,result->location);if(shape.kind==CompoundKind::sequence || enumerable_collection(shape))element=shape.element;}
-                result->left=expression(*source.left,element);
-            }else{
-                result->left = expression(*source.left);
-                result->right = expression(*source.right,callable_type(result->left->type) ? result->left->type : Type::invalid);
-            }
-            return bind_binary(std::move(result));
-        }
+        case SyntaxExprKind::binary: return bind_binary_expression(source);
         }
         return result;
     }
@@ -15076,6 +15127,8 @@ private:
     std::map<std::string,std::size_t> metrics_regression_routines_;
     std::optional<Type> vector_type_;
     std::optional<Type> matrix_type_;
+    std::optional<Type> confusion_type_;
+    bool confusion_binding_ready_=false;
     bool matrix_binding_ready_=false;
     bool binding_field_initializer_=false;
     std::map<Type,std::size_t> matrix_conversions_;

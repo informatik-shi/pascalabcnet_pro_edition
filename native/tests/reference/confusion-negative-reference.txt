@@ -1,0 +1,26 @@
+Rejected: var invalid:=new ConfusionMatrix()
+[0][1,87] stage191-negative-0.pas: No constructor with same parameters number
+Rejected: var invalid:=new ConfusionMatrix(Arr(0))
+[0][1,87] stage191-negative-1.pas: No constructor with same parameters number
+Rejected: var invalid:=new ConfusionMatrix(Arr(0.0),Arr(0))
+[0][1,103] stage191-negative-2.pas: Incompatible types: 'array of real' and 'array of integer'
+Rejected: cm.Labels:=Arr(1)
+[0][1,70] stage191-negative-3.pas: The property 'Labels' can not write-accessor
+Rejected: cm.Matrix:=new integer[1,1]
+[0][1,70] stage191-negative-4.pas: The property 'Matrix' can not write-accessor
+Rejected: cm.ClassCount:=7
+[0][1,70] stage191-negative-5.pas: The property 'ClassCount' can not write-accessor
+Rejected: cm.GetLabel&<integer>(0)
+[0][1,73] stage191-negative-6.pas: Non-generic methods cannot be used with type arguments
+Rejected: var saved:real->integer:=cm.GetIndex
+[0][1,98] stage191-negative-7.pas: Incompatible types: 'integer' and 'Func<real,integer>'
+Rejected: Writeln(cm.fClassCount)
+[0][1,81] stage191-private-fClassCount.pas: The type 'ConfusionMatrix' does not contain a definition for 'fClassCount'
+Rejected: Writeln(cm.fMatrix)
+[0][1,81] stage191-private-fMatrix.pas: The type 'ConfusionMatrix' does not contain a definition for 'fMatrix'
+Rejected: Writeln(cm.fLabels)
+[0][1,81] stage191-private-fLabels.pas: The type 'ConfusionMatrix' does not contain a definition for 'fLabels'
+Rejected: Writeln(cm.fClassNames)
+[0][1,81] stage191-private-fClassNames.pas: The type 'ConfusionMatrix' does not contain a definition for 'fClassNames'
+Rejected: Writeln(cm.fLabelToIndex)
+[0][1,81] stage191-private-fLabelToIndex.pas: The type 'ConfusionMatrix' does not contain a definition for 'fLabelToIndex'

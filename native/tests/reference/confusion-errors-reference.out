@@ -1,0 +1,30 @@
+nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент yTrue равен nil
+pred-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент yPred равен nil
+length|MLDimensionException|Размерности не совпадают: 0 и 1
+empty|ArgumentException|Пустой набор данных для ConfusionMatrix
+names|ArgumentException|Число имён классов (1) не совпадает с числом классов (2)
+label-range|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Аргумент c имеет недопустимое значение: -1
+display-range|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Аргумент c имеет недопустимое значение: 3
+label-unknown|ArgumentException|Некорректная метка класса: 17
+binary|MLException|Метрика доступна только для бинарной классификации
+metric-range|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Аргумент c имеет недопустимое значение: 3
+nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument yTrue is null
+pred-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument yPred is null
+length|MLDimensionException|Dimension mismatch: 0 and 1
+empty|ArgumentException|Empty dataset for ConfusionMatrix
+names|ArgumentException|Class names count (1) does not match class count (2)
+label-range|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Argument c is out of range: -1
+display-range|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Argument c is out of range: 3
+label-unknown|ArgumentException|Invalid class label: 17
+binary|MLException|This metric is available only for binary classification
+metric-range|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Argument c is out of range: 3
