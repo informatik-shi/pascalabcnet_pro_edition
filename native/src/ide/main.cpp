@@ -293,7 +293,13 @@ private:
             ".exe"
 #endif
             ;
-        process_.setWorkingDirectory(filename_.isEmpty() ? QDir::homePath() : QFileInfo(filename_).absolutePath());
+        auto working_directory=filename_.isEmpty() ? QDir::homePath() : QFileInfo(filename_).absolutePath();
+        if(filename_.isEmpty() && !QFileInfo(working_directory).isDir()){
+            working_directory=QDir::tempPath();
+            abc::runtime_log::record("Home directory unavailable for unsaved source, using: "+
+                working_directory.toUtf8().toStdString());
+        }
+        process_.setWorkingDirectory(working_directory);
         running(true);
         const auto module=filename_.isEmpty() ? QStringLiteral("Program") : QFileInfo(filename_).completeBaseName();
         process_.start(runner, {command, source.fileName(), QStringLiteral("--source-name=")+module});

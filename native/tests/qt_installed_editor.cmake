@@ -20,6 +20,23 @@ execute_process(COMMAND ${environment} "${prefix}/bin/abc-ide" --smoke-test -pla
 if(NOT status STREQUAL "0")
     message(FATAL_ERROR "Installed Qt editor failed in ${prefix} (${status})\n${output}\n${errors}")
 endif()
+execute_process(COMMAND ${environment} "HOME=${prefix}/missing-home"
+    "${prefix}/bin/abc-ide" --smoke-test -platform offscreen
+    RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE errors TIMEOUT 20)
+if(NOT status STREQUAL "0")
+    message(FATAL_ERROR "Installed Qt editor could not run without a home directory (${status})\n${output}\n${errors}")
+endif()
+file(GLOB ide_logs "${prefix}/test-logs/*-ide.log")
+set(fallback_logged FALSE)
+foreach(log IN LISTS ide_logs)
+    file(READ "${log}" contents)
+    if(contents MATCHES "Home directory unavailable for unsaved source, using:")
+        set(fallback_logged TRUE)
+    endif()
+endforeach()
+if(NOT fallback_logged)
+    message(FATAL_ERROR "The installed editor did not log its working-directory fallback")
+endif()
 execute_process(COMMAND ${environment} "${ABC_GRAPH_TEST}" "${prefix}/bin/abc-qt" "${ABC_GRAPH_FIXTURE}"
     RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE errors TIMEOUT 20)
 if(NOT status STREQUAL "0")
