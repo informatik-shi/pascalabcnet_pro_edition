@@ -1,0 +1,12 @@
+{
+  "compiler_sha256": "6971DFEC8892A3D5651990FF4B826192282E08BA54ED07A73530EDB0E0572020",
+  "library_sha256": "A0C98077575D25BAC0F66F4715BA2348D833A4DE5FC82D8EDA526EC3866028A7",
+  "positive_rows": 131,
+  "angle_rows": 100,
+  "angle_comparison": "Rounded to 10 decimal places; signed zero checked separately by division and IsNegativeInfinity",
+  "coordinate_comparison": "G17 where specified by the source fixture",
+  "adjustment": "Window.Close appended to terminate original WPF application",
+  "original_application_exit": -1,
+  "original_stderr": "empty",
+  "scope": "Vector methods profile; complete WindowsBase metadata and matrix overloads remain pending"
+}

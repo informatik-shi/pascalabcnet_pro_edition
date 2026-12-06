@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <limits>
 
 namespace abc {
 namespace {
@@ -628,6 +629,12 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
         if(size<0)throw Error("E_RANGE",location,"Graph3D size coordinates must be nonnegative",
             "Размеры Graph3D должны быть неотрицательными");
         return size;
+    }
+    if(name=="$graph2d_angle"){
+        const auto sine=std::get<double>(arguments[0]),cosine=std::get<double>(arguments[1]);
+        // Framework Math.Atan2 differs from libm when both arguments are infinite.
+        if(std::isinf(sine) && std::isinf(cosine))return std::numeric_limits<double>::quiet_NaN();
+        return std::atan2(sine,cosine)*(180.0/std::numbers::pi);
     }
     if(name=="$graph3d_length" || name=="$graph3d_length_squared"){
         const auto x=std::get<double>(arguments[0]),y=std::get<double>(arguments[1]),z=std::get<double>(arguments[2]);

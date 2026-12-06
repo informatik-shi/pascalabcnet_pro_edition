@@ -395,6 +395,43 @@ std::size_t add_graph_point_add_assign(hir::Module& module,Type point,Type vecto
     return b.add(std::move(routine));
 }
 
+std::array<std::size_t,2> add_graph_vector_mutators(hir::Module& module,Type vector,SourceLocation at){
+    if(module.routines.size()+2>256 || module.locals.size()+4>4096)
+        throw Error("E_LIMIT",at,"GraphWPF vector helper limit exceeded",
+            "Превышен лимит помощников для векторов GraphWPF");
+    NativeClassBuilder b{module,at,vector,Type::invalid,Type::invalid,0,0};b.prefix="graphwpf.vector";
+    std::array<std::size_t,2> methods;
+    for(std::size_t operation=0;operation<methods.size();++operation){
+        auto routine=b.routine(operation ? "normalize" : "negate",Type::unit,{});
+        routine.signature.parameters[0].by_reference=true;
+        const auto self=routine.signature.parameters[0].local;
+        const auto field=[&](std::size_t axis){auto value=b.node(hir::ExprKind::field,Type::real);
+            value->left=b.read(self);value->local=axis;return value;};
+        const auto args=[](NativeExpr value){std::vector<NativeExpr> values;values.push_back(std::move(value));return values;};
+        if(!operation){
+            for(std::size_t axis=0;axis<2;++axis){auto value=b.node(hir::ExprKind::unary,Type::real);
+                value->operation="-";value->left=field(axis);
+                routine.body.statements.push_back(b.assign(field(axis),std::move(value)));}
+        }else{
+            const auto maximum=b.local(routine,Type::real),reciprocal=b.local(routine,Type::real);
+            routine.body.statements.push_back(b.assign(b.read(maximum),b.builtin("abs",args(field(0)))));
+            hir::Stmt choose;choose.kind=hir::StmtKind::conditional;choose.location=at;
+            choose.expression=b.binary(">",b.builtin("abs",args(field(1))),b.read(maximum),Type::boolean);
+            choose.body=std::make_unique<hir::Stmt>(b.assign(b.read(maximum),b.builtin("abs",args(field(1)))));
+            routine.body.statements.push_back(std::move(choose));
+            routine.body.statements.push_back(b.assign(b.read(reciprocal),b.binary("/",b.literal(Type::real,1.0),b.read(maximum),Type::real)));
+            for(std::size_t axis=0;axis<2;++axis)
+                routine.body.statements.push_back(b.assign(field(axis),b.binary("*",field(axis),b.read(reciprocal),Type::real)));
+            auto squared=b.binary("+",b.binary("*",field(0),field(0),Type::real),b.binary("*",field(1),field(1),Type::real),Type::real);
+            routine.body.statements.push_back(b.assign(b.read(reciprocal),b.binary("/",b.literal(Type::real,1.0),b.builtin("sqrt",args(std::move(squared))),Type::real)));
+            for(std::size_t axis=0;axis<2;++axis)
+                routine.body.statements.push_back(b.assign(field(axis),b.binary("*",field(axis),b.read(reciprocal),Type::real)));
+        }
+        methods[operation]=b.add(std::move(routine));
+    }
+    return methods;
+}
+
 std::size_t add_graph_spatial_factory(hir::Module& module, Type type, SourceLocation at) {
     const auto& shape=module.types[static_cast<std::size_t>(type)-64];
     return add_graph_record_factory(module,type,at,shape.name,

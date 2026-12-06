@@ -533,6 +533,7 @@ std::span<const Signature> signatures() {
         add("$metrics_ch_result",{},Type::unit,Function::metrics_argument);
         add("$metrics_class_range",{Type::integer},Type::unit,Function::metrics_argument);
         add("$metrics_names_size",{Type::integer,Type::integer},Type::unit,Function::metrics_argument);
+        add("$graph2d_angle",{Type::real,Type::real},Type::real,Function::graph_wpf,"graphwpf");
         return entries;
     }();
     return catalog;

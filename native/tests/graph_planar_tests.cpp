@@ -18,7 +18,15 @@ int main(){
             "var v:=Vect(1,2);var w:=v.Norm(1)",
             "var v:=GraphWPF.Norm(Vect(1,2))",
             "var v:=GraphWPF.Ortog(Vect(1,2))",
-            "var p:=Pnt(1,2)+Pnt(3,4)"}){
+            "var p:=Pnt(1,2)+Pnt(3,4)",
+            "var v:=Vector.Add(Pnt(1,2),Vect(3,4))",
+            "var v:=Vector.Subtract(Vect(1,2),Pnt(3,4))",
+            "var v:=Vector.Divide(Vect(1,2),Vect(3,4))",
+            "var v:=Vector.Multiply(Vect(1,2),Pnt(3,4))",
+            "var v:=Vector.CrossProduct(Vect(1,2),3)",
+            "var v:=Vector.AngleBetween(Vect(1,2),Pnt(3,4))",
+            "var v:=Vect(1,2);v.Normalize(1)",
+            "var v:=Vect(1,2);v.Negate(1)"}){
             try{(void)abc::compile("uses GraphWPF;begin "+std::string(body)+";end.");
                 std::cerr<<"Accepted unsupported original vector form: "<<body<<'\n';return 1;
             }catch(const abc::Error& failure){
@@ -35,6 +43,11 @@ int main(){
         std::istringstream input;std::ostringstream output;
         if(abc::execute(program,input,output)!=0 || output.str()!="3|5\n"){
             std::cerr<<"Qualified and imported Vector types differ\n";return 1;
+        }
+        const auto methods=abc::compile("uses GraphWPF;begin var v:=Vect(3,4);v.Normalize;Writeln(v.X,'|',v.Y,'|',real.IsNaN(Vector.AngleBetween(Vect(1e200,0),Vect(1e200,1e200))));end.");
+        std::ostringstream method_output;
+        if(abc::execute(methods,input,method_output)!=0 || method_output.str()!="0.6|0.8|True\n"){
+            std::cerr<<"Vector mutation or infinite angle differs\n";return 1;
         }
         return 0;
     }catch(const abc::Error& failure){std::cerr<<abc::format_diagnostic(failure,"GraphWPF vector");return 1;}

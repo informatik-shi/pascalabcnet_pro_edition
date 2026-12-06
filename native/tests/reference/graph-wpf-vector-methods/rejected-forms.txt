@@ -1,0 +1,8 @@
+add_point_first|1|Compile errors: [1,28] add_point_first.pas: No overloaded function Add with same arguments
+subtract_point|1|Compile errors: [1,47] subtract_point.pas: Incompatible types: 'System.Windows.Point' and 'System.Windows.Vector'
+divide_vector|1|Compile errors: [1,45] divide_vector.pas: Incompatible types: 'System.Windows.Vector' and 'real'
+multiply_point|1|Compile errors: [1,28] multiply_point.pas: No overloaded function Multiply with same arguments
+cross_scalar|1|Compile errors: [1,51] cross_scalar.pas: Incompatible types: 'integer' and 'System.Windows.Vector'
+angle_point|1|Compile errors: [1,51] angle_point.pas: Incompatible types: 'System.Windows.Point' and 'System.Windows.Vector'
+normalize_arity|1|Compile errors: [1,31] normalize_arity.pas: Wrong number of procedure parameters
+negate_arity|1|Compile errors: [1,31] negate_arity.pas: Wrong number of procedure parameters

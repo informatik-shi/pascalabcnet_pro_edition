@@ -49,6 +49,7 @@ std::size_t add_graph_color_factory(hir::Module&,Type,SourceLocation);
 std::size_t add_graph_point_factory(hir::Module&,Type,SourceLocation);
 std::size_t add_graph_vector_factory(hir::Module&,Type,SourceLocation);
 std::size_t add_graph_point_add_assign(hir::Module&,Type,Type,SourceLocation);
+std::array<std::size_t,2> add_graph_vector_mutators(hir::Module&,Type,SourceLocation);
 std::size_t add_graph_random_point(hir::Module&,Type,std::size_t,SourceLocation);
 std::size_t add_graph_random_points(hir::Module&,Type,Type,std::size_t,SourceLocation);
 std::size_t add_graph_spatial_factory(hir::Module&,Type,SourceLocation);
