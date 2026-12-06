@@ -434,6 +434,22 @@ end.
         output.str()=="42.5|23\n";
 }
 
+bool graph_wpf_rect_values(){
+    const auto program=abc::compile(R"(
+uses GraphWPF;
+begin
+  var a:=GraphWPF.Rect(-2,-3,4,5);
+  var b: GraphWPF.GRect:=new GRect(15,26,0,13);
+  a.X+=1;
+  Writeln(a.Left,'|',a.Top,'|',a.Right,'|',a.Bottom);
+  Writeln(b.Left,'|',b.Top,'|',b.Right,'|',b.Bottom);
+end.
+)");
+    std::istringstream input;
+    std::ostringstream output;
+    return abc::execute(program,input,output)==0 && output.str()=="-1|-3|3|2\n15|26|15|39\n";
+}
+
 bool plot_wpf_series(){
     const auto program=abc::compile(R"(
 uses PlotWPF;
@@ -534,6 +550,7 @@ bool rejects_invalid_paths(){
     const std::pair<std::string_view,std::string_view> fixtures[]{
         {"uses GraphWPF;\nvar points: array of Point;\nbegin\nPolygon(points);\nend.","E_NIL"},
         {"uses GraphWPF;\nbegin\nPolyLine(new Point[0]);\nend.","E_BOUNDS"},
+        {"uses GraphWPF;\nbegin\nvar box:=Rect(0,0,-1,1);\nend.","E_RANGE"},
     };
     for(const auto& [source,code]:fixtures){
         const auto program=abc::compile(source);
@@ -611,6 +628,7 @@ int main(){
         if(run_graph() && reset_turtle_state() && reset_window_state() && graph3d_scene_commands()
             && graph3d_cone_properties() && graph3d_rotations() && graph3d_scale() && graph3d_local_move()
             && graph3d_camera_move() && graph3d_triangle_points() && graph_wpf_text() && graph_wpf_drawtext()
+            && graph_wpf_rect_values()
             && plot_wpf_series() && plot_wpf_series_updates() &&
             reports_missing_host() && rejects_invalid_paths()
             && rejects_invalid_plot_series() && plot_wpf_grid_commands())return 0;

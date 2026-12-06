@@ -502,6 +502,12 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
         return static_cast<std::uint8_t>(color>>(24-8*channel));
     }
 
+    if(name=="$graph_rect_dimension"){
+        const auto size=std::get<double>(arguments[0]);
+        if(size<0)throw Error("E_RANGE",location,"GraphWPF rectangle dimensions must be nonnegative",
+            "Размеры прямоугольника GraphWPF должны быть неотрицательными");
+        return size;
+    }
     if(name=="$graph3d_dimension"){
         const auto size=std::get<double>(arguments[0]);
         if(size<0)throw Error("E_RANGE",location,"Graph3D size coordinates must be nonnegative",
@@ -557,7 +563,8 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
         state.font_style=static_cast<GraphFontStyle>(style);
         return std::int32_t{0};
     }
-    if(name=="$graph_text_out" || name=="$graph_draw_text" || name=="$graph_text_width" || name=="$graph_text_height"){
+    const bool draw_rectangle=name=="$graph_draw_text" || name=="$graph_draw_rect_text";
+    if(name=="$graph_text_out" || draw_rectangle || name=="$graph_text_width" || name=="$graph_text_height"){
         if(state.font_size<=0)
             throw Error("E_RANGE",location,"GraphWPF font size must be positive","Размер шрифта GraphWPF должен быть положительным");
         GraphCommand command{GraphCommand::Kind::text_out};
@@ -575,7 +582,7 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
         command.x=finite_coordinate(std::get<double>(arguments[0]),location);
         command.y=finite_coordinate(std::get<double>(arguments[1]),location);
         std::size_t next=2;
-        if(name=="$graph_draw_text"){
+        if(draw_rectangle){
             command.a=finite_coordinate(std::get<double>(arguments[next++]),location);
             command.b=finite_coordinate(std::get<double>(arguments[next++]),location);
         }
@@ -584,7 +591,8 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
         const auto align=std::get<std::int32_t>(arguments[next++]);
         if(align<0 || align>static_cast<int>(GraphTextAlignment::right_bottom))
             throw Error("E_RANGE",location,"Invalid GraphWPF text alignment","Недопустимое выравнивание текста GraphWPF");
-        command.argb=color<0 ? state.font_color : static_cast<std::uint32_t>(color);
+        // The original GRect overload uses the shared font color.
+        command.argb=color<0 || name=="$graph_draw_rect_text" ? state.font_color : static_cast<std::uint32_t>(color);
         command.text_alignment=static_cast<GraphTextAlignment>(align);
         command.start_angle=finite_coordinate(std::get<double>(arguments[next]),location);
         options.graph(command,location);

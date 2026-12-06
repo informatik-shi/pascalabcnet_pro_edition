@@ -3284,7 +3284,8 @@ private:
         }
         if(source.token.text!="rect")return {};
         const bool qualified=source.kind==SyntaxExprKind::member_call && source.left &&
-            (graph_owner(*source.left,"plotwpf") || graph_owner(*source.left,"graphwpf"));
+            (graph_owner(*source.left,"plotwpf") ||
+                (!imported_units_.contains("graphwpf") && graph_owner(*source.left,"graphwpf")));
         if(!qualified && (source.kind!=SyntaxExprKind::call || metrics_shadowed(source.token)))return {};
         const auto location=source.token.location;
         if(source.arguments.size()!=4 || !source.type_arguments.empty())
@@ -3292,6 +3293,18 @@ private:
         auto value=std::make_unique<hir::Expr>();
         value->kind=hir::ExprKind::user_call;value->type=plot_rect_type(location);value->location=location;
         value->local=graph_helper(plot_rect_factory_,value->type,add_plot_rect_factory,location);
+        for(const auto& argument:source.arguments)
+            value->arguments.push_back(convert(expression(*argument,Type::real),Type::real));
+        return value;
+    }
+
+    std::unique_ptr<hir::Expr> make_graph_rect(const SyntaxExpr& source){
+        const auto location=source.token.location;
+        if(source.arguments.size()!=4 || !source.type_arguments.empty())
+            throw Error("E_TYPE",location,"Rect requires four real coordinates","Для Rect нужны четыре вещественные координаты");
+        auto value=std::make_unique<hir::Expr>();
+        value->kind=hir::ExprKind::user_call;value->type=plot_rect_type(location);value->location=location;
+        value->local=graph_helper(graph_rect_factory_,value->type,add_graph_rect_factory,location);
         for(const auto& argument:source.arguments)
             value->arguments.push_back(convert(expression(*argument,Type::real),Type::real));
         return value;
@@ -3438,6 +3451,25 @@ private:
         field->local=index;
         field->left=std::move(value);
         return field;
+    }
+
+    std::unique_ptr<hir::Expr> graph_rect_member(hir::Expr& receiver,const SyntaxExpr& source){
+        if(!plot_rect_type_ || receiver.left->type!=*plot_rect_type_)return {};
+        const auto& name=source.token.text;
+        if(name!="left" && name!="right" && name!="top" && name!="bottom")return {};
+        const auto location=receiver.location;
+        if(!source.arguments.empty() || !source.type_arguments.empty())
+            throw Error("E_TYPE",location,"Rectangle edges take no arguments","Границы прямоугольника не принимают аргументов");
+        const auto axis=name=="left" || name=="right" ? 0U : 1U;
+        if(name=="left" || name=="top")return graph_spatial_component(std::move(receiver.left),axis,location);
+        auto rectangle=cache_argument(std::move(receiver.left));
+        const auto slot=rectangle->local;
+        auto result=std::make_unique<hir::Expr>();
+        result->kind=hir::ExprKind::binary;result->type=Type::real;result->location=location;
+        result->operation="+";
+        result->left=graph_spatial_component(std::move(rectangle),axis,location);
+        result->right=graph_spatial_component(cached_read(slot,location),axis+2,location);
+        return result;
     }
 
     std::unique_ptr<hir::Expr> graph_spatial_binary(hir::Expr& source){
@@ -4076,6 +4108,7 @@ private:
             }
         }
         if((global || qualified) && name=="pnt")return make_graph_point(source);
+        if((global || qualified) && name=="rect")return make_graph_rect(source);
         if((global || qualified) && (name=="rgb" || name=="argb")){
             const bool rgb=name=="rgb";
             if(source.arguments.size()!=(rgb ? 3U : 4U) || !source.type_arguments.empty())invalid();
@@ -4100,13 +4133,20 @@ private:
         if((global || qualified) && (name=="textout" || name=="drawtext")){
             const bool rectangle=name=="drawtext";
             const auto count=source.arguments.size();
-            if(count<(rectangle ? 5 : 2) || count>(rectangle ? 8 : 6) || !source.type_arguments.empty())invalid();
+            if(count<2 || count>(rectangle ? 8 : 6) || !source.type_arguments.empty())invalid();
             auto first=expression(*source.arguments[0],Type::real);
             std::size_t next=1;
-            if(!rectangle && graph_point_type_ && first->type==*graph_point_type_)
+            const bool rect_value=rectangle && plot_rect_type_ && first->type==*plot_rect_type_;
+            if(rect_value){
+                if(count>5)invalid();
+                auto value=cache_argument(std::move(first));
+                const auto slot=value->local;
+                for(std::size_t n=0;n<4;++n)result->arguments.push_back(graph_spatial_component(
+                    n==0 ? std::move(value) : cached_read(slot,location),n,location));
+            }else if(!rectangle && graph_point_type_ && first->type==*graph_point_type_)
                 graph_point_coordinates(*result,std::move(first));
             else{
-                if(count<3)invalid();
+                if(count<(rectangle ? 5 : 3))invalid();
                 result->arguments.push_back(convert(std::move(first),Type::real));
                 result->arguments.push_back(convert(expression(*source.arguments[next++],Type::real),Type::real));
                 if(rectangle){
@@ -4138,7 +4178,9 @@ private:
             result->arguments.push_back(std::move(color));
             result->arguments.push_back(std::move(alignment));
             result->arguments.push_back(std::move(angle));
-            bind_builtin(*result,rectangle ? "$graph_draw_text" : "$graph_text_out","graphwpf");
+            const auto operation=rect_value ? "$graph_draw_rect_text" :
+                rectangle ? "$graph_draw_text" : "$graph_text_out";
+            bind_builtin(*result,operation,"graphwpf");
             return result;
         }
         if(member && source.left && name=="load" &&
@@ -7503,6 +7545,8 @@ private:
         if(syntax.named && (syntax.kind=="point" || syntax.kind=="gpoint")
             && (syntax.unit=="graphwpf" || (syntax.unit.empty() && !aliases_.contains(syntax.kind)))
             && imported_units_.contains("graphwpf"))return graph_point_type(syntax.token.location);
+        if(syntax.named && syntax.kind=="grect" && (syntax.unit=="graphwpf" || syntax.unit.empty()) &&
+            imported_units_.contains("graphwpf"))return plot_rect_type(syntax.token.location);
         if(syntax.named && (syntax.kind=="color" || syntax.kind=="gcolor") && (syntax.unit.empty() || syntax.unit=="graphwpf") && imported_units_.contains("graphwpf"))return graph_color_type(syntax.token.location);
         if(syntax.named && (syntax.kind=="fontstyle" || syntax.kind=="alignment") &&
             (syntax.unit.empty() || syntax.unit=="graphwpf") && imported_units_.contains("graphwpf"))
@@ -8987,6 +9031,8 @@ private:
             }
             if(!source.array_construction && graph_point_type_ && type==*graph_point_type_ && !source.arguments.empty())
                 return make_graph_point(source);
+            if(!source.array_construction && plot_rect_type_ && type==*plot_rect_type_ &&
+                imported_units_.contains("graphwpf") && !source.arguments.empty())return make_graph_rect(source);
             if(!source.array_construction && compound(type) && info(type,result->location).kind==CompoundKind::tuple){
                 const auto fields=info(type,result->location).fields;
                 if(source.arguments.size()!=fields.size())throw Error("E_TYPE",result->location,
@@ -9294,7 +9340,7 @@ private:
                 (base->token.text=="p3d" || base->token.text=="v3d" || base->token.text=="sz3d"))break;
             if(graph3d_owner(*base->left,"vector3d") &&
                 (base->token.text=="dotproduct" || base->token.text=="crossproduct" || base->token.text=="anglebetween"))break;
-            if(imported_units_.contains("graphwpf") && base->token.text=="pnt"
+            if(imported_units_.contains("graphwpf") && (base->token.text=="pnt" || base->token.text=="rect")
                 && graph_owner(*base->left,"graphwpf"))break;
             if(imported_units_.contains("graphwpf") &&
                 (graph_owner(*base->left,"fontstyle") || graph_owner(*base->left,"alignment")))break;
@@ -10629,6 +10675,7 @@ private:
             if (auto sql=bind_sql_member(*result,source)) return sql;
             if (auto complex=bind_complex_member(*result,source)) return complex;
             if (auto spatial=graph_spatial_member(*result,source)) return spatial;
+            if (auto rectangle=graph_rect_member(*result,source)) return rectangle;
             if (auto builder=bind_string_builder_member(*result,source)) return builder;
             if(bind_encoding_member(*result,source))break;
             if(binary(receiver)){
@@ -16410,7 +16457,7 @@ private:
     std::optional<std::size_t> graph_color_factory_,graph_color_packer_,graph_point_factory_;
     std::array<std::optional<Type>,4> plot_chart_types_;
     std::optional<Type> plot_rect_type_,plot_marker_type_,plot_grid_type_;
-    std::optional<std::size_t> plot_rect_factory_;
+    std::optional<std::size_t> plot_rect_factory_,graph_rect_factory_;
     bool plot_chart_binding_ready_=false,plot_grid_binding_ready_=false;
     std::optional<Type> confusion_type_;
     bool confusion_binding_ready_=false;

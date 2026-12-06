@@ -62,6 +62,7 @@ struct PlotChartBinding {
     std::vector<PropertyMetadata> properties;
 };
 std::size_t add_plot_rect_factory(hir::Module&,Type,SourceLocation);
+std::size_t add_graph_rect_factory(hir::Module&,Type,SourceLocation);
 struct PlotLibraryTypes {
     Type base,line,marker,series,rectangle,color,marker_type,reals,real_array,function;
 };

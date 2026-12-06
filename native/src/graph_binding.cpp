@@ -19,7 +19,7 @@ namespace {
 
 std::size_t add_graph_record_factory(hir::Module& module, Type type, SourceLocation at,
     std::string name, std::vector<std::pair<Type,std::string>> parameters,
-    std::string_view prefix="graphwpf", bool validate_dimensions=false) {
+    std::string_view prefix="graphwpf",std::string_view dimension_check={},std::size_t dimensions_start=0) {
     if(module.routines.size()>=256 || module.locals.size()+parameters.size()+2>4096)
         throw Error("E_LIMIT",at,"GraphWPF record helper limit exceeded",
             "Превышен лимит помощников записей GraphWPF");
@@ -33,10 +33,10 @@ std::size_t add_graph_record_factory(hir::Module& module, Type type, SourceLocat
         field->left=builder.read(value);
         field->local=index;
         auto value=builder.read(parameter.local);
-        if(validate_dimensions){
+        if(!dimension_check.empty() && index>=dimensions_start){
             std::vector<NativeExpr> args;
             args.push_back(std::move(value));
-            value=builder.builtin("$graph3d_dimension",std::move(args));
+            value=builder.builtin(dimension_check,std::move(args));
         }
         factory.body.statements.push_back(builder.assign(std::move(field),std::move(value)));
     }
@@ -54,6 +54,12 @@ std::size_t add_graph_color_factory(hir::Module& module, Type color, SourceLocat
 std::size_t add_plot_rect_factory(hir::Module& module,Type rectangle,SourceLocation at){
     return add_graph_record_factory(module,rectangle,at,"rect",
         {{Type::real,"x"},{Type::real,"y"},{Type::real,"width"},{Type::real,"height"}},"plotwpf");
+}
+
+std::size_t add_graph_rect_factory(hir::Module& module,Type rectangle,SourceLocation at){
+    return add_graph_record_factory(module,rectangle,at,"rect",
+        {{Type::real,"x"},{Type::real,"y"},{Type::real,"width"},{Type::real,"height"}},
+        "graphwpf","$graph_rect_dimension",2);
 }
 
 PlotGridBinding make_plot_grid_binding(hir::Module& module,Type owner,SourceLocation at){
@@ -322,7 +328,8 @@ std::size_t add_graph_point_factory(hir::Module& module, Type point, SourceLocat
 std::size_t add_graph_spatial_factory(hir::Module& module, Type type, SourceLocation at) {
     const auto& shape=module.types[static_cast<std::size_t>(type)-64];
     return add_graph_record_factory(module,type,at,shape.name,
-        {{Type::real,"x"},{Type::real,"y"},{Type::real,"z"}}, "graph3d", shape.name=="$graph3d_size");
+        {{Type::real,"x"},{Type::real,"y"},{Type::real,"z"}},"graph3d",
+        shape.name=="$graph3d_size" ? "$graph3d_dimension" : "");
 }
 
 std::size_t add_graph_material_factory(hir::Module& module, Type type, SourceLocation at) {

@@ -413,6 +413,18 @@ bool graph_wpf_drawtext_image(const QTemporaryDir& directory,const QByteArray& o
     return graph_wpf_text_bounds(QImage(directory.filePath("graph-wpf-drawtext.png")),labels);
 }
 
+bool graph_wpf_rect_image(const QTemporaryDir& directory,const QByteArray& output){
+    if(output!="151|65|136|54\n151|65|287|119|1|1\n"){
+        std::cerr<<"GraphWPF GRect edges or DrawText arguments differ\n"<<output.constData();
+        return false;
+    }
+    const std::array labels{
+        TextLabel{QColor(34,139,34),QRect(46,37,85,18),Qt::AlignHCenter},
+        TextLabel{QColor(220,20,60),QRect(265,99,21,15),Qt::AlignRight},
+    };
+    return graph_wpf_text_bounds(QImage(directory.filePath("graph-wpf-rect.png")),labels);
+}
+
 bool plot_wpf_image(const QTemporaryDir& directory,const QByteArray& output){
     if(output!=QStringLiteral("Линейный график|4|4\n").toUtf8()){
         std::cerr<<"PlotWPF title or range differs\n"<<output.constData();
@@ -536,12 +548,13 @@ int main(int argc,char** argv){
     const bool triangle3d=args.size()==4 && args[3]=="triangle3d";
     const bool text=args.size()==4 && args[3]=="text";
     const bool drawtext=args.size()==4 && args[3]=="drawtext";
+    const bool rect=args.size()==4 && args[3]=="rect";
     const bool plot=args.size()==4 && args[3]=="plot";
     const bool markers=args.size()==4 && args[3]=="markers";
     const bool plot_series=args.size()==4 && args[3]=="plot-series";
     const bool plot_grid=args.size()==4 && args[3]=="plot-grid";
     if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d && !object3d && !cones3d &&
-        !rotations3d && !scale3d && !local_move3d && !camera3d && !triangle3d && !text && !drawtext &&
+        !rotations3d && !scale3d && !local_move3d && !camera3d && !triangle3d && !text && !drawtext && !rect &&
         !plot && !markers && !plot_series && !plot_grid)
         return 1;
     QTemporaryDir directory;
@@ -587,6 +600,8 @@ int main(int argc,char** argv){
         return graph_wpf_text_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(drawtext)
         return graph_wpf_drawtext_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
+    if(rect)
+        return graph_wpf_rect_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(plot)
         return plot_wpf_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(markers)
