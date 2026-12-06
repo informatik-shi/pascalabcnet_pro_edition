@@ -370,6 +370,42 @@ end.
         solids.back().triangle[1].y==4 && solids.back().triangle[2].z==5 && solids.back().center.z==3;
 }
 
+bool graph_wpf_text(){
+    const auto program=abc::compile(R"(
+uses GraphWPF;
+begin
+  Font.Name:='Arial';
+  Font.Size:=18;
+  Font.Color:=Colors.Green;
+  var style: FontStyle:=FontStyle.Bold;
+  Font.Style:=style;
+  var alignment:=Alignment.RightBottom;
+  TextOut(Pnt(10,20),42,Colors.Crimson,alignment,-15);
+  TextOut(10,20,'Проверка');
+  Writeln(Font.Color.G);
+end.
+)");
+    using Kind=abc::GraphCommand::Kind;
+    unsigned draws=0;
+    bool correct=true;
+    abc::ExecutionOptions options;
+    options.graph=[&](const abc::GraphCommand& command,abc::SourceLocation){
+        ++draws;
+        correct &= command.kind==Kind::text_out && command.x==10 && command.y==20 &&
+            command.font_family==u"Arial" && command.font_size==18 && command.font_style==abc::GraphFontStyle::bold;
+        if(draws==1){
+            correct &= command.text==u"42" && command.argb==0xffdc143c &&
+                command.text_alignment==abc::GraphTextAlignment::right_bottom && command.start_angle==-15;
+        }else{
+            correct &= command.text==u"Проверка" && command.argb==0xff008000 &&
+                command.text_alignment==abc::GraphTextAlignment::left_top && command.start_angle==0;
+        }
+    };
+    std::istringstream input;
+    std::ostringstream output;
+    return abc::execute(program,input,output,options)==0 && correct && draws==2 && output.str()=="128\n";
+}
+
 bool plot_wpf_series(){
     const auto program=abc::compile(R"(
 uses PlotWPF;
@@ -546,7 +582,8 @@ int main(){
     try {
         if(run_graph() && reset_turtle_state() && reset_window_state() && graph3d_scene_commands()
             && graph3d_cone_properties() && graph3d_rotations() && graph3d_scale() && graph3d_local_move()
-            && graph3d_camera_move() && graph3d_triangle_points() && plot_wpf_series() && plot_wpf_series_updates() &&
+            && graph3d_camera_move() && graph3d_triangle_points() && graph_wpf_text()
+            && plot_wpf_series() && plot_wpf_series_updates() &&
             reports_missing_host() && rejects_invalid_paths()
             && rejects_invalid_plot_series() && plot_wpf_grid_commands())return 0;
         std::cerr<<"GraphWPF command, color or diagnostic differs\n";

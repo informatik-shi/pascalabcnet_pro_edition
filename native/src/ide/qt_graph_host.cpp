@@ -4,6 +4,8 @@
 
 #include <QDialog>
 #include <QFileInfo>
+#include <QFont>
+#include <QFontMetricsF>
 #include <QImageReader>
 #include <QImageWriter>
 #include <QLabel>
@@ -13,6 +15,7 @@
 #include <QPolygonF>
 #include <QSaveFile>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <iostream>
@@ -252,6 +255,7 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
     ensure_image(location);
     if(command.kind==Kind::save) {save(command.text,location);return;}
     if(command.kind==Kind::clear) {image_.fill(QColor::fromRgba(command.argb));return;}
+    if(command.kind==Kind::text_out)ensure_qt_application(location,"GraphWPF");
 
     QPainter painter(&image_);
     painter.setRenderHint(QPainter::Antialiasing);
@@ -265,6 +269,36 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
     }
     painter.setBrush(command.fill ? QBrush(QColor::fromRgba(command.fill_argb)) : QBrush(Qt::NoBrush));
     switch(command.kind){
+    case Kind::text_out: {
+        QFont font(QString::fromUtf16(command.font_family.data(),static_cast<qsizetype>(command.font_family.size())));
+        font.setPointSizeF(command.font_size*72.0/image_.logicalDpiY());
+        font.setBold(command.font_style==GraphFontStyle::bold || command.font_style==GraphFontStyle::bold_italic);
+        font.setItalic(command.font_style==GraphFontStyle::italic || command.font_style==GraphFontStyle::bold_italic);
+        painter.setFont(font);
+        painter.setPen(QColor::fromRgba(command.argb));
+        painter.setRenderHint(QPainter::TextAntialiasing);
+        const auto text=QString::fromUtf16(command.text.data(),static_cast<qsizetype>(command.text.size()));
+        auto lines=text.split(u'\n');
+        const QFontMetricsF metrics(font,&image_);
+        double width=0;
+        for(auto& line:lines){
+            if(line.endsWith(u'\r'))line.chop(1);
+            auto end=line.size();
+            while(end>0 && line[end-1].isSpace())--end;
+            width=std::max(width,metrics.horizontalAdvance(line.left(end)));
+        }
+        const auto height=metrics.height()+metrics.lineSpacing()*(lines.size()-1);
+        const auto align=static_cast<int>(command.text_alignment);
+        const auto left=-width*(align%3)/2;
+        auto baseline=metrics.ascent()-height*(align/3)/2;
+        painter.translate(command.x,command.y);
+        painter.rotate(command.start_angle);
+        for(const auto& line:lines){
+            painter.drawText(QPointF(left,baseline),line);
+            baseline+=metrics.lineSpacing();
+        }
+        break;
+    }
     case Kind::line:
         painter.drawLine(QPointF(command.x,command.y),QPointF(command.a,command.b));
         break;

@@ -23,6 +23,10 @@ inline constexpr GraphStyleMember graph_style_members[]{
     {"pen","roundcap","$graph_round_cap","$graph_set_round_cap",Type::boolean},
     {"pen","color","$graph_pen_color","$graph_set_pen_color",Type::int64,true},
     {"brush","color","$graph_brush_color","$graph_set_brush_color",Type::int64,true},
+    {"font","name","$graph_font_name","$graph_set_font_name",Type::string},
+    {"font","size","$graph_font_size","$graph_set_font_size",Type::real},
+    {"font","color","$graph_font_color","$graph_set_font_color",Type::int64,true},
+    {"font","style","","$graph_set_font_style",Type::integer},
 };
 
 struct GraphPenMotion {

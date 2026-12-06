@@ -193,11 +193,11 @@ if(NOT DEFINED ABC_BUILD_REVISION)
         # A Git commit can change the revision without changing any compile inputs.
         execute_process(COMMAND git symbolic-ref --quiet HEAD
             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" OUTPUT_VARIABLE ABC_BUILD_REF
-            OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+            OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET ENCODING UTF-8)
         foreach(ref IN ITEMS HEAD packed-refs ${ABC_BUILD_REF})
             execute_process(COMMAND git rev-parse --path-format=absolute --git-path "${ref}"
                 WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" OUTPUT_VARIABLE ABC_BUILD_REF_FILE
-                OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+                OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET ENCODING UTF-8)
             if(EXISTS "${ABC_BUILD_REF_FILE}")
                 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ABC_BUILD_REF_FILE}")
             endif()
@@ -2002,6 +2002,8 @@ if(ABC_BUILD_IDE)
             $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph-wpf-window-image.pas" window)
         add_test(NAME qt_graph_wpf_image_load COMMAND abc_graph_wpf_qt_tests
             $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph-wpf-image-load.pas" bitmap)
+        add_test(NAME qt_graph_wpf_text_image COMMAND abc_graph_wpf_qt_tests
+            $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph-wpf-text-image.pas" text)
         add_test(NAME qt_graph3d_cube_image COMMAND abc_graph_wpf_qt_tests
             $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph3d-cube-image.pas" cube3d)
         add_test(NAME qt_graph3d_boxes_image COMMAND abc_graph_wpf_qt_tests
@@ -2032,7 +2034,7 @@ if(ABC_BUILD_IDE)
             $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/plot-wpf-grid.pas" plot-grid)
         set_tests_properties(qt_graph_wpf_image qt_graph_wpf_pen_image qt_turtle_wpf_image
             qt_graph_wpf_arc_image qt_graph_wpf_point_image qt_graph_wpf_polygon_image
-            qt_graph_wpf_window_image qt_graph_wpf_image_load qt_graph3d_cube_image
+            qt_graph_wpf_window_image qt_graph_wpf_image_load qt_graph_wpf_text_image qt_graph3d_cube_image
             qt_graph3d_boxes_image qt_graph3d_spheres_image qt_graph3d_object_images qt_graph3d_cones_image
             qt_graph3d_rotations_image
             qt_graph3d_scale_image

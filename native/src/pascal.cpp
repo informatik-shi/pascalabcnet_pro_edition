@@ -3900,6 +3900,29 @@ private:
         return nullptr;
     }
 
+    Type graph_text_enum(bool style,SourceLocation location){
+        auto& type=graph_text_enums_[style ? 0 : 1];
+        if(type)return *type;
+        if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+        type=static_cast<Type>(64+module_.types.size());
+        TypeInfo values{style ? "$graph_font_style" : "$graph_text_alignment",CompoundKind::enumeration,Type::integer,{}};
+        values.display_name=style ? "GraphWPF.FontStyle" : "GraphWPF.Alignment";
+        if(style)values.enum_members={{"normal","Normal",0},{"bold","Bold",1},{"italic","Italic",2},
+            {"bolditalic","BoldItalic",3}};
+        else values.enum_members={{"lefttop","LeftTop",0},{"centertop","CenterTop",1},{"righttop","RightTop",2},
+            {"leftcenter","LeftCenter",3},{"center","Center",4},{"rightcenter","RightCenter",5},
+            {"leftbottom","LeftBottom",6},{"centerbottom","CenterBottom",7},{"rightbottom","RightBottom",8}};
+        enum_ready_members_[*type]=values.enum_members.size();
+        module_.types.push_back(std::move(values));
+        return *type;
+    }
+
+    std::unique_ptr<hir::Expr> graph_text_ordinal(std::unique_ptr<hir::Expr> value,Type type,SourceLocation location){
+        std::vector<std::unique_ptr<hir::Expr>> arguments;
+        arguments.push_back(convert(std::move(value),type));
+        return enum_expression(type,EnumMethod::ordinal,std::move(arguments),location);
+    }
+
     std::unique_ptr<hir::Expr> graph_color_word(std::unique_ptr<hir::Expr> value,SourceLocation location){
         const auto color=graph_color_type(location);
         auto result=std::make_unique<hir::Expr>();
@@ -3911,6 +3934,8 @@ private:
 
     std::unique_ptr<hir::Expr> graph_style_value(const GraphStyleMember& member,SourceLocation location,
         std::string_view unit="graphwpf"){
+        if(member.getter.empty())
+            throw Error("E_TYPE",location,"GraphWPF property is write-only","Свойство GraphWPF доступно только для записи");
         auto value=std::make_unique<hir::Expr>();
         value->kind=hir::ExprKind::call;value->location=location;
         bind_builtin(*value,member.getter,unit);
@@ -3935,9 +3960,12 @@ private:
             throw Error("E_TYPE",location,"GraphWPF property is read-only","Свойство GraphWPF доступно только для чтения");
         auto call=std::make_unique<hir::Expr>();
         call->kind=hir::ExprKind::call;call->location=location;
-        const auto expected=member.color ? graph_color_type(location) : member.storage;
+        const bool font_style=member.setter=="$graph_set_font_style";
+        const auto expected=font_style ? graph_text_enum(true,location) : member.color ?
+            graph_color_type(location) : member.storage;
         auto value=expression(source,expected);
-        call->arguments.push_back(member.color ? graph_color_word(std::move(value),location)
+        if(font_style)call->arguments.push_back(graph_text_ordinal(std::move(value),expected,location));
+        else call->arguments.push_back(member.color ? graph_color_word(std::move(value),location)
             : convert(std::move(value),member.storage));
         bind_builtin(*call,member.setter,unit);
         return call;
@@ -4038,6 +4066,15 @@ private:
             return graph_color_call(std::move(channels),location);
         }
         if(!graph)return {};
+        if(source.kind==SyntaxExprKind::field && source.left){
+            const auto style=graph_owner(*source.left,"fontstyle");
+            if(style || graph_owner(*source.left,"alignment")){
+                const auto type=graph_text_enum(style,location);
+                for(const auto& item:info(type,location).enum_members)
+                    if(item.name==name)return graph_literal(type,EnumValue{type,item.value},location);
+                throw Error("E_NAME",location,"Unknown GraphWPF text option","Неизвестный параметр текста GraphWPF");
+            }
+        }
         if((global || qualified) && name=="pnt")return make_graph_point(source);
         if((global || qualified) && (name=="rgb" || name=="argb")){
             const bool rgb=name=="rgb";
@@ -4054,6 +4091,44 @@ private:
         auto result=std::make_unique<hir::Expr>();
         result->kind=hir::ExprKind::call;
         result->location=location;
+        if((global || qualified) && name=="textout"){
+            const auto count=source.arguments.size();
+            if(count<2 || count>6 || !source.type_arguments.empty())invalid();
+            auto first=expression(*source.arguments[0],Type::real);
+            std::size_t next=1;
+            if(graph_point_type_ && first->type==*graph_point_type_)graph_point_coordinates(*result,std::move(first));
+            else{
+                if(count<3)invalid();
+                result->arguments.push_back(convert(std::move(first),Type::real));
+                result->arguments.push_back(convert(expression(*source.arguments[next++],Type::real),Type::real));
+            }
+            auto text=expression(*source.arguments[next++]);
+            if(text->type!=Type::string){
+                SyntaxExpr method;
+                method.kind=SyntaxExprKind::member_call;
+                method.token=source.token;
+                text=object_to_string_member(method,std::move(text),Type::string);
+            }
+            result->arguments.push_back(std::move(text));
+            auto color=graph_literal(Type::int64,std::int64_t{-1},location);
+            auto alignment=graph_literal(Type::integer,std::int32_t{0},location);
+            auto angle=graph_literal(Type::real,0.0,location);
+            if(next<count){
+                auto option=expression(*source.arguments[next++]);
+                if(graph_color_type_ && option->type==*graph_color_type_){
+                    color=graph_color_word(std::move(option),location);
+                    if(next<count)option=expression(*source.arguments[next++]);
+                }
+                if(option)alignment=graph_text_ordinal(std::move(option),graph_text_enum(false,location),location);
+                if(next<count)angle=convert(expression(*source.arguments[next++],Type::real),Type::real);
+            }
+            if(next!=count)invalid();
+            result->arguments.push_back(std::move(color));
+            result->arguments.push_back(std::move(alignment));
+            result->arguments.push_back(std::move(angle));
+            bind_builtin(*result,"$graph_text_out","graphwpf");
+            return result;
+        }
         if(member && source.left && name=="load" &&
             (graph_owner(*source.left,"window") || graph_owner(*source.left,"graphwindow"))){
             if(source.arguments.size()!=1 || !source.type_arguments.empty())invalid();
@@ -7417,6 +7492,9 @@ private:
             && (syntax.unit=="graphwpf" || (syntax.unit.empty() && !aliases_.contains(syntax.kind)))
             && imported_units_.contains("graphwpf"))return graph_point_type(syntax.token.location);
         if(syntax.named && (syntax.kind=="color" || syntax.kind=="gcolor") && (syntax.unit.empty() || syntax.unit=="graphwpf") && imported_units_.contains("graphwpf"))return graph_color_type(syntax.token.location);
+        if(syntax.named && (syntax.kind=="fontstyle" || syntax.kind=="alignment") &&
+            (syntax.unit.empty() || syntax.unit=="graphwpf") && imported_units_.contains("graphwpf"))
+            return graph_text_enum(syntax.kind=="fontstyle",syntax.token.location);
         if(syntax.named && syntax.kind=="confusionmatrix" && (syntax.unit.empty() || syntax.unit=="metricsabc") && imported_units_.contains("metricsabc"))return confusion_type(syntax.token.location);
         if (syntax.kind=="object" && syntax.named && syntax.unit.empty()) return object_type(syntax.token.location);
         if(syntax.named && syntax.kind=="vector" && (syntax.unit.empty() || syntax.unit=="linearalgebraml") && imported_units_.contains("linearalgebraml"))return vector_type(syntax.token.location);
@@ -9206,6 +9284,8 @@ private:
                 (base->token.text=="dotproduct" || base->token.text=="crossproduct" || base->token.text=="anglebetween"))break;
             if(imported_units_.contains("graphwpf") && base->token.text=="pnt"
                 && graph_owner(*base->left,"graphwpf"))break;
+            if(imported_units_.contains("graphwpf") &&
+                (graph_owner(*base->left,"fontstyle") || graph_owner(*base->left,"alignment")))break;
             if(linear_algebra_cast_owner(*base)!=Type::invalid)break;
             if(confusion_cast_owner(*base)!=Type::invalid)break;
             if(linear_algebra_static_owner(*base->left)!=Type::invalid)break;
@@ -16304,6 +16384,7 @@ private:
     std::optional<Type> vector_type_;
     std::optional<Type> matrix_type_;
     std::optional<Type> graph_color_type_,graph_point_type_;
+    std::array<std::optional<Type>,2> graph_text_enums_{};
     std::array<std::optional<Type>,3> graph_spatial_types_{};
     std::array<std::optional<std::size_t>,3> graph_spatial_factories_{};
     std::optional<Type> graph_material_type_;

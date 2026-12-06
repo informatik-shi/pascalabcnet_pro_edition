@@ -33,6 +33,10 @@ struct GraphState {
     std::uint32_t pen=0xff000000;
     std::uint32_t brush=0xffffffff;
     bool round_cap=false;
+    std::u16string font_family=u"Arial";
+    double font_size=14;
+    std::uint32_t font_color=0xff000000;
+    GraphFontStyle font_style=GraphFontStyle::normal;
     TurtleState turtle;
     double canvas_width=800;
     double canvas_height=600;

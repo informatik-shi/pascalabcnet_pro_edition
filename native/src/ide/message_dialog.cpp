@@ -3,6 +3,10 @@
 #include <QApplication>
 #include <QMessageBox>
 #include <QStringView>
+#ifdef Q_OS_WIN
+#include <QDir>
+#include <QStandardPaths>
+#endif
 #include <iostream>
 
 namespace abc {
@@ -16,6 +20,14 @@ void ensure_qt_application(SourceLocation location,std::string_view feature) {
 #ifdef Q_OS_LINUX
     if(qEnvironmentVariableIsEmpty("DISPLAY") && qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY")
         && qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))unavailable();
+#endif
+#ifdef Q_OS_WIN
+    // The Windows offscreen plugin uses a directory-based font database.
+    const auto platform=qEnvironmentVariable("QT_QPA_PLATFORM").section(u':',0,0);
+    if(platform=="offscreen" && qEnvironmentVariableIsEmpty("QT_QPA_FONTDIR")){
+        const auto fonts=QStandardPaths::writableLocation(QStandardPaths::FontsLocation);
+        if(!fonts.isEmpty() && QDir(fonts).exists())qputenv("QT_QPA_FONTDIR",fonts.toUtf8());
+    }
 #endif
     struct Application {
         int argc=1;

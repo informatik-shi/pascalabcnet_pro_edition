@@ -534,6 +534,49 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
     if(name=="$graph_round_cap")return state.round_cap;
     if(name=="$graph_pen_color")return static_cast<std::int64_t>(state.pen);
     if(name=="$graph_brush_color")return static_cast<std::int64_t>(state.brush);
+    if(name=="$graph_font_name")return state.font_family;
+    if(name=="$graph_font_size")return state.font_size;
+    if(name=="$graph_font_color")return static_cast<std::int64_t>(state.font_color);
+    if(name=="$graph_set_font_name"){
+        state.font_family=std::get<std::u16string>(arguments[0]);
+        state.font_style=GraphFontStyle::normal;
+        return std::int32_t{0};
+    }
+    if(name=="$graph_set_font_size"){
+        state.font_size=finite_coordinate(std::get<double>(arguments[0]),location);
+        return std::int32_t{0};
+    }
+    if(name=="$graph_set_font_color"){
+        state.font_color=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[0]));
+        return std::int32_t{0};
+    }
+    if(name=="$graph_set_font_style"){
+        const auto style=std::get<std::int32_t>(arguments[0]);
+        if(style<0 || style>static_cast<int>(GraphFontStyle::bold_italic))
+            throw Error("E_RANGE",location,"Invalid GraphWPF font style","Недопустимый стиль шрифта GraphWPF");
+        state.font_style=static_cast<GraphFontStyle>(style);
+        return std::int32_t{0};
+    }
+    if(name=="$graph_text_out"){
+        if(state.font_size<=0)
+            throw Error("E_RANGE",location,"GraphWPF font size must be positive","Размер шрифта GraphWPF должен быть положительным");
+        const auto align=std::get<std::int32_t>(arguments[4]);
+        if(align<0 || align>static_cast<int>(GraphTextAlignment::right_bottom))
+            throw Error("E_RANGE",location,"Invalid GraphWPF text alignment","Недопустимое выравнивание текста GraphWPF");
+        const auto color=std::get<std::int64_t>(arguments[3]);
+        GraphCommand command{GraphCommand::Kind::text_out};
+        command.x=finite_coordinate(std::get<double>(arguments[0]),location);
+        command.y=finite_coordinate(std::get<double>(arguments[1]),location);
+        command.text=std::get<std::u16string>(arguments[2]);
+        command.argb=color<0 ? state.font_color : static_cast<std::uint32_t>(color);
+        command.font_family=state.font_family;
+        command.font_size=state.font_size;
+        command.font_style=state.font_style;
+        command.text_alignment=static_cast<GraphTextAlignment>(align);
+        command.start_angle=finite_coordinate(std::get<double>(arguments[5]),location);
+        options.graph(command,location);
+        return std::int32_t{0};
+    }
     if(name=="$graph_set_pen_width"){state.width=std::get<double>(arguments[0]);return std::int32_t{0};}
     if(name=="$graph_set_round_cap"){state.round_cap=std::get<bool>(arguments[0]);return std::int32_t{0};}
     if(name=="$graph_set_pen_color"){

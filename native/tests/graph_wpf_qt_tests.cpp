@@ -3,6 +3,7 @@
 #include <QProcess>
 #include <QTemporaryDir>
 
+#include <array>
 #include <cmath>
 #include <iostream>
 
@@ -338,6 +339,43 @@ bool graph3d_triangle_image(const QTemporaryDir& directory,const QByteArray& out
     return match;
 }
 
+bool graph_wpf_text_image(const QTemporaryDir& directory,const QByteArray& output){
+    if(output!="Arial|14|0\nArial|20|139|1\n"){
+        std::cerr<<"GraphWPF font defaults or text evaluation differ\n"<<output.constData();
+        return false;
+    }
+    const QImage image(directory.filePath("graph-wpf-text.png"));
+    if(image.size()!=QSize(320,200)){
+        std::cerr<<"GraphWPF text image has incorrect dimensions\n";
+        return false;
+    }
+    struct Label { QColor color; QRect expected; };
+    const std::array labels{
+        Label{QColor(34,139,34),QRect(25,23,128,22)},Label{QColor(100,149,237),QRect(36,74,103,19)},
+        Label{QColor(220,20,60),QRect(45,118,22,15)},Label{QColor(255,140,0),QRect(207,92,43,26)},
+        Label{QColor(128,0,128),QRect(228,157,57,19)},
+    };
+    for(const auto& [ink,expected]:labels){
+        QRect bounds;
+        std::size_t pixels=0;
+        for(int y=0;y<image.height();++y){
+            for(int x=0;x<image.width();++x){
+                const auto color=image.pixelColor(x,y);
+                if(std::abs(color.red()-ink.red())>32 || std::abs(color.green()-ink.green())>32 ||
+                    std::abs(color.blue()-ink.blue())>32)continue;
+                bounds|=QRect(x,y,1,1);
+                ++pixels;
+            }
+        }
+        if(pixels<30 || std::abs(bounds.left()-expected.left())>7 || std::abs(bounds.right()-expected.right())>7 ||
+            std::abs(bounds.top()-expected.top())>7 || std::abs(bounds.bottom()-expected.bottom())>7){
+            std::cerr<<"GraphWPF text bounds differ for "<<ink.name().toStdString()<<'\n';
+            return false;
+        }
+    }
+    return true;
+}
+
 bool plot_wpf_image(const QTemporaryDir& directory,const QByteArray& output){
     if(output!=QStringLiteral("Линейный график|4|4\n").toUtf8()){
         std::cerr<<"PlotWPF title or range differs\n"<<output.constData();
@@ -459,12 +497,14 @@ int main(int argc,char** argv){
     const bool local_move3d=args.size()==4 && args[3]=="local-move3d";
     const bool camera3d=args.size()==4 && args[3]=="camera3d";
     const bool triangle3d=args.size()==4 && args[3]=="triangle3d";
+    const bool text=args.size()==4 && args[3]=="text";
     const bool plot=args.size()==4 && args[3]=="plot";
     const bool markers=args.size()==4 && args[3]=="markers";
     const bool plot_series=args.size()==4 && args[3]=="plot-series";
     const bool plot_grid=args.size()==4 && args[3]=="plot-grid";
     if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d && !object3d && !cones3d &&
-        !rotations3d && !scale3d && !local_move3d && !camera3d && !triangle3d && !plot && !markers && !plot_series && !plot_grid)
+        !rotations3d && !scale3d && !local_move3d && !camera3d && !triangle3d && !text &&
+        !plot && !markers && !plot_series && !plot_grid)
         return 1;
     QTemporaryDir directory;
     if(!directory.isValid())return 1;
@@ -505,6 +545,8 @@ int main(int argc,char** argv){
         return graph3d_camera_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(triangle3d)
         return graph3d_triangle_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
+    if(text)
+        return graph_wpf_text_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(plot)
         return plot_wpf_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(markers)

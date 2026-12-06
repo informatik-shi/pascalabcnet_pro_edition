@@ -115,6 +115,8 @@ std::span<const Signature> signatures() {
                 Type::unit,Function::graph_wpf,"graphwpf");
         add("$graph_draw_image",{Type::real,Type::real,Type::real,Type::real,Type::string,Type::boolean},
             Type::unit,Function::graph_wpf,"graphwpf");
+        add("$graph_text_out",{Type::real,Type::real,Type::string,Type::int64,Type::integer,Type::real},
+            Type::unit,Function::graph_wpf,"graphwpf");
         add("$graph_pixel",{Type::real,Type::real,Type::int64},Type::unit,Function::graph_wpf,"graphwpf");
         add("$graph_resize",{Type::real,Type::real},Type::unit,Function::graph_wpf,"graphwpf");
         add("$graph_clear",{Type::int64},Type::unit,Function::graph_wpf,"graphwpf");
@@ -191,7 +193,7 @@ std::span<const Signature> signatures() {
             if(command.count==2)add(command.builtin,{command.parameters[0],command.parameters[1]},Type::unit,Function::graph_wpf,"turtlewpf");
         }
         for(const auto& member:graph_style_members){
-            add(member.getter,{},member.storage,Function::graph_wpf,"graphwpf");
+            if(!member.getter.empty())add(member.getter,{},member.storage,Function::graph_wpf,"graphwpf");
             if(!member.setter.empty())add(member.setter,{member.storage},Type::unit,Function::graph_wpf,"graphwpf");
         }
         for (const auto& [name,function]:{std::pair<std::string_view,Function>{"bin",Function::school_bin},{"oct",Function::school_oct},{"hex",Function::school_hex}})
