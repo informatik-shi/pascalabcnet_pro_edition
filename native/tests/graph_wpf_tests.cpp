@@ -97,6 +97,34 @@ end.
     return true;
 }
 
+bool reset_window_state(){
+    const auto program=abc::compile(R"(
+uses GraphWPF;
+begin
+  Writeln(Window.Width,'|',Window.Height,'|',Window.Title);
+  Window.Width:=220;
+  Window.Height:=150;
+  Window.Title:='Холст';
+  Writeln(GraphWindow.Center.X,'|',GraphWindow.Center.Y,'|',Window.Caption);
+end.
+)");
+    using Kind=abc::GraphCommand::Kind;
+    std::vector<std::pair<double,double>> sizes;
+    abc::ExecutionOptions options;
+    options.graph=[&](const abc::GraphCommand& command,abc::SourceLocation){
+        if(command.kind==Kind::resize)sizes.emplace_back(command.x,command.y);
+    };
+    for(int run=0;run<2;++run){
+        sizes.clear();
+        std::istringstream input;
+        std::ostringstream output;
+        if(abc::execute(program,input,output,options)!=0 ||
+            output.str()!="800|600|Графика WPF\n110|75|Холст\n" ||
+            sizes!=std::vector<std::pair<double,double>>{{220,600},{220,150}})return false;
+    }
+    return true;
+}
+
 bool reports_missing_host(){
     const auto program=abc::compile("uses GraphWPF;\nbegin\nLine(0,0,1,1);\nend.");
     std::istringstream input;
@@ -135,7 +163,8 @@ bool rejects_invalid_paths(){
 
 int main(){
     try {
-        if(run_graph() && reset_turtle_state() && reports_missing_host() && rejects_invalid_paths())return 0;
+        if(run_graph() && reset_turtle_state() && reset_window_state()
+            && reports_missing_host() && rejects_invalid_paths())return 0;
         std::cerr<<"GraphWPF command, color or diagnostic differs\n";
     } catch(const abc::Error& e){
         std::cerr<<abc::format_diagnostic(e,"GraphWPF fixture");

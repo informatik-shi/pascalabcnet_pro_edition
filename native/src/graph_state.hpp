@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 namespace abc {
 
@@ -21,6 +22,9 @@ struct GraphState {
     std::uint32_t brush=0xffffffff;
     bool round_cap=false;
     TurtleState turtle;
+    double canvas_width=800;
+    double canvas_height=600;
+    std::u16string caption=u"Графика WPF";
 };
 
 } // namespace abc

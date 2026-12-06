@@ -1,0 +1,21 @@
+uses GraphWPF;
+begin
+  Writeln(Window.Width,'|',Window.Height,'|',Window.Title);
+  Window.SetSize(240,160);
+  Writeln(GraphWPF.Window.Center.X,'|',GraphWPF.Window.Center.Y);
+  Window.Width:=220;
+  GraphWPF.Window.Height:=150;
+  Window.Title:='Холст';
+  Writeln(Window.Width,'|',Window.Height,'|',Window.Caption);
+  Writeln(GraphWindow.Width,'|',GraphWindow.Height,'|',GraphWindow.Center.X,'|',GraphWindow.Center.Y);
+  GraphWPF.Window.Caption:='Рисунок';
+  Writeln(GraphWPF.Window.Title);
+  Window.Clear(Colors.AliceBlue);
+  SetPixel(10,10,Colors.Red);
+  GraphWPF.SetPixel(-1,-1,Colors.Black);
+  FillRectangle(45,28,-20,-12,Colors.Coral);
+  FillEllipse(172,100,-12,8,Colors.Gold);
+  FillCircle(Window.Center,14,Colors.ForestGreen);
+  Window.Save('graph-wpf-window.png');
+  Window.Close;
+end.

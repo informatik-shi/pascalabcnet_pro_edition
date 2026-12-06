@@ -3,6 +3,7 @@
 
 #include <QDialog>
 #include <QFileInfo>
+#include <QImageReader>
 #include <QImageWriter>
 #include <QLabel>
 #include <QPainter>
@@ -51,6 +52,20 @@ void QtGraphHost::resize(double width, double height, SourceLocation location) {
         painter.drawImage(0,0,image_);
     }
     image_=std::move(scaled);
+}
+
+const QImage& QtGraphHost::load_image(std::u16string_view path,SourceLocation location){
+    const auto filename=QStringView(path).toString();
+    const auto found=bitmaps_.constFind(filename);
+    if(found!=bitmaps_.cend())return *found;
+    QImageReader reader(filename);
+    auto bitmap=reader.read();
+    if(bitmap.isNull()){
+        const auto detail=reader.errorString().toUtf8();
+        throw Error("E_IO",location,"Cannot read the GraphWPF image ("+detail.toStdString()+")",
+            "Не удалось прочитать изображение GraphWPF ("+detail.toStdString()+")");
+    }
+    return *bitmaps_.insert(filename,std::move(bitmap));
 }
 
 QImage QtGraphHost::rendered_canvas() const {
@@ -121,6 +136,17 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
     case Kind::ellipse:
         painter.drawEllipse(QPointF(command.x,command.y),command.a,command.b);
         break;
+    case Kind::image: {
+        const auto& bitmap=load_image(command.text,location);
+        const auto width=command.scaled ? command.a : bitmap.width();
+        const auto height=command.scaled ? command.b : bitmap.height();
+        if(width<0 || height<0)
+            throw Error("E_RANGE",location,"GraphWPF image dimensions must be nonnegative",
+                "Размеры изображения GraphWPF должны быть неотрицательными");
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.drawImage(QRectF(command.x,command.y,width,height),bitmap);
+        break;
+    }
     case Kind::polyline:
     case Kind::polygon: {
         QPolygonF points;

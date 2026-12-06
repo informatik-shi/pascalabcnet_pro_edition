@@ -2,6 +2,7 @@
 
 #include "abc/core.hpp"
 #include "abc/graph_command.hpp"
+#include <QHash>
 #include <QImage>
 #include <QString>
 
@@ -18,8 +19,10 @@ private:
     void save(std::u16string_view path, SourceLocation location) const;
 
     QImage rendered_canvas() const;
+    const QImage& load_image(std::u16string_view path,SourceLocation location);
 
     QImage image_;
+    QHash<QString,QImage> bitmaps_;
     QString title_=QStringLiteral("Графика WPF");
     bool closed_=false;
     bool turtle_visible_=false;

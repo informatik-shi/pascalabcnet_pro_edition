@@ -106,6 +106,43 @@ bool polygon_image(const QTemporaryDir& directory,const QByteArray& output){
     return match;
 }
 
+bool window_image(const QTemporaryDir& directory,const QByteArray& output){
+    const auto expected=QStringLiteral("800|600|Графика WPF\n120|80\n220|150|Холст\n220|150|110|75\nРисунок\n").toUtf8();
+    if(output!=expected){
+        std::cerr<<"GraphWPF window dimensions, centers or captions differ\n"<<output.constData();
+        return false;
+    }
+    const QImage image(directory.filePath("graph-wpf-window.png"));
+    if(image.size()!=QSize(220,150)){
+        std::cerr<<"Resized GraphWPF window has incorrect dimensions\n";
+        return false;
+    }
+    const QColor alice(240,248,255),green(34,139,34);
+    const bool match=image.pixelColor(15,15)==alice && image.pixelColor(180,135)==alice &&
+        image.pixelColor(10,10)==QColor(Qt::red) && image.pixelColor(11,10)==alice &&
+        image.pixelColor(108,70)==green && image.pixelColor(115,77)==green &&
+        image.pixelColor(32,22)==QColor(255,127,80) && image.pixelColor(170,98)==QColor(255,215,0);
+    if(!match)std::cerr<<"GraphWPF window clear color or center differs\n";
+    return match;
+}
+
+bool loaded_image(const QTemporaryDir& directory){
+    const QImage source(directory.filePath(QStringLiteral("узор.png")));
+    const QImage canvas(directory.filePath("graph-wpf-image-load.png"));
+    if(source.size()!=QSize(130,60) || canvas.size()!=QSize(420,240)){
+        std::cerr<<"GraphWPF source or composed image has incorrect dimensions\n";
+        return false;
+    }
+    const QColor gold(255,215,0),green(34,139,34),alice(240,248,255);
+    const bool match=canvas.pixelColor(14,88)==gold && canvas.pixelColor(28,100)==green &&
+        canvas.pixelColor(165,25)==gold && canvas.pixelColor(184,33)==green &&
+        canvas.pixelColor(242,138)==gold && canvas.pixelColor(258,150)==green &&
+        canvas.pixelColor(13,13)==green && canvas.pixelColor(145,8)==alice &&
+        canvas.pixelColor(380,140)==alice;
+    if(!match)std::cerr<<"GraphWPF bitmap placement or scale differs\n";
+    return match;
+}
+
 int main(int argc,char** argv){
     QCoreApplication app(argc,argv);
     const auto args=app.arguments();
@@ -114,7 +151,9 @@ int main(int argc,char** argv){
     const bool arc=args.size()==4 && args[3]=="arc";
     const bool point=args.size()==4 && args[3]=="point";
     const bool polygon=args.size()==4 && args[3]=="polygon";
-    if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon)return 1;
+    const bool window=args.size()==4 && args[3]=="window";
+    const bool bitmap=args.size()==4 && args[3]=="bitmap";
+    if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap)return 1;
     QTemporaryDir directory;
     if(!directory.isValid())return 1;
     QProcess runner;
@@ -138,6 +177,8 @@ int main(int argc,char** argv){
     if(arc)return arc_image(directory) ? 0 : 1;
     if(point)return point_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(polygon)return polygon_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
+    if(window)return window_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
+    if(bitmap)return loaded_image(directory) ? 0 : 1;
     const QImage image(directory.filePath("graph-wpf.png"));
     if(image.size()!=QSize(240,160)){
         std::cerr<<"GraphWPF image has incorrect dimensions\n";

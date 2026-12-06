@@ -3147,11 +3147,17 @@ private:
         if(source.arguments.size()!=2 || !source.type_arguments.empty())
             throw Error("E_TYPE",location,"A GraphWPF point requires two coordinates",
                 "Точка GraphWPF требует две координаты");
+        std::vector<std::unique_ptr<hir::Expr>> coordinates;
+        for(const auto& argument:source.arguments)
+            coordinates.push_back(convert(expression(*argument,Type::real),Type::real));
+        return graph_point_call(std::move(coordinates),location);
+    }
+
+    std::unique_ptr<hir::Expr> graph_point_call(std::vector<std::unique_ptr<hir::Expr>> coordinates,SourceLocation location){
         auto value=std::make_unique<hir::Expr>();
         value->kind=hir::ExprKind::user_call;value->type=graph_point_type(location);value->location=location;
         value->local=graph_helper(graph_point_factory_,value->type,add_graph_point_factory,location);
-        for(const auto& argument:source.arguments)
-            value->arguments.push_back(convert(expression(*argument,Type::real),Type::real));
+        value->arguments=std::move(coordinates);
         return value;
     }
 
@@ -3191,11 +3197,38 @@ private:
         return result;
     }
 
+    bool graph_center(const SyntaxExpr& source)const{
+        return imported_units_.contains("graphwpf") && source.token.text=="center" && source.left &&
+            (graph_owner(*source.left,"window") || graph_owner(*source.left,"graphwindow"));
+    }
+
+    std::unique_ptr<hir::Expr> graph_center_value(SourceLocation location){
+        std::vector<std::unique_ptr<hir::Expr>> coordinates;
+        for(const auto builtin:{"$graph_canvas_width","$graph_canvas_height"}){
+            auto size=std::make_unique<hir::Expr>();
+            size->kind=hir::ExprKind::call;size->location=location;
+            bind_builtin(*size,builtin,"graphwpf");
+            auto half=std::make_unique<hir::Expr>();
+            half->kind=hir::ExprKind::binary;half->type=Type::real;half->location=location;
+            half->operation="/";
+            half->left=std::move(size);
+            half->right=graph_literal(Type::real,2.0,location);
+            coordinates.push_back(std::move(half));
+        }
+        return graph_point_call(std::move(coordinates),location);
+    }
+
     const GraphStyleMember* graph_style_member(const SyntaxExpr& source)const{
         if(source.kind!=SyntaxExprKind::field || !source.left ||
             !imported_units_.contains("graphwpf"))return nullptr;
-        for(const auto& member:graph_style_members)
-            if(source.token.text==member.name && graph_owner(*source.left,member.owner))return &member;
+        for(const auto& member:graph_style_members){
+            if(member.owner=="window"){
+                if(graph_owner(*source.left,"window") &&
+                    (source.token.text==member.name || (member.name=="caption" && source.token.text=="title")))return &member;
+                if((member.name=="width" || member.name=="height") && source.token.text==member.name
+                    && graph_owner(*source.left,"graphwindow"))return &member;
+            }else if(source.token.text==member.name && graph_owner(*source.left,member.owner))return &member;
+        }
         return nullptr;
     }
 
@@ -3311,6 +3344,12 @@ private:
         if(!turtle && !graph)return {};
         const auto location=source.token.location;
         if(const auto style=graph_style_member(source))return graph_style_value(*style,location);
+        if(graph_center(source)){
+            if(!source.arguments.empty() || !source.type_arguments.empty())
+                throw Error("E_TYPE",location,"GraphWPF Center takes no arguments",
+                    "GraphWPF Center не принимает аргументов");
+            return graph_center_value(location);
+        }
         const auto& name=source.token.text;
         const bool member=source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call;
         const bool global=source.kind==SyntaxExprKind::call && !metrics_shadowed(source.token);
@@ -3344,6 +3383,15 @@ private:
         auto result=std::make_unique<hir::Expr>();
         result->kind=hir::ExprKind::call;
         result->location=location;
+        if(member && source.left && name=="load" &&
+            (graph_owner(*source.left,"window") || graph_owner(*source.left,"graphwindow"))){
+            if(source.arguments.size()!=1 || !source.type_arguments.empty())invalid();
+            for(int n=0;n<4;++n)result->arguments.push_back(graph_literal(Type::real,0.0,location));
+            result->arguments.push_back(convert(expression(*source.arguments[0],Type::string),Type::string));
+            result->arguments.push_back(graph_literal(Type::boolean,false,location));
+            bind_builtin(*result,"$graph_draw_image","graphwpf");
+            return result;
+        }
         if(member && source.left && graph_owner(*source.left,"window")){
             if(!source.type_arguments.empty())invalid();
             if(name=="setsize"){
@@ -3379,6 +3427,29 @@ private:
             }
         }
         if(!global && !qualified)return {};
+        if(name=="drawimage" || name=="drawimageunscaled"){
+            const auto count=source.arguments.size();
+            const bool scaled=count==5 && name=="drawimage";
+            if((count!=3 && !scaled) || !source.type_arguments.empty())invalid();
+            for(std::size_t n=0;n<(scaled ? 4U : 2U);++n)
+                result->arguments.push_back(convert(expression(*source.arguments[n],Type::real),Type::real));
+            if(!scaled){
+                result->arguments.push_back(graph_literal(Type::real,0.0,location));
+                result->arguments.push_back(graph_literal(Type::real,0.0,location));
+            }
+            result->arguments.push_back(convert(expression(*source.arguments.back(),Type::string),Type::string));
+            result->arguments.push_back(graph_literal(Type::boolean,scaled,location));
+            bind_builtin(*result,"$graph_draw_image","graphwpf");
+            return result;
+        }
+        if(name=="setpixel"){
+            if(source.arguments.size()!=3 || !source.type_arguments.empty())invalid();
+            for(std::size_t n=0;n<2;++n)
+                result->arguments.push_back(convert(expression(*source.arguments[n],Type::real),Type::real));
+            result->arguments.push_back(color_word(*source.arguments[2]));
+            bind_builtin(*result,"$graph_pixel","graphwpf");
+            return result;
+        }
         if(const auto flags=graph_path_flags(name)){
             const auto count=source.arguments.size();
             if((count!=1 && count!=2) || !source.type_arguments.empty())invalid();
@@ -8428,7 +8499,7 @@ private:
         std::vector<const SyntaxExpr*> chain;const auto* base=&source;
         while((base->kind==SyntaxExprKind::field || base->kind==SyntaxExprKind::member_call) && base->left){
             if(!base->type_arguments.empty())break;
-            if(graph_style_member(*base) || graph_palette_owner(*base->left))break;
+            if(graph_style_member(*base) || graph_center(*base) || graph_palette_owner(*base->left))break;
             if(imported_units_.contains("graphwpf") && base->token.text=="pnt"
                 && graph_owner(*base->left,"graphwpf"))break;
             if(linear_algebra_cast_owner(*base)!=Type::invalid)break;
@@ -15151,18 +15222,11 @@ private:
             if(source.target->kind==SyntaxExprKind::field&&source.assignment_operator.text==":="){
                 const auto member=source.target->token.text;
                 if(const auto style=graph_style_member(*source.target)){
+                    if(graph_owner(*source.target->left,"graphwindow"))
+                        throw Error("E_TYPE",result.location,"GraphWindow dimensions are read-only",
+                            "Размеры GraphWindow доступны только для чтения");
                     result.kind=hir::StmtKind::call;
                     result.expression=graph_style_write(*style,*source.expression,result.location);
-                    break;
-                }
-                if((member=="caption" || member=="title") && imported_units_.contains("graphwpf") &&
-                    graph_owner(*source.target->left,"window")){
-                    result.kind=hir::StmtKind::call;
-                    result.expression=std::make_unique<hir::Expr>();
-                    result.expression->kind=hir::ExprKind::call;
-                    result.expression->location=result.location;
-                    result.expression->arguments.push_back(convert(expression(*source.expression,Type::string),Type::string));
-                    bind_builtin(*result.expression,"$graph_caption","graphwpf");
                     break;
                 }
                 if(member=="position"||member=="elementtype"){

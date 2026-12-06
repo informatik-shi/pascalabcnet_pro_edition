@@ -14,6 +14,9 @@ struct GraphStyleMember {
 };
 
 inline constexpr GraphStyleMember graph_style_members[]{
+    {"window","width","$graph_canvas_width","$graph_set_canvas_width",Type::real},
+    {"window","height","$graph_canvas_height","$graph_set_canvas_height",Type::real},
+    {"window","caption","$graph_canvas_caption","$graph_caption",Type::string},
     {"pen","x","$graph_pen_x","",Type::real},
     {"pen","y","$graph_pen_y","",Type::real},
     {"pen","width","$graph_pen_width","$graph_set_pen_width",Type::real},

@@ -44,6 +44,22 @@ void set_shape_style(GraphCommand& command,const GraphState& state,std::uint32_t
     command.argb=command.fill ? command.fill_argb : command.stroke_argb;
 }
 
+void resize_graph_window(const ExecutionOptions& options,GraphState& state,double width,double height,SourceLocation location){
+    GraphCommand command{GraphCommand::Kind::resize};
+    command.x=width;
+    command.y=height;
+    options.graph(command,location);
+    state.canvas_width=width;
+    state.canvas_height=height;
+}
+
+void set_graph_caption(const ExecutionOptions& options,GraphState& state,std::u16string caption,SourceLocation location){
+    GraphCommand command{GraphCommand::Kind::caption};
+    command.text=caption;
+    options.graph(command,location);
+    state.caption=std::move(caption);
+}
+
 void update_turtle_pose(const ExecutionOptions& options,const TurtleState& turtle,SourceLocation location){
     GraphCommand command{GraphCommand::Kind::turtle};
     command.x=turtle.x;
@@ -72,9 +88,7 @@ void invoke_turtle(std::string_view name,std::span<const Value> arguments,const 
     GraphState& state,SourceLocation location){
     auto& turtle=state.turtle;
     if(name=="$turtle_init"){
-        GraphCommand caption{GraphCommand::Kind::caption};
-        caption.text=u"Исполнитель Черепаха WPF";
-        options.graph(caption,location);
+        set_graph_caption(options,state,u"Исполнитель Черепаха WPF",location);
         move_pen(options,state,turtle.x,turtle.y,false,location);
     }else if(name=="$turtle_move"){
         const auto x=finite_coordinate(std::get<double>(arguments[0]),location);
@@ -120,6 +134,9 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
         invoke_turtle(name,arguments,options,state,location);
         return std::int32_t{0};
     }
+    if(name=="$graph_canvas_width")return state.canvas_width;
+    if(name=="$graph_canvas_height")return state.canvas_height;
+    if(name=="$graph_canvas_caption")return state.caption;
     if(name=="$graph_pen_x")return state.x;
     if(name=="$graph_pen_y")return state.y;
     if(name=="$graph_pen_width")return state.width;
@@ -142,6 +159,28 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
     };
     using Kind=GraphCommand::Kind;
     GraphCommand command{Kind::close};
+    if(name=="$graph_draw_image"){
+        command.kind=Kind::image;
+        command.x=coordinate(0);
+        command.y=coordinate(1);
+        command.a=coordinate(2);
+        command.b=coordinate(3);
+        command.scaled=std::get<bool>(arguments[5]);
+        if(const auto filename=std::get_if<std::u16string>(&arguments[4]))command.text=*filename;
+        options.graph(command,location);
+        return std::int32_t{0};
+    }
+    if(name=="$graph_pixel"){
+        command.kind=Kind::rectangle;
+        command.x=coordinate(0);
+        command.y=coordinate(1);
+        command.a=1;
+        command.b=1;
+        const auto color=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[2]));
+        set_shape_style(command,state,color,2|4,location);
+        options.graph(command,location);
+        return std::int32_t{0};
+    }
     if(name=="$graph_pen_motion"){
         const auto mode=std::get<std::int32_t>(arguments[2]);
         auto x=coordinate(0),y=coordinate(1);
@@ -152,8 +191,21 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
         move_pen(options,state,x,y,(mode&2)!=0,location);
         return std::int32_t{0};
     }
-    if(name=="$graph_save" || name=="$graph_caption"){
-        command.kind=name=="$graph_save" ? Kind::save : Kind::caption;
+    if(name=="$graph_caption"){
+        const auto text=std::get_if<std::u16string>(&arguments[0]);
+        set_graph_caption(options,state,text ? *text : std::u16string{},location);
+        return std::int32_t{0};
+    }
+    if(name=="$graph_resize" || name=="$graph_set_canvas_width" || name=="$graph_set_canvas_height"){
+        auto width=state.canvas_width,height=state.canvas_height;
+        if(name=="$graph_resize"){width=coordinate(0);height=coordinate(1);}
+        else if(name=="$graph_set_canvas_width")width=coordinate(0);
+        else height=coordinate(0);
+        resize_graph_window(options,state,width,height,location);
+        return std::int32_t{0};
+    }
+    if(name=="$graph_save"){
+        command.kind=Kind::save;
         if(const auto text=std::get_if<std::u16string>(&arguments[0])) command.text=*text;
     }else if(name=="$graph_clear"){
         command.kind=Kind::clear;
@@ -161,37 +213,44 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
     }else if(name!="$graph_close"){
         command.x=coordinate(0);
         command.y=coordinate(1);
-        if(name=="$graph_resize"){
-            command.kind=Kind::resize;
+        const bool angular=name=="$graph_arc" || name=="$graph_sector";
+        command.kind=angular ? (name=="$graph_arc" ? Kind::arc : Kind::sector)
+            : name=="$graph_line" ? Kind::line
+            : name=="$graph_rectangle" ? Kind::rectangle : Kind::ellipse;
+        command.a=coordinate(2);
+        if(angular){
+            command.b=command.a;
+            auto start=coordinate(3);
+            auto end=coordinate(4);
+            if(start>end)std::swap(start,end);
+            // WPF swaps the endpoints and leaves a tiny gap for full turns.
+            const auto sweep=end-start;
+            command.start_angle=sweep>=360 ? 0 : std::fmod(start,360);
+            command.sweep_angle=sweep>=360 ? 359.9999 : sweep;
+            finite_coordinate(2*command.a,location);
+            finite_coordinate(command.x-command.a,location);
+            finite_coordinate(command.y-command.a,location);
         }else{
-            const bool angular=name=="$graph_arc" || name=="$graph_sector";
-            command.kind=angular ? (name=="$graph_arc" ? Kind::arc : Kind::sector)
-                : name=="$graph_line" ? Kind::line
-                : name=="$graph_rectangle" ? Kind::rectangle : Kind::ellipse;
-            command.a=coordinate(2);
-            if(angular){
-                command.b=command.a;
-                auto start=coordinate(3);
-                auto end=coordinate(4);
-                if(start>end)std::swap(start,end);
-                // WPF swaps the endpoints and leaves a tiny gap for full turns.
-                const auto sweep=end-start;
-                command.start_angle=sweep>=360 ? 0 : std::fmod(start,360);
-                command.sweep_angle=sweep>=360 ? 359.9999 : sweep;
-                finite_coordinate(2*command.a,location);
-                finite_coordinate(command.x-command.a,location);
-                finite_coordinate(command.y-command.a,location);
-            }else{
-                command.b=coordinate(3);
-            }
-            if(command.kind!=Kind::line && (command.a<0 || command.b<0))
-                throw Error("E_RANGE",location,"GraphWPF shape dimensions must be nonnegative",
-                    "Размеры фигур GraphWPF должны быть неотрицательными");
-            const auto color_index=angular ? 5U : 4U;
-            const auto argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[color_index]));
-            const auto flags=std::get<std::int32_t>(arguments[color_index+1]);
-            set_shape_style(command,state,argb,flags,location);
+            command.b=coordinate(3);
         }
+        if(command.kind==Kind::rectangle){
+            // GraphWPF treats a negative rectangle dimension as drawing backwards.
+            if(command.a<0)command.x=finite_coordinate(command.x+command.a,location);
+            if(command.b<0)command.y=finite_coordinate(command.y+command.b,location);
+            command.a=std::abs(command.a);
+            command.b=std::abs(command.b);
+        }else if(command.kind==Kind::ellipse){
+            command.a=std::abs(command.a);
+            command.b=std::abs(command.b);
+        }
+        if(angular && command.a<0)
+            throw Error("E_RANGE",location,"GraphWPF shape dimensions must be nonnegative",
+                "Размеры фигур GraphWPF должны быть неотрицательными");
+        const auto color_index=angular ? 5U : 4U;
+        const auto argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[color_index]));
+        const auto flags=std::get<std::int32_t>(arguments[color_index+1]);
+        set_shape_style(command,state,argb,flags,location);
+
     }
     options.graph(command,location);
     return std::int32_t{0};
