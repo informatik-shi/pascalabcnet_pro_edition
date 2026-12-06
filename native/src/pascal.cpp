@@ -1924,6 +1924,7 @@ private:
         struct Leave{std::set<const SyntaxExpr*>& expressions;const SyntaxExpr* value;~Leave(){expressions.erase(value);}} leave{inferring_expressions_,&value};
         const auto& name=value.token.text;
         if(value.kind==SyntaxExprKind::field && name=="tickcount" && value.left && environment_tick_owner(*value.left,&owner))return Type::integer;
+        if(value.kind==SyntaxExprKind::member_call && (name=="identity" || name=="outerproduct") && value.left){const auto type=linear_algebra_static_owner(*value.left);if(is_native_matrix(type))return type;}
         if(imported_units_.contains("linearalgebraml") && (name=="vector" || name=="matrix") && (value.kind==SyntaxExprKind::call || value.kind==SyntaxExprKind::member_call)){
             const auto occupied=[&](std::string_view candidate){return aliases_.contains(std::string(candidate)) || lookup(Token{TokenKind::name,std::string(candidate),value.token.location})
                 || std::any_of(owner.fields.begin(),owner.fields.end(),[&](const auto& field){return field.first.text==candidate;})
@@ -2904,6 +2905,7 @@ private:
         const auto first=module_.locals.size();auto binding=make_matrix_binding(module_,*matrix_type_,types,location);const auto owner=binding.owner;matrix_conversions_=std::move(binding.conversions);matrix_operators_=std::move(binding.operators);
         for(auto n=first;n<module_.locals.size();++n)if(!module_.locals[n].global)lambda_locals_.insert(n);
         class_constructors_[owner]=binding.constructors[0];class_constructor_overloads_[owner]=binding.constructors;
+        for(const auto& [name,id]:binding.static_methods)static_methods_[owner][name].push_back(id);
         for(const auto& [name,id]:binding.methods){class_methods_[owner][name]=id;class_method_overloads_[owner][name].push_back(id);}
         for(const auto& property:binding.properties){class_properties_[owner][property.name]={property.type,property.getter,property.setter,property.indices,property.default_indexer};module_.instance_properties.push_back(property);}
     }
@@ -2929,13 +2931,14 @@ private:
         // System.Type.GetProperties does not expose a CLR property for it.
         for(const auto& property:binding.static_properties)static_properties_[owner][property.name]={property.type,property.getter,property.setter,property.indices,property.default_indexer};
     }
-    Type vector_static_owner(const SyntaxExpr& value){
-        if(value.kind==SyntaxExprKind::type_reference){const auto owner=resolve_type(*value.constructed);return compound(owner)&&info(owner,value.token.location).name==vector_class_name ? owner : Type::invalid;}
+    Type linear_algebra_static_owner(const SyntaxExpr& value){
+        const auto native=[&](Type type){return compound(type) && (info(type,value.token.location).name==vector_class_name || info(type,value.token.location).name==matrix_class_name);};
+        if(value.kind==SyntaxExprKind::type_reference){const auto owner=resolve_type(*value.constructed);return native(owner) ? owner : Type::invalid;}
         if(value.kind==SyntaxExprKind::name && !lookup(value.token) && !routine_names_.contains(value.token.text)){
-            if(const auto alias=aliases_.find(value.token.text);alias!=aliases_.end())return compound(alias->second)&&info(alias->second,value.token.location).name==vector_class_name ? alias->second : Type::invalid;
-            if(value.token.text=="vector" && imported_units_.contains("linearalgebraml"))return vector_type(value.token.location);
+            if(const auto alias=aliases_.find(value.token.text);alias!=aliases_.end())return native(alias->second) ? alias->second : Type::invalid;
+            if(imported_units_.contains("linearalgebraml")){if(value.token.text=="vector")return vector_type(value.token.location);if(value.token.text=="matrix")return matrix_type(value.token.location);}
         }
-        if(value.kind==SyntaxExprKind::field && value.token.text=="vector" && value.left && value.left->kind==SyntaxExprKind::name && value.left->token.text=="linearalgebraml" && !lookup(value.left->token) && !aliases_.contains(value.left->token.text) && imported_units_.contains("linearalgebraml"))return vector_type(value.token.location);
+        if(value.kind==SyntaxExprKind::field && (value.token.text=="vector" || value.token.text=="matrix") && value.left && value.left->kind==SyntaxExprKind::name && value.left->token.text=="linearalgebraml" && !lookup(value.left->token) && !aliases_.contains(value.left->token.text) && imported_units_.contains("linearalgebraml"))return value.token.text=="vector" ? vector_type(value.token.location) : matrix_type(value.token.location);
         return Type::invalid;
     }
     Type linear_algebra_cast_owner(const SyntaxExpr& value){
@@ -7870,7 +7873,7 @@ private:
         while((base->kind==SyntaxExprKind::field || base->kind==SyntaxExprKind::member_call) && base->left){
             if(!base->type_arguments.empty())break;
             if(linear_algebra_cast_owner(*base)!=Type::invalid)break;
-            if(vector_static_owner(*base->left)!=Type::invalid)break;
+            if(linear_algebra_static_owner(*base->left)!=Type::invalid)break;
             if(base->token.text=="tickcount" && environment_tick_owner(*base->left))break;
             if(base->token.text=="groupby" && linq_enumerable_namespace(*base->left))break;
             if(reflection_enum_name(*base->left) || (base->kind==SyntaxExprKind::member_call && reflection_enum_name(*base)))break;
@@ -8828,9 +8831,10 @@ private:
         return std::move(result);
     }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_member_expression(const SyntaxExpr& source,Type expected,std::unique_ptr<hir::Expr> result) {
-        if(const auto owner=vector_static_owner(*source.left);owner!=Type::invalid){
+        if(const auto owner=linear_algebra_static_owner(*source.left);owner!=Type::invalid){
             if(source.token.text=="create"){bind_class_constructor(*result,source,owner);return result;}
-            if(source.token.text!="defaultstringformat")throw Error("E_UNSUPPORTED",source.token.location,"This static Vector member is not ported","Этот статический член Vector ещё не перенесён");
+            if(auto method=static_method_expression(owner,source,expected))return method;
+            if(source.token.text!="defaultstringformat" || !is_native_vector(owner))throw Error("E_UNSUPPORTED",source.token.location,"This static LinearAlgebraML member is not ported","Этот статический член LinearAlgebraML ещё не перенесён");
             if(source.kind!=SyntaxExprKind::field)throw Error("E_TYPE",source.token.location,"Vector.DefaultStringFormat is a property","Vector.DefaultStringFormat — свойство");
             const auto& property=static_properties_.at(owner).at(source.token.text);result->kind=hir::ExprKind::property_access;result->type=Type::string;result->operation="static";result->operation_type=owner;result->getter=property.getter;result->setter=property.setter;return result;
         }

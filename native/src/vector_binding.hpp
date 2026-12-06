@@ -7,6 +7,7 @@ struct ClassLibraryBinding {
     Type owner=Type::invalid;
     std::vector<std::size_t> constructors;
     std::map<std::string,std::size_t> methods;
+    std::map<std::string,std::size_t> static_methods;
     std::map<std::string,std::vector<std::size_t>> additional_overloads;
     std::map<std::string,std::vector<std::size_t>> operators;
     std::map<Type,std::size_t> conversions;

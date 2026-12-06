@@ -1,0 +1,5 @@
+Matrix.Identity() : Compile errors: [1,62] matrix-special-negative-reference.pas: Wrong number of function parameters
+Matrix.Identity(1,2) : Compile errors: [1,62] matrix-special-negative-reference.pas: Wrong number of function parameters
+Matrix.OuterProduct(1,2) : Compile errors: [1,75] matrix-special-negative-reference.pas: Incompatible types: 'integer' and 'Vector'
+value.FrobeniusNorm(1) : Compile errors: [1,61] matrix-special-negative-reference.pas: Wrong number of function parameters
+value.AddScaledIdentity() : Compile errors: [1,61] matrix-special-negative-reference.pas: Wrong number of procedure parameters

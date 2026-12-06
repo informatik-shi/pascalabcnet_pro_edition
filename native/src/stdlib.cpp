@@ -390,6 +390,9 @@ std::span<const Signature> signatures() {
         add("$matrix_same_size",{Type::integer,Type::integer,Type::integer,Type::integer},Type::unit,Function::matrix_dimensions);
         add("$matrix_product_size",{Type::integer,Type::integer,Type::integer,Type::integer},Type::unit,Function::matrix_dimensions);
         add("$matrix_vector_size",{Type::integer,Type::integer,Type::integer},Type::unit,Function::matrix_dimensions);
+        add("$matrix_nonempty_rows",{Type::integer},Type::unit,Function::matrix_nonempty_rows);
+        add("$matrix_square",{Type::integer,Type::integer},Type::unit,Function::matrix_square);
+        add("$matrix_argument_nil",{Type::string},Type::unit,Function::matrix_argument_nil);
         return entries;
     }();
     return catalog;
@@ -490,6 +493,9 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::matrix_nonempty_rows){if(std::get<std::int32_t>(arguments[0])==0)throw Error("E_ML",location,"Matrix is empty","Матрица пуста");return std::int32_t{0};}
+    if(function==Function::matrix_square){if(std::get<std::int32_t>(arguments[0])!=std::get<std::int32_t>(arguments[1]))throw Error("E_ARGUMENT",location,"Matrix must be square","Матрица должна быть квадратной");return std::int32_t{0};}
+    if(function==Function::matrix_argument_nil){const auto name=to_utf8(std::get<std::u16string>(arguments[0]));throw Error("E_ARGUMENT",location,"Argument "+name+" is null","Аргумент "+name+" равен nil");}
     if(function==Function::matrix_dimensions){
         const auto ar=std::get<std::int32_t>(arguments[0]),ac=std::get<std::int32_t>(arguments[1]),br=std::get<std::int32_t>(arguments[2]);
         const auto a=std::to_string(ar)+"x"+std::to_string(ac);const bool vector=signature.name=="$matrix_vector_size",product=signature.name=="$matrix_product_size";

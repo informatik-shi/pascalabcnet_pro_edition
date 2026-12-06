@@ -607,6 +607,22 @@ int main(){
     error([]{(void)abc::compile("uses SF;begin var callback:()->integer:=SF.__InitModule__;end.");},"E_TYPE");
     error([]{(void)abc::compile("begin EncodeLabels(Arr('aa'));end.");},"E_NAME");
     error([]{(void)abc::compile("begin IntsToLabels(Arr(1));end.");},"E_NAME");
+    error([]{run("uses LinearAlgebraML;begin Matrix.Identity(-1);end.");},"E_RANGE");
+    error([]{run("uses LinearAlgebraML;begin Matrix.OuterProduct(nil,new Vector(1));end.");},"E_ARGUMENT");
+    error([]{run("uses LinearAlgebraML;begin Matrix.OuterProduct(new Vector(1),nil);end.");},"E_ARGUMENT");
+    error([]{run("uses LinearAlgebraML;begin var value:=new Matrix(0,3);value.FrobeniusNorm;end.");},"E_ML");
+    error([]{run("uses LinearAlgebraML;begin var value:=new Matrix(1,2);value.AddScaledIdentity(1);end.");},"E_ARGUMENT");
+    for(const auto call:{"FrobeniusNorm","AddScaledIdentity(1)"})error([&]{run("uses LinearAlgebraML;begin var value:Matrix;value."+std::string(call)+";end.");},"E_NIL");
+    for(const auto statement:{"Matrix.Identity()","Matrix.Identity(1,2)","Matrix.OuterProduct(1,2)","value.FrobeniusNorm(1)","value.AddScaledIdentity()"})
+        error([&]{(void)abc::compile("uses LinearAlgebraML;begin var value:=new Matrix(1,1);"+std::string(statement)+";end.");},"E_TYPE");
+    for(const auto statement:{"Matrix.Identity(100)","Matrix.OuterProduct(vectorValue,vectorValue)","value.FrobeniusNorm","value.AddScaledIdentity(1)"})for(bool cancelled:{false,true}){
+        const auto program=abc::compile("uses LinearAlgebraML;begin var value:=new Matrix(100,100);var vectorValue:=new Vector(100);Write('R');"+std::string(statement)+";end.");
+        abc::ExecutionOptions options;options.instruction_limit=cancelled ? 10000 : 400;std::istringstream input;std::ostringstream output;std::size_t polls=0;
+        if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=80;};
+        error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","Matrix factories and norms must retain limits inside native typed element loops");
+    }
+    try{run("uses LinearAlgebraML;begin\nvar factory:integer->Matrix:=Matrix.Identity;\nvar other:=factory(1);\nfactory(-1);end.");check(false,"Expected saved Matrix factory failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_RANGE" && failure.location.line==4 && !failure.russian.empty(),"Saved Matrix static factories must retain the current external source site");}
     for(const auto expression:{"a+b","a-b","a*c","a*vectorValue"})
         error([&]{run("uses LinearAlgebraML;begin var a:=new Matrix(2,2);var b:=new Matrix(1,2);var c:=new Matrix(1,3);var vectorValue:=new Vector(3);var result:="+std::string(expression)+";end.");},"E_ML_DIMENSION");
     for(const auto statement:{"a+=b","a-=b"})error([&]{run("uses LinearAlgebraML;begin var a:=new Matrix(2,2);var b:=new Matrix(1,2);"+std::string(statement)+";end.");},"E_ML_DIMENSION");

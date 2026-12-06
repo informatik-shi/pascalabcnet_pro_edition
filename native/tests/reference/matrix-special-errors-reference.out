@@ -1,0 +1,16 @@
+ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Размеры матрицы должны быть неотрицательными
+ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент a равен nil
+ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент b равен nil
+MLException|Матрица пуста
+ArgumentException|Матрица должна быть квадратной
+ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Matrix size must be non-negative
+ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument a is null
+ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument b is null
+MLException|Matrix is empty
+ArgumentException|Matrix must be square
