@@ -2907,6 +2907,7 @@ private:
         class_constructors_[owner]=binding.constructors[0];class_constructor_overloads_[owner]=binding.constructors;
         for(const auto& [name,id]:binding.static_methods)static_methods_[owner][name].push_back(id);
         for(const auto& [name,id]:binding.methods){class_methods_[owner][name]=id;class_method_overloads_[owner][name].push_back(id);}
+        for(const auto& [name,ids]:binding.additional_overloads){auto& overloads=class_method_overloads_[owner][name];overloads.insert(overloads.end(),ids.begin(),ids.end());}
         for(const auto& property:binding.properties){class_properties_[owner][property.name]={property.type,property.getter,property.setter,property.indices,property.default_indexer};module_.instance_properties.push_back(property);}
     }
     void prepare_vector_binding(SourceLocation location){

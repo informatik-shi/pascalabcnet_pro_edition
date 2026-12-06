@@ -1,0 +1,70 @@
+noRows.ColumnMins|MLException|Матрица пуста
+noRows.ColumnMaxs|MLException|Матрица пуста
+noRows.RowMins|MLException|Матрица пуста
+noCols.RowMins|MLException|Матрица пуста
+noRows.RowMaxs|MLException|Матрица пуста
+noCols.RowMaxs|MLException|Матрица пуста
+noRows.RowArgMin(-1)|MLException|Матрица пуста
+noCols.RowArgMin(-1)|MLException|Матрица пуста
+noRows.RowArgMax(-1)|MLException|Матрица пуста
+noCols.RowArgMax(-1)|MLException|Матрица пуста
+regular.RowArgMin(-1)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Индекс строки -1 вне диапазона [0..2)
+regular.RowArgMax(2)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Индекс строки 2 вне диапазона [0..2)
+noRows.ColumnArgMin(-1)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Индекс столбца -1 вне диапазона [0..3)
+noRows.ColumnArgMin(0)|MLException|Матрица пуста
+noCols.ColumnArgMin(0)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Индекс столбца 0 вне диапазона [0..0)
+regular.ColumnArgMin(-1)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Индекс столбца -1 вне диапазона [0..2)
+regular.ColumnArgMax(2)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Индекс столбца 2 вне диапазона [0..2)
+noRows.ColumnArgMax(-1)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Индекс столбца -1 вне диапазона [0..3)
+noRows.ColumnArgMax(0)|MLException|Матрица пуста
+noRows.RowSum(-1)|MLException|Матрица пуста
+noCols.RowSum(-1)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Индекс строки -1 вне диапазона [0..2)
+regular.RowSum(2)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Индекс строки 2 вне диапазона [0..2)
+regular.ColumnSum(-1)|IndexOutOfRangeException|Индекс находился вне границ массива.
+regular.ColumnMean(2)|IndexOutOfRangeException|Индекс находился вне границ массива.
+regular.ColumnVariance(-1)|IndexOutOfRangeException|Индекс находился вне границ массива.
+regular.ColumnStd(2)|IndexOutOfRangeException|Индекс находился вне границ массива.
+noRows.ColumnMins|MLException|Matrix is empty
+noRows.ColumnMaxs|MLException|Matrix is empty
+noRows.RowMins|MLException|Matrix is empty
+noCols.RowMins|MLException|Matrix is empty
+noRows.RowMaxs|MLException|Matrix is empty
+noCols.RowMaxs|MLException|Matrix is empty
+noRows.RowArgMin(-1)|MLException|Matrix is empty
+noCols.RowArgMin(-1)|MLException|Matrix is empty
+noRows.RowArgMax(-1)|MLException|Matrix is empty
+noCols.RowArgMax(-1)|MLException|Matrix is empty
+regular.RowArgMin(-1)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Row index -1 out of range [0..2)
+regular.RowArgMax(2)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Row index 2 out of range [0..2)
+noRows.ColumnArgMin(-1)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Column index -1 out of range [0..3)
+noRows.ColumnArgMin(0)|MLException|Matrix is empty
+noCols.ColumnArgMin(0)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Column index 0 out of range [0..0)
+regular.ColumnArgMin(-1)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Column index -1 out of range [0..2)
+regular.ColumnArgMax(2)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Column index 2 out of range [0..2)
+noRows.ColumnArgMax(-1)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Column index -1 out of range [0..3)
+noRows.ColumnArgMax(0)|MLException|Matrix is empty
+noRows.RowSum(-1)|MLException|Matrix is empty
+noCols.RowSum(-1)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Row index -1 out of range [0..2)
+regular.RowSum(2)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Row index 2 out of range [0..2)
+regular.ColumnSum(-1)|IndexOutOfRangeException|Индекс находился вне границ массива.
+regular.ColumnMean(2)|IndexOutOfRangeException|Индекс находился вне границ массива.
+regular.ColumnVariance(-1)|IndexOutOfRangeException|Индекс находился вне границ массива.
+regular.ColumnStd(2)|IndexOutOfRangeException|Индекс находился вне границ массива.

@@ -1,0 +1,28 @@
+uses LinearAlgebraML;begin foreach var locale in Arr('ru','en') do begin __CONFIG__['locale']:=locale;var noRows:=new Matrix(0,3);var noCols:=new Matrix(2,0);var regular:=new Matrix(2,2);
+try noRows.ColumnMins;except on e:Exception do Writeln('noRows.ColumnMins|',e.GetType.Name,'|',e.Message);end;
+try noRows.ColumnMaxs;except on e:Exception do Writeln('noRows.ColumnMaxs|',e.GetType.Name,'|',e.Message);end;
+try noRows.RowMins;except on e:Exception do Writeln('noRows.RowMins|',e.GetType.Name,'|',e.Message);end;
+try noCols.RowMins;except on e:Exception do Writeln('noCols.RowMins|',e.GetType.Name,'|',e.Message);end;
+try noRows.RowMaxs;except on e:Exception do Writeln('noRows.RowMaxs|',e.GetType.Name,'|',e.Message);end;
+try noCols.RowMaxs;except on e:Exception do Writeln('noCols.RowMaxs|',e.GetType.Name,'|',e.Message);end;
+try noRows.RowArgMin(-1);except on e:Exception do Writeln('noRows.RowArgMin(-1)|',e.GetType.Name,'|',e.Message);end;
+try noCols.RowArgMin(-1);except on e:Exception do Writeln('noCols.RowArgMin(-1)|',e.GetType.Name,'|',e.Message);end;
+try noRows.RowArgMax(-1);except on e:Exception do Writeln('noRows.RowArgMax(-1)|',e.GetType.Name,'|',e.Message);end;
+try noCols.RowArgMax(-1);except on e:Exception do Writeln('noCols.RowArgMax(-1)|',e.GetType.Name,'|',e.Message);end;
+try regular.RowArgMin(-1);except on e:Exception do Writeln('regular.RowArgMin(-1)|',e.GetType.Name,'|',e.Message);end;
+try regular.RowArgMax(2);except on e:Exception do Writeln('regular.RowArgMax(2)|',e.GetType.Name,'|',e.Message);end;
+try noRows.ColumnArgMin(-1);except on e:Exception do Writeln('noRows.ColumnArgMin(-1)|',e.GetType.Name,'|',e.Message);end;
+try noRows.ColumnArgMin(0);except on e:Exception do Writeln('noRows.ColumnArgMin(0)|',e.GetType.Name,'|',e.Message);end;
+try noCols.ColumnArgMin(0);except on e:Exception do Writeln('noCols.ColumnArgMin(0)|',e.GetType.Name,'|',e.Message);end;
+try regular.ColumnArgMin(-1);except on e:Exception do Writeln('regular.ColumnArgMin(-1)|',e.GetType.Name,'|',e.Message);end;
+try regular.ColumnArgMax(2);except on e:Exception do Writeln('regular.ColumnArgMax(2)|',e.GetType.Name,'|',e.Message);end;
+try noRows.ColumnArgMax(-1);except on e:Exception do Writeln('noRows.ColumnArgMax(-1)|',e.GetType.Name,'|',e.Message);end;
+try noRows.ColumnArgMax(0);except on e:Exception do Writeln('noRows.ColumnArgMax(0)|',e.GetType.Name,'|',e.Message);end;
+try noRows.RowSum(-1);except on e:Exception do Writeln('noRows.RowSum(-1)|',e.GetType.Name,'|',e.Message);end;
+try noCols.RowSum(-1);except on e:Exception do Writeln('noCols.RowSum(-1)|',e.GetType.Name,'|',e.Message);end;
+try regular.RowSum(2);except on e:Exception do Writeln('regular.RowSum(2)|',e.GetType.Name,'|',e.Message);end;
+try regular.ColumnSum(-1);except on e:Exception do Writeln('regular.ColumnSum(-1)|',e.GetType.Name,'|',e.Message);end;
+try regular.ColumnMean(2);except on e:Exception do Writeln('regular.ColumnMean(2)|',e.GetType.Name,'|',e.Message);end;
+try regular.ColumnVariance(-1);except on e:Exception do Writeln('regular.ColumnVariance(-1)|',e.GetType.Name,'|',e.Message);end;
+try regular.ColumnStd(2);except on e:Exception do Writeln('regular.ColumnStd(2)|',e.GetType.Name,'|',e.Message);end;
+end;end.

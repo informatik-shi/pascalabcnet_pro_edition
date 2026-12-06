@@ -3,7 +3,7 @@
 namespace abc {
 ClassLibraryBinding make_matrix_binding(hir::Module& module,Type owner,MatrixLibraryTypes types,SourceLocation at){
     const auto [matrix,reals,vector,vectors,jagged_reals,jagged_integers,vector_constructor]=types;
-    if(module.routines.size()+47>256 || module.locals.size()+337>4096)throw Error("E_LIMIT",at,"Matrix binding resource limit exceeded","Превышен лимит ресурсов типа Matrix");
+    if(module.routines.size()+67>256 || module.locals.size()+497>4096)throw Error("E_LIMIT",at,"Matrix binding resource limit exceeded","Превышен лимит ресурсов типа Matrix");
     NativeClassBuilder b{module,at,owner,matrix,Type::invalid,0,0};b.prefix="matrix";ClassLibraryBinding result;result.owner=owner;
     using Expr=NativeExpr;
     const auto dimension=[&](Expr value,unsigned axis){auto count=b.node(hir::ExprKind::array_query,Type::integer);count->left=std::move(value);count->right=b.integer(static_cast<std::int32_t>(axis));count->local=static_cast<unsigned>(ArrayQuery::length);return count;};
@@ -156,6 +156,43 @@ ClassLibraryBinding make_matrix_binding(hir::Module& module,Type owner,MatrixLib
             scale.push_back(b.assign(b.index(vector_data(b.read(output)),b.read(axis)),std::move(value)));scale.push_back(b.assign(b.read(axis),b.binary("+",b.read(axis),b.integer(1),Type::integer)));routine.body.statements.push_back(b.loop(axis,width(),std::move(scale)));
         }
         routine.body.statements.push_back(b.returned(b.read(output)));result.methods[name]=b.add(std::move(routine));
+    }
+
+    for(bool column:{true,false})for(bool maximum:{false,true}){
+        const std::string name=std::string(column ? "column" : "row")+(maximum ? "maxs" : "mins");
+        auto routine=b.routine(name,vector,{});const auto receiver=routine.signature.parameters[0].local,output=b.local(routine,vector),axis=b.local(routine,Type::integer),term=b.local(routine,Type::integer);
+        const auto count=[&](){return dimension(b.data(receiver),column ? 0 : 1);};const auto width=[&](){return dimension(b.data(receiver),column ? 1 : 0);};
+        for(unsigned dimension_index=0;dimension_index<(column ? 1u : 2u);++dimension_index){std::vector<Expr> args;args.push_back(dimension(b.data(receiver),dimension_index));routine.body.statements.push_back(b.call(b.builtin("$matrix_nonempty_rows",std::move(args))));}
+        auto allocated=b.node(hir::ExprKind::class_construct,vector);allocated->local=vector_constructor;allocated->arguments.push_back(width());routine.body.statements.push_back(b.assign(b.read(output),std::move(allocated)));routine.body.statements.push_back(b.assign(b.read(axis),b.integer(0)));
+        const auto element=[&](Expr position){return cell(b.data(receiver),column ? std::move(position) : b.read(axis),column ? b.read(axis) : std::move(position));};
+        std::vector<hir::Stmt> terms;auto update=b.assign(b.index(vector_data(b.read(output)),b.read(axis)),element(b.read(term)));hir::Stmt choose;choose.kind=hir::StmtKind::conditional;choose.location=at;choose.expression=b.binary(maximum ? ">" : "<",element(b.read(term)),b.index(vector_data(b.read(output)),b.read(axis)),Type::boolean);choose.body=std::make_unique<hir::Stmt>(std::move(update));terms.push_back(std::move(choose));terms.push_back(b.assign(b.read(term),b.binary("+",b.read(term),b.integer(1),Type::integer)));
+        std::vector<hir::Stmt> axes;axes.push_back(b.assign(b.index(vector_data(b.read(output)),b.read(axis)),element(b.integer(0))));axes.push_back(b.assign(b.read(term),b.integer(1)));axes.push_back(b.loop(term,count(),std::move(terms)));axes.push_back(b.assign(b.read(axis),b.binary("+",b.read(axis),b.integer(1),Type::integer)));routine.body.statements.push_back(b.loop(axis,width(),std::move(axes)));routine.body.statements.push_back(b.returned(b.read(output)));result.methods[name]=b.add(std::move(routine));
+    }
+    for(bool column:{true,false})for(bool maximum:{false,true}){
+        const std::string prefix=column ? "column" : "row",suffix=maximum ? "max" : "min",name=prefix+"arg"+suffix;
+        auto routine=b.routine(name,Type::integer,{{Type::integer,column ? "j" : "i"}});const auto receiver=routine.signature.parameters[0].local,index=routine.signature.parameters[1].local,position=b.local(routine,Type::integer),selected=b.local(routine,Type::integer),best=b.local(routine,Type::real);
+        const auto range=[&](){std::vector<Expr> args;args.push_back(b.read(index));args.push_back(dimension(b.data(receiver),column ? 1 : 0));args.push_back(b.literal(Type::boolean,column));return b.call(b.builtin("$matrix_axis_index",std::move(args)));};
+        if(column)routine.body.statements.push_back(range());
+        for(unsigned dimension_index=0;dimension_index<(column ? 1u : 2u);++dimension_index){std::vector<Expr> args;args.push_back(dimension(b.data(receiver),dimension_index));routine.body.statements.push_back(b.call(b.builtin("$matrix_nonempty_rows",std::move(args))));}
+        if(!column)routine.body.statements.push_back(range());
+        const auto element=[&](Expr offset){return cell(b.data(receiver),column ? std::move(offset) : b.read(index),column ? b.read(index) : std::move(offset));};
+        routine.body.statements.push_back(b.assign(b.read(best),element(b.integer(0))));routine.body.statements.push_back(b.assign(b.read(selected),b.integer(0)));routine.body.statements.push_back(b.assign(b.read(position),b.integer(1)));
+        hir::Stmt choose;choose.kind=hir::StmtKind::conditional;choose.location=at;choose.expression=b.binary(maximum ? ">" : "<",element(b.read(position)),b.read(best),Type::boolean);choose.body=std::make_unique<hir::Stmt>();choose.body->location=at;choose.body->statements.push_back(b.assign(b.read(best),element(b.read(position))));choose.body->statements.push_back(b.assign(b.read(selected),b.read(position)));
+        std::vector<hir::Stmt> steps;steps.push_back(std::move(choose));steps.push_back(b.assign(b.read(position),b.binary("+",b.read(position),b.integer(1),Type::integer)));routine.body.statements.push_back(b.loop(position,dimension(b.data(receiver),column ? 0 : 1),std::move(steps)));routine.body.statements.push_back(b.returned(b.read(selected)));const auto arg_id=b.add(std::move(routine));result.methods[name]=arg_id;
+        auto value=b.routine(prefix+suffix,Type::real,{{Type::integer,column ? "j" : "i"}});const auto value_receiver=value.signature.parameters[0].local,value_index=value.signature.parameters[1].local;auto arg=b.node(hir::ExprKind::user_call,Type::integer);arg->local=arg_id;arg->arguments.push_back(b.read(value_receiver));arg->arguments.push_back(b.read(value_index));value.body.statements.push_back(b.returned(cell(b.data(value_receiver),column ? std::move(arg) : b.read(value_index),column ? b.read(value_index) : std::move(arg))));result.methods[prefix+suffix]=b.add(std::move(value));
+    }
+    for(bool column:{true,false})for(unsigned moment=0;moment<4;++moment){
+        const std::string prefix=column ? "column" : "row",name=prefix+(moment==0 ? "sum" : moment==1 ? "mean" : moment==2 ? "variance" : "std");auto routine=b.routine(name,Type::real,{{Type::integer,column ? "j" : "i"}});
+        const auto receiver=routine.signature.parameters[0].local,index=routine.signature.parameters[1].local;const auto count=[&](){return dimension(b.data(receiver),column ? 0 : 1);};
+        const auto previous=[&](std::string suffix){auto value=b.node(hir::ExprKind::user_call,Type::real);value->local=result.methods.at(prefix+suffix);value->arguments.push_back(b.read(receiver));value->arguments.push_back(b.read(index));return value;};Expr value;
+        if(moment==0 || moment==2){
+            if(moment==0 && !column){std::vector<Expr> nonempty;nonempty.push_back(dimension(b.data(receiver),0));routine.body.statements.push_back(b.call(b.builtin("$matrix_nonempty_rows",std::move(nonempty))));std::vector<Expr> bounds;bounds.push_back(b.read(index));bounds.push_back(dimension(b.data(receiver),0));bounds.push_back(b.literal(Type::boolean,false));routine.body.statements.push_back(b.call(b.builtin("$matrix_axis_index",std::move(bounds))));}
+            std::optional<std::size_t> mean;if(moment==2){mean=b.local(routine,Type::real);routine.body.statements.push_back(b.assign(b.read(*mean),previous("mean")));}
+            const auto sum=b.local(routine,Type::real),position=b.local(routine,Type::integer);routine.body.statements.push_back(b.assign(b.read(sum),b.literal(Type::real,0.0)));routine.body.statements.push_back(b.assign(b.read(position),b.integer(0)));
+            std::vector<hir::Stmt> terms;auto element=cell(b.data(receiver),b.read(column ? position : index),b.read(column ? index : position));if(moment==2){const auto difference=b.local(routine,Type::real);terms.push_back(b.assign(b.read(difference),b.binary("-",std::move(element),b.read(*mean),Type::real)));element=b.binary("*",b.read(difference),b.read(difference),Type::real);}terms.push_back(b.assign(b.read(sum),b.binary("+",b.read(sum),std::move(element),Type::real)));terms.push_back(b.assign(b.read(position),b.binary("+",b.read(position),b.integer(1),Type::integer)));routine.body.statements.push_back(b.loop(position,count(),std::move(terms)));value=b.read(sum);
+        }else value=previous(moment==1 ? "sum" : "variance");
+        if(moment==1 || moment==2){auto divisor=b.node(hir::ExprKind::convert,Type::real);divisor->left=count();value=b.binary("/",std::move(value),std::move(divisor),Type::real);}else if(moment==3){std::vector<Expr> args;args.push_back(std::move(value));value=b.builtin("sqrt",std::move(args));}
+        routine.body.statements.push_back(b.returned(std::move(value)));const auto id=b.add(std::move(routine));if(moment==3)result.additional_overloads[name].push_back(id);else result.methods[name]=id;
     }
 
     return result;

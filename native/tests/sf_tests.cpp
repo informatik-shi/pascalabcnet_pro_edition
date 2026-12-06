@@ -622,6 +622,19 @@ int main(){
     try{run("uses LinearAlgebraML;begin\nvar empty:=new Matrix(0,3);\nvar mean:()->Vector:=empty.ColumnMeans;\nmean();end.");check(false,"Expected saved Matrix moment failure");}
     catch(const abc::Error& failure){check(failure.code=="E_ML" && failure.location.line==4 && !failure.russian.empty(),"Saved Matrix moments must retain their current external source site");}
 
+    for(const auto call:{"ColumnMins","ColumnMaxs","RowMins","RowMaxs","RowArgMin(0)","RowArgMax(0)","RowMin(0)","RowMax(0)","ColumnArgMin(0)","ColumnArgMax(0)","ColumnMin(0)","ColumnMax(0)","RowSum(0)","RowMean(0)","RowVariance(0)","RowStd(0)","ColumnSum(0)","ColumnMean(0)","ColumnVariance(0)","ColumnStd(0)"}){
+        error([&]{run("uses LinearAlgebraML;begin var missing:Matrix;missing."+std::string(call)+";end.");},"E_NIL");
+        const auto program=abc::compile("uses LinearAlgebraML;begin var value:=new Matrix(100,100);Write('R');value."+std::string(call)+";end.");
+        for(bool cancelled:{false,true}){abc::ExecutionOptions options;options.instruction_limit=cancelled ? 10000 : 400;std::istringstream input;std::ostringstream output;std::size_t polls=0;if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=80;};error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","Matrix extrema and indexed moment loops must retain cancellation and instruction limits");}
+    }
+    const std::string matrix_error_prefix="uses LinearAlgebraML;begin var noRows:=new Matrix(0,3);var noCols:=new Matrix(2,0);var regular:=new Matrix(2,2);";
+    for(const auto call:{"noRows.ColumnMins","noRows.ColumnMaxs","noRows.RowMins","noCols.RowMins","noRows.RowMaxs","noCols.RowMaxs","noRows.RowArgMin(-1)","noCols.RowArgMin(-1)","noRows.RowArgMax(-1)","noCols.RowArgMax(-1)","noRows.ColumnArgMin(0)","noRows.ColumnArgMax(0)","noRows.RowSum(-1)"})error([&]{run(matrix_error_prefix+call+";end.");},"E_ML");
+    for(const auto call:{"regular.RowArgMin(-1)","regular.RowArgMax(2)","noRows.ColumnArgMin(-1)","noCols.ColumnArgMin(0)","regular.ColumnArgMin(-1)","regular.ColumnArgMax(2)","noRows.ColumnArgMax(-1)","noCols.RowSum(-1)","regular.RowSum(2)"})error([&]{run(matrix_error_prefix+call+";end.");},"E_RANGE");
+    for(const auto call:{"regular.ColumnSum(-1)","regular.ColumnMean(2)","regular.ColumnVariance(-1)","regular.ColumnStd(2)"})error([&]{run(matrix_error_prefix+call+";end.");},"E_BOUNDS");
+    for(const auto statement:{"value.RowArgMin()","value.ColumnArgMax()","value.RowMin(1,2)","value.ColumnMax(1,2)","value.ColumnMins(0)","value.RowMaxs(0)","var bad:()->real:=value.RowStd","var bad:integer->Vector:=value.ColumnStd"})error([&]{(void)abc::compile("uses LinearAlgebraML;begin var value:=new Matrix(1,1);"+std::string(statement)+";end.");},"E_TYPE");
+    try{run("uses LinearAlgebraML;begin\nvar empty:=new Matrix(0,3);\nvar minimum:integer->integer:=empty.ColumnArgMin;\nminimum(-1);end.");check(false,"Expected saved Matrix indexed failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_RANGE" && failure.location.line==4 && std::string(failure.what())=="Column index -1 out of range [0..3)" && failure.russian=="Индекс столбца -1 вне диапазона [0..3)","Saved Matrix indexed methods must retain exact bilingual messages and current source sites");}
+
     error([]{run("uses LinearAlgebraML;begin Matrix.Identity(-1);end.");},"E_RANGE");
     error([]{run("uses LinearAlgebraML;begin Matrix.OuterProduct(nil,new Vector(1));end.");},"E_ARGUMENT");
     error([]{run("uses LinearAlgebraML;begin Matrix.OuterProduct(new Vector(1),nil);end.");},"E_ARGUMENT");

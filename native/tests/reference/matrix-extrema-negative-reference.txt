@@ -1,0 +1,8 @@
+m.RowArgMin() : Compile errors: [1,53] matrix-extrema-negative-reference.pas: Wrong number of function parameters
+m.ColumnArgMax() : Compile errors: [1,53] matrix-extrema-negative-reference.pas: Wrong number of function parameters
+m.RowMin(1,2) : Compile errors: [1,53] matrix-extrema-negative-reference.pas: Wrong number of function parameters
+m.ColumnMax(1,2) : Compile errors: [1,53] matrix-extrema-negative-reference.pas: Wrong number of function parameters
+m.ColumnMins(0) : Compile errors: [1,53] matrix-extrema-negative-reference.pas: Wrong number of function parameters
+m.RowMaxs(0) : Compile errors: [1,53] matrix-extrema-negative-reference.pas: Wrong number of function parameters
+var bad:()->real:=m.RowStd : Compile errors: [1,71] matrix-extrema-negative-reference.pas: Incompatible types: 'Vector' and 'Func<real>'
+var bad:integer->Vector:=m.ColumnStd : Compile errors: [1,78] matrix-extrema-negative-reference.pas: Incompatible types: 'Vector' and 'Func<integer,Vector>'
