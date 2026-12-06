@@ -1,0 +1,7 @@
+0|NullReferenceException
+1|ArgumentNullException
+2|ArgumentException
+3|NullReferenceException
+capture|string|ArgumentException
+capture|char|ArgumentException
+ON|NullReferenceException

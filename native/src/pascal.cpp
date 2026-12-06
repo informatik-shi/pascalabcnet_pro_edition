@@ -9115,6 +9115,48 @@ private:
         return true;
     }
     using NativeMethodBody=std::function<std::unique_ptr<hir::Expr>(std::unique_ptr<hir::Expr>,std::vector<std::unique_ptr<hir::Expr>>)>;
+    std::unique_ptr<hir::Expr> bind_string_replace(const SyntaxExpr& source,std::unique_ptr<hir::Expr> receiver,Type expected){
+        const auto at=source.token.location;
+        if(!source.type_arguments.empty())throw Error("E_TYPE",at,"String.Replace is not generic","String.Replace не является обобщённым методом");
+        receiver=convert(std::move(receiver),Type::string);
+        const auto call=[&](auto self,std::vector<std::unique_ptr<hir::Expr>> arguments){
+            auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::call;result->location=at;
+            result->arguments.push_back(std::move(self));
+            for(auto& argument:arguments)result->arguments.push_back(std::move(argument));
+            bind_builtin(*result,"$string_replace","pabcsystem");return result;
+        };
+        if(source.kind==SyntaxExprKind::field){
+            Type parameter=Type::character;
+            if(callable_type(expected)){
+                const auto signature=info(expected,at);
+                if(signature.element!=Type::string || signature.parameters.size()!=2
+                    || signature.parameters[0].by_reference || signature.parameters[1].by_reference
+                    || signature.parameters[0].variadic || signature.parameters[1].variadic
+                    || signature.parameters[0].type!=signature.parameters[1].type
+                    || (signature.parameters[0].type!=Type::character && signature.parameters[0].type!=Type::string))
+                    throw Error("E_TYPE",at,"String.Replace does not match the callable type","String.Replace не соответствует типу функции");
+                parameter=signature.parameters[0].type;
+            }else{
+                expected=function_type(Type::string,{{parameter,false,false},{parameter,false,false}},at,"$delegate:$string_"+std::to_string(at.offset));
+                module_.types[static_cast<unsigned>(expected)-64U].display_name="$delegate"+std::to_string(at.offset);
+            }
+            auto guard=std::make_unique<hir::Expr>();guard->kind=hir::ExprKind::call;guard->location=at;
+            guard->arguments.push_back(std::move(receiver));bind_builtin(*guard,"$string_replace_target","pabcsystem");
+            auto result=native_method_value(std::move(guard),{{parameter,false,false},{parameter,false,false}},Type::string,expected,at,call);
+            module_.routines[result->local].signature.name="$stdlib.bound_string_replace_"+std::to_string(result->local);
+            return result;
+        }
+        if(source.arguments.size()==1 || source.arguments.size()==3)
+            throw Error("E_UNSUPPORTED",at,"Only two-argument String.Replace overloads are ported",
+                "Пока перенесены только перегрузки String.Replace с двумя аргументами");
+        if(source.arguments.size()!=2)throw Error("E_TYPE",at,"String.Replace requires two arguments","String.Replace требует два аргумента");
+        std::vector<std::unique_ptr<hir::Expr>> arguments;
+        for(const auto& argument:source.arguments)arguments.push_back(expression(*argument));
+        const auto parameter=arguments[0]->type==Type::character && arguments[1]->type==Type::character ? Type::character : Type::string;
+        for(auto& argument:arguments)argument=convert(std::move(argument),parameter);
+        return call(std::move(receiver),std::move(arguments));
+    }
+
     std::unique_ptr<hir::Expr> native_method_value(std::unique_ptr<hir::Expr> receiver,
         std::vector<CallableParameter> parameters,Type output,Type expected,SourceLocation location,
         const NativeMethodBody& bind,bool virtual_target=false) {
@@ -11247,6 +11289,8 @@ private:
             if(fixed(result->left->type)&&source.token.text!="gettype"&&source.token.text!="tostring"&&source.token.text!="equals"&&source.token.text!="gethashcode")result->left=fixed_view(std::move(result->left));
             if (short_string(result->left->type)) result->left=convert(std::move(result->left),Type::string);
             adapt_enumerable_member(*result,source.token.text);const auto receiver=result->left->type;
+            if(string_type(receiver) && source.token.text=="replace")
+                return bind_string_replace(source,std::move(result->left),expected);
             if(imported_units_.contains("sf") && receiver==Type::string
                 && (source.token.text=="toi" || source.token.text=="tor" || source.token.text=="tow"
                     || source.token.text=="tois" || source.token.text=="tors" || source.token.text=="len")){

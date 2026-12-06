@@ -1,0 +1,8 @@
+{
+  "compiler_sha256": "6971DFEC8892A3D5651990FF4B826192282E08BA54ED07A73530EDB0E0572020",
+  "library_sha256": "A0C98077575D25BAC0F66F4715BA2348D833A4DE5FC82D8EDA526EC3866028A7",
+  "positive_rows": 22,
+  "exception_rows": 7,
+  "scope": "Char and String replacements, saved/inferred functions, UTF-16 and evaluation order",
+  "limitations": "Independent bound-method equality, CLR string reference identity/reuse and additional unary/count-limited forms remain pending"
+}

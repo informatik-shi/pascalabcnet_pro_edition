@@ -94,6 +94,7 @@ add_library(abc_core
     src/file_operations.cpp
     src/text_file.cpp
     src/stdlib_text.cpp
+    src/string_replace.cpp
     src/string_arrays.cpp
     src/school.cpp
     src/school_text.cpp
@@ -542,6 +543,18 @@ if(BUILD_TESTING)
         "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
         -DABC_FIXTURE_NAME=graph3d-spatial-compat -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdlib.cmake")
     foreach(profile type-output type-output-files type-output-width)
+        string(REPLACE "-" "_" test_name "${profile}")
+        add_test(NAME ${test_name}_compatibility COMMAND ${CMAKE_COMMAND}
+            "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+            -DABC_FIXTURE_NAME=${profile}-compat -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdlib.cmake")
+    endforeach()
+    add_executable(abc_string_replace_tests tests/string_replace_tests.cpp)
+    target_link_libraries(abc_string_replace_tests PRIVATE abc_core)
+    if(MSVC)
+        target_compile_options(abc_string_replace_tests PRIVATE /utf-8)
+    endif()
+    add_test(NAME string_replace_methods COMMAND abc_string_replace_tests)
+    foreach(profile string-replace string-replace-values string-replace-utf16 string-replace-order)
         string(REPLACE "-" "_" test_name "${profile}")
         add_test(NAME ${test_name}_compatibility COMMAND ${CMAKE_COMMAND}
             "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"

@@ -1,0 +1,8 @@
+not_char: Compile errors:
+[1,13] not_char.pas: No overloaded function Replace with same number of parameters
+too_many: Compile errors:
+[1,13] too_many.pas: No overloaded function Replace with same number of parameters
+wrong_parameter: Compile errors:
+[1,55] wrong_parameter.pas: Incompatible types: 'string' and 'Func<integer,integer,string>'
+wrong_result: Compile errors:
+[1,54] wrong_result.pas: Incompatible types: 'string' and 'Func<string,string,integer>'

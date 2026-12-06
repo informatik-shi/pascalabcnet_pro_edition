@@ -33,6 +33,7 @@
 #include "timing.hpp"
 #include "cp1251.hpp"
 #include "floating_parse.hpp"
+#include "string_replace.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -535,6 +536,9 @@ std::span<const Signature> signatures() {
         add("$metrics_names_size",{Type::integer,Type::integer},Type::unit,Function::metrics_argument);
         add("$graph2d_angle",{Type::real,Type::real},Type::real,Function::graph_wpf,"graphwpf");
         add("$graph2d_parse_coordinate",{Type::string,Type::integer},Type::real,Function::graph_wpf,"graphwpf");
+        add("$string_replace",{Type::string,Type::string,Type::string},Type::string,Function::string_replace);
+        add("$string_replace",{Type::string,Type::character,Type::character},Type::string,Function::string_replace);
+        add("$string_replace_target",{Type::string},Type::string,Function::string_replace);
         return entries;
     }();
     return catalog;
@@ -1013,6 +1017,7 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
         }
     }
     if (function>=Function::school_bin && function<=Function::school_tan_degrees) return invoke_school(function,arguments,location,context.options,context.school);
+    if(function==Function::string_replace)return replace_framework_string(arguments,location,context.options);
     if (function==Function::string_lower || function==Function::string_upper) {
         if (std::holds_alternative<NilString>(value)) throw runtime_error(RuntimeError::nil_reference,location);
         const auto& text=string_text(value); std::u16string result; result.reserve(text.size()); std::size_t work=0;
