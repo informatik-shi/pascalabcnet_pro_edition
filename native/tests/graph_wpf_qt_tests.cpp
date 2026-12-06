@@ -209,6 +209,27 @@ bool graph3d_object_images(const QTemporaryDir& directory,const QByteArray& outp
     return match;
 }
 
+bool graph3d_cones_image(const QTemporaryDir& directory,const QByteArray& output){
+    if(output!="2.1|0.65|False|0|0.36\n"){
+        std::cerr<<"Graph3D conical properties differ\n"<<output.constData();
+        return false;
+    }
+    const QImage image(directory.filePath("graph3d-cones.png"));
+    if(image.size()!=QSize(640,480)){
+        std::cerr<<"Graph3D cone image has incorrect dimensions\n";
+        return false;
+    }
+    const auto sample=[&](int x,int y,int red,int green,int blue){
+        const auto color=image.pixelColor(x,y);
+        return std::abs(color.red()-red)<=2 && std::abs(color.green()-green)<=2 &&
+            std::abs(color.blue()-blue)<=2;
+    };
+    const bool match=sample(216,155,41,51,54) && sample(217,212,67,57,1) && sample(307,286,11,43,11) &&
+        sample(434,211,73,108,172) && sample(425,306,31,46,72) && image.pixelColor(10,10)==QColor(Qt::white);
+    if(!match)std::cerr<<"Graph3D cone surface, cap or interior material differs\n";
+    return match;
+}
+
 bool plot_wpf_image(const QTemporaryDir& directory,const QByteArray& output){
     if(output!=QStringLiteral("Линейный график|4|4\n").toUtf8()){
         std::cerr<<"PlotWPF title or range differs\n"<<output.constData();
@@ -324,11 +345,12 @@ int main(int argc,char** argv){
     const bool bitmap=args.size()==4 && args[3]=="bitmap";
     const bool graph3d=args.size()==4 && (args[3]=="cube3d" || args[3]=="boxes3d" || args[3]=="spheres3d");
     const bool object3d=args.size()==4 && args[3]=="object3d";
+    const bool cones3d=args.size()==4 && args[3]=="cones3d";
     const bool plot=args.size()==4 && args[3]=="plot";
     const bool markers=args.size()==4 && args[3]=="markers";
     const bool plot_series=args.size()==4 && args[3]=="plot-series";
     const bool plot_grid=args.size()==4 && args[3]=="plot-grid";
-    if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d && !object3d &&
+    if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d && !object3d && !cones3d &&
         !plot && !markers && !plot_series && !plot_grid)
         return 1;
     QTemporaryDir directory;
@@ -358,6 +380,8 @@ int main(int argc,char** argv){
     if(bitmap)return loaded_image(directory) ? 0 : 1;
     if(object3d)
         return graph3d_object_images(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
+    if(cones3d)
+        return graph3d_cones_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(plot)
         return plot_wpf_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(markers)

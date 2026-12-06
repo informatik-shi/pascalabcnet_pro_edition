@@ -135,11 +135,17 @@ std::span<const Signature> signatures() {
         for(const auto name:{"$graph3d_add_box","$graph3d_add_ellipsoid"})
             add(name,{Type::real,Type::real,Type::real,Type::real,Type::real,Type::real,Type::int64},
                 Type::int64,Function::graph_wpf,"graph3d");
+        add("$graph3d_add_cone",{Type::real,Type::real,Type::real,Type::real,Type::real,Type::real,Type::boolean,Type::int64},
+            Type::int64,Function::graph_wpf,"graph3d");
         add("$graph3d_solid_position",{Type::int64,Type::integer},Type::real,Function::graph_wpf,"graph3d");
         add("$graph3d_solid_visible",{Type::int64},Type::boolean,Function::graph_wpf,"graph3d");
         add("$graph3d_move_solid",{Type::int64,Type::real,Type::real,Type::real,Type::boolean},
             Type::unit,Function::graph_wpf,"graph3d");
         add("$graph3d_show_solid",{Type::int64,Type::boolean},Type::unit,Function::graph_wpf,"graph3d");
+        add("$graph3d_cone_measure",{Type::int64,Type::integer},Type::real,Function::graph_wpf,"graph3d");
+        add("$graph3d_set_cone_measure",{Type::int64,Type::integer,Type::real},Type::unit,Function::graph_wpf,"graph3d");
+        add("$graph3d_top_cap",{Type::int64},Type::boolean,Function::graph_wpf,"graph3d");
+        add("$graph3d_set_top_cap",{Type::int64,Type::boolean},Type::unit,Function::graph_wpf,"graph3d");
         add("$plot_title",{Type::int64,Type::string},Type::unit,Function::graph_wpf,"plotwpf");
         add("$plot_range",{Type::int64,Type::real,Type::real,Type::real,Type::real},Type::unit,Function::graph_wpf,"plotwpf");
         add("$plot_series_ref",{Type::int64,Type::integer},Type::unit,Function::graph_wpf,"plotwpf");

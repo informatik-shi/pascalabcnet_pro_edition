@@ -158,23 +158,33 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
         command.argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[0]));
         options.graph(command,location);
         state.background_3d=command.argb;
-    }else if(name=="$graph3d_add_box" || name=="$graph3d_add_ellipsoid"){
+    }else if(name=="$graph3d_add_box" || name=="$graph3d_add_ellipsoid" || name=="$graph3d_add_cone"){
         const auto center=vector(0),size=vector(3);
         if(size.x<0 || size.y<0 || size.z<0)
             throw Error("E_RANGE",location,"Graph3D solid dimensions must be nonnegative",
                 "Размеры фигуры Graph3D должны быть неотрицательными");
-        const auto color=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[6]));
+        const bool cone=name=="$graph3d_add_cone";
+        const auto color=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[cone ? 7 : 6]));
         const bool ellipsoid=name=="$graph3d_add_ellipsoid";
-        const auto shape=ellipsoid ? GraphSolid3D::Kind::ellipsoid : GraphSolid3D::Kind::box;
-        GraphCommand command{ellipsoid ? Kind::ellipsoid_3d : Kind::box_3d};
-        if(ellipsoid)command.ellipsoid={center,size,color};
+        const auto shape=cone ? GraphSolid3D::Kind::truncated_cone :
+            ellipsoid ? GraphSolid3D::Kind::ellipsoid : GraphSolid3D::Kind::box;
+        const auto command_kind=cone ? Kind::truncated_cone_3d : ellipsoid ? Kind::ellipsoid_3d : Kind::box_3d;
+        GraphCommand command{command_kind};
+        GraphSolid3D solid{shape,center,size,color};
+        if(cone){
+            solid.dimensions={};
+            solid.cone={size.x,size.y,size.z,std::get<bool>(arguments[6])};
+            command.solid=solid;
+        }else if(ellipsoid)command.ellipsoid={center,size,color};
         else command.box={center,size,color};
-        state.solids.push_back({shape,center,size,color});
+        state.solids.push_back(solid);
         try { options.graph(command,location); }
         catch(...) { state.solids.pop_back(); throw; }
         return static_cast<std::int64_t>(state.solids.size());
     }else if(name=="$graph3d_solid_position" || name=="$graph3d_solid_visible" ||
-        name=="$graph3d_move_solid" || name=="$graph3d_show_solid"){
+        name=="$graph3d_move_solid" || name=="$graph3d_show_solid" ||
+        name=="$graph3d_cone_measure" || name=="$graph3d_set_cone_measure" ||
+        name=="$graph3d_top_cap" || name=="$graph3d_set_top_cap"){
         const auto id=std::get<std::int64_t>(arguments[0]);
         if(id<=0 || static_cast<std::uint64_t>(id)>state.solids.size())
             throw Error("E_RANGE",location,"Invalid Graph3D object","Недопустимый объект Graph3D");
@@ -193,7 +203,7 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
         command.solid_index=index;
         command.solid=current;
         if(name=="$graph3d_show_solid")command.solid.visible=std::get<bool>(arguments[1]);
-        else{
+        else if(name=="$graph3d_move_solid"){
             auto position=vector(1);
             if(std::get<bool>(arguments[4])){
                 position={
@@ -202,6 +212,28 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
                     finite_coordinate(current.center.z+position.z,location)};
             }
             command.solid.center=position;
+        }else{
+            if(current.kind!=GraphSolid3D::Kind::truncated_cone)
+                throw Error("E_TYPE",location,"Graph3D object has no conical profile","У объекта Graph3D нет профиля конуса");
+            auto& cone=command.solid.cone;
+            if(name=="$graph3d_top_cap")return cone.top_cap;
+            if(name=="$graph3d_set_top_cap")cone.top_cap=std::get<bool>(arguments[1]);
+            else{
+                const auto field=static_cast<GraphConeMeasure>(std::get<std::int32_t>(arguments[1]));
+                double* measure=nullptr;
+                switch(field){
+                case GraphConeMeasure::height:measure=&cone.height;break;
+                case GraphConeMeasure::base_radius:case GraphConeMeasure::radius:measure=&cone.base_radius;break;
+                case GraphConeMeasure::top_radius:measure=&cone.top_radius;break;
+                }
+                if(!measure)throw Error("E_RANGE",location,"Invalid Graph3D conical dimension","Неизвестный размер конуса Graph3D");
+                if(name=="$graph3d_cone_measure")return *measure;
+                const auto value=finite_coordinate(std::get<double>(arguments[2]),location);
+                if(value<0)throw Error("E_RANGE",location,"Graph3D conical dimensions must be nonnegative",
+                    "Размеры конуса Graph3D должны быть неотрицательными");
+                *measure=value;
+                if(field==GraphConeMeasure::radius)cone.top_radius=value;
+            }
         }
         options.graph(command,location);
         current=command.solid;

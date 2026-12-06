@@ -1,5 +1,6 @@
 #include "graph_binding.hpp"
 #include "native_class_builder.hpp"
+#include "abc/graph_command.hpp"
 
 namespace abc {
 
@@ -329,21 +330,26 @@ std::size_t add_graph_material_factory(hir::Module& module, Type type, SourceLoc
 }
 
 std::size_t add_graph_solid_constructor(hir::Module& module, Type type, SourceLocation at) {
-    if(module.routines.size()>=256 || module.locals.size()+8>4096)
+    const auto& name=module.types[static_cast<std::size_t>(type)-64].name;
+    const bool ellipsoid=name=="$graph3d_sphere" || name=="$graph3d_ellipsoid";
+    const bool cone=name=="$graph3d_cylinder" || name=="$graph3d_truncated_cone";
+    if(module.routines.size()>=256 || module.locals.size()+(cone ? 9 : 8)>4096)
         throw Error("E_LIMIT",at,"Graph3D solid constructor limit exceeded");
     NativeClassBuilder builder{module,at,type,Type::int64,Type::invalid,0,0};
     builder.prefix="graph3d";
-    auto constructor=builder.routine(module.types[static_cast<std::size_t>(type)-64].name,Type::unit,
-        {{Type::real,"x"},{Type::real,"y"},{Type::real,"z"},{Type::real,"length"},
-         {Type::real,"width"},{Type::real,"height"},{Type::int64,"argb"}});
+    std::vector<std::pair<Type,std::string>> parameters{
+        {Type::real,"x"},{Type::real,"y"},{Type::real,"z"},{Type::real,"length"},
+        {Type::real,"width"},{Type::real,"height"}};
+    if(cone)parameters.emplace_back(Type::boolean,"topcap");
+    parameters.emplace_back(Type::int64,"argb");
+    auto constructor=builder.routine(name,Type::unit,std::move(parameters));
     constructor.signature.constructor=true;
     std::vector<NativeExpr> args;
     for(std::size_t n=1;n<constructor.signature.parameters.size();++n)
         args.push_back(builder.read(constructor.signature.parameters[n].local));
-    const auto& name=module.types[static_cast<std::size_t>(type)-64].name;
-    const bool ellipsoid=name=="$graph3d_sphere" || name=="$graph3d_ellipsoid";
+    const auto builtin=cone ? "$graph3d_add_cone" : ellipsoid ? "$graph3d_add_ellipsoid" : "$graph3d_add_box";
     constructor.body.statements.push_back(builder.assign(builder.data(constructor.signature.parameters[0].local),builder.builtin(
-        ellipsoid ? "$graph3d_add_ellipsoid" : "$graph3d_add_box",std::move(args))));
+        builtin,std::move(args))));
     return builder.add(std::move(constructor));
 }
 
@@ -418,6 +424,43 @@ PropertyMetadata add_graph_visibility(hir::Module& module,Type owner,SourceLocat
     write.body.statements.push_back(builder.call(builder.builtin("$graph3d_show_solid",std::move(set_args))));
     const auto setter=builder.add(std::move(write));
     return {owner,"visible",Type::boolean,getter,setter,{},MemberAccess::public_member,false,"Visible"};
+}
+
+std::vector<PropertyMetadata> make_graph_cone_properties(hir::Module& module,Type owner,bool cylinder,SourceLocation at){
+    const auto count=cylinder ? 1U : 4U;
+    if(module.routines.size()+2*count>256 || module.locals.size()+4*count>4096)
+        throw Error("E_LIMIT",at,"Graph3D conical member limit exceeded");
+    NativeClassBuilder builder{module,at,owner,Type::int64,Type::invalid,0,0};
+    builder.prefix=cylinder ? "graph3d.cylinder" : "graph3d.truncated_cone";
+    std::vector<PropertyMetadata> properties;
+    const auto property=[&](std::string name,std::string display,std::optional<GraphConeMeasure> measure={}){
+        const auto type=measure ? Type::real : Type::boolean;
+        const auto arguments=[&](const hir::RoutineBody& routine){
+            std::vector<NativeExpr> args;
+            args.push_back(builder.data(routine.signature.parameters[0].local));
+            if(measure)args.push_back(builder.integer(static_cast<std::int32_t>(*measure)));
+            return args;
+        };
+        auto getter=builder.routine(name+".get",type,{});
+        getter.body.statements.push_back(builder.returned(builder.builtin(
+            measure ? "$graph3d_cone_measure" : "$graph3d_top_cap",arguments(getter))));
+        const auto read=builder.add(std::move(getter));
+        auto setter=builder.routine(name+".set",Type::unit,{{type,"value"}});
+        auto update=arguments(setter);
+        update.push_back(builder.read(setter.signature.parameters[1].local));
+        setter.body.statements.push_back(builder.call(builder.builtin(
+            measure ? "$graph3d_set_cone_measure" : "$graph3d_set_top_cap",std::move(update))));
+        const auto write=builder.add(std::move(setter));
+        properties.push_back({owner,std::move(name),type,read,write,{},MemberAccess::public_member,false,std::move(display)});
+    };
+    if(cylinder)property("radius","Radius",GraphConeMeasure::radius);
+    else{
+        property("height","Height",GraphConeMeasure::height);
+        property("baseradius","BaseRadius",GraphConeMeasure::base_radius);
+        property("topradius","TopRadius",GraphConeMeasure::top_radius);
+        property("topcap","Topcap");
+    }
+    return properties;
 }
 
 std::size_t add_graph_color_packer(hir::Module& module, Type color, SourceLocation at) {

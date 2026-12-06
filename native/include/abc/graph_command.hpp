@@ -28,12 +28,19 @@ struct GraphBox3D {
     std::uint32_t argb=0xff000000;
 };
 
+struct GraphConeProfile {
+    double height=0,base_radius=0,top_radius=0;
+    bool top_cap=true;
+};
+enum class GraphConeMeasure { height,base_radius,top_radius,radius };
+
 struct GraphSolid3D {
-    enum class Kind { box, ellipsoid };
+    enum class Kind { box, ellipsoid, truncated_cone };
     Kind kind=Kind::box;
     GraphVector3 center,dimensions;
     std::uint32_t argb=0xff000000;
     bool visible=true;
+    GraphConeProfile cone;
 };
 
 enum class GraphMarker { none, circle, box, triangle, diamond, cross };
@@ -44,7 +51,7 @@ struct GraphCommand {
     enum class Kind { line, rectangle, ellipse, clear, resize, caption, save, close, turtle, arc, sector, polyline, polygon, image,
         camera_3d, background_3d, box_3d, ellipsoid_3d, hide_guides_3d, save_3d, update_solid_3d,
         plot_create, plot_title, plot_range, plot_line, plot_markers, plot_change, plot_color, plot_thickness, plot_marker,
-        plot_grid_create, plot_grid_resize };
+        plot_grid_create, plot_grid_resize, truncated_cone_3d };
     Kind kind;
     double x=0, y=0, a=0, b=0;
     std::uint32_t argb=0xff000000;

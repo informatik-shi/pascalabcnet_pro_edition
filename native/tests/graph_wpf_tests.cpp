@@ -191,6 +191,38 @@ bool reports_missing_host(){
     return false;
 }
 
+bool graph3d_cone_properties(){
+    const auto program=abc::compile(R"(
+uses Graph3D;
+begin
+  var cylinder:=Cylinder(P3D(0,0,0),1.5,0.6,False,DiffuseMaterial(Colors.Gold));
+  var tapered: TruncatedConeT:=cylinder;
+  cylinder.Radius:=0.75;
+  tapered.Height:=2;
+  tapered.Topcap:=True;
+  Writeln(cylinder.Height,'|',tapered.BaseRadius,'|',tapered.TopRadius,'|',cylinder.Topcap);
+end.
+)");
+    using Kind=abc::GraphCommand::Kind;
+    std::vector<Kind> operations;
+    std::vector<abc::GraphConeProfile> cones;
+    bool correct=true;
+    abc::ExecutionOptions options;
+    options.graph=[&](const abc::GraphCommand& command,abc::SourceLocation){
+        operations.push_back(command.kind);
+        correct &= command.solid.kind==abc::GraphSolid3D::Kind::truncated_cone &&
+            command.solid_index==0 && command.solid.argb==0xffffd700U;
+        cones.push_back(command.solid.cone);
+    };
+    std::istringstream input;
+    std::ostringstream output;
+    if(abc::execute(program,input,output,options)!=0 || !correct || output.str()!="2|0.75|0.75|True\n" ||
+        operations!=std::vector{Kind::truncated_cone_3d,Kind::update_solid_3d,Kind::update_solid_3d,Kind::update_solid_3d})
+        return false;
+    return cones[0].height==1.5 && cones[0].base_radius==0.6 && cones[0].top_radius==0.6 && !cones[0].top_cap &&
+        cones[1].base_radius==0.75 && cones[1].top_radius==0.75 && cones[2].height==2 && !cones[2].top_cap && cones[3].top_cap;
+}
+
 bool plot_wpf_series(){
     const auto program=abc::compile(R"(
 uses PlotWPF;
@@ -366,7 +398,8 @@ end.
 int main(){
     try {
         if(run_graph() && reset_turtle_state() && reset_window_state() && graph3d_scene_commands()
-            && plot_wpf_series() && plot_wpf_series_updates() && reports_missing_host() && rejects_invalid_paths()
+            && graph3d_cone_properties() && plot_wpf_series() && plot_wpf_series_updates() &&
+            reports_missing_host() && rejects_invalid_paths()
             && rejects_invalid_plot_series() && plot_wpf_grid_commands())return 0;
         std::cerr<<"GraphWPF command, color or diagnostic differs\n";
     } catch(const abc::Error& e){

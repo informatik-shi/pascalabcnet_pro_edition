@@ -176,6 +176,10 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
         solids_.push_back({GraphSolid3D::Kind::ellipsoid,command.ellipsoid.center,
             command.ellipsoid.radii,command.ellipsoid.argb});
         return;
+    case Kind::truncated_cone_3d:
+        activate_scene(location);
+        solids_.push_back(command.solid);
+        return;
     case Kind::update_solid_3d:
         solids_.at(command.solid_index)=command.solid;
         return;

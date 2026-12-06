@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <utility>
 #include <numbers>
 #include <stdexcept>
@@ -113,6 +114,34 @@ constexpr Face faces[]{
     {{4,5,6,7},{0,0,1}},{{0,3,2,1},{0,0,-1}},
 };
 
+struct ScreenBounds { int x0=0,x1=0,y0=0,y1=0; };
+
+ScreenBounds screen_bounds(const Canvas& canvas,const Camera& camera,Vector forward,Vector right,Vector up,
+    double focal,Vector center,Vector extents){
+    double xmin=canvas.width,xmax=0,ymin=canvas.height,ymax=0;
+    bool clipped=false,visible=false;
+    for(const auto corner:corners){
+        const auto world=center+Vector{corner.x*extents.x,corner.y*extents.y,corner.z*extents.z};
+        const auto offset=world-camera.position;
+        const auto z=dot(offset,forward);
+        if(z<near_plane){clipped=true;continue;}
+        visible=true;
+        const auto x=canvas.width*0.5+focal*dot(offset,right)/z;
+        const auto y=canvas.height*0.5-focal*dot(offset,up)/z;
+        xmin=std::min(xmin,x);
+        xmax=std::max(xmax,x);
+        ymin=std::min(ymin,y);
+        ymax=std::max(ymax,y);
+    }
+    if(!visible)return {};
+    if(clipped)return {0,canvas.width,0,canvas.height};
+    return {
+        static_cast<int>(std::clamp(std::floor(xmin),0.0,double(canvas.width))),
+        static_cast<int>(std::clamp(std::ceil(xmax),0.0,double(canvas.width))),
+        static_cast<int>(std::clamp(std::floor(ymin),0.0,double(canvas.height))),
+        static_cast<int>(std::clamp(std::ceil(ymax),0.0,double(canvas.height)))};
+}
+
 void raster_ellipsoid(Canvas& canvas,const Camera& camera,Vector forward,Vector right,Vector up,
     double focal,const GraphSolid3D& shape){
     const auto radii=shape.dimensions;
@@ -125,27 +154,7 @@ void raster_ellipsoid(Canvas& canvas,const Camera& camera,Vector forward,Vector 
     const auto origin=to_unit(camera.position-shape.center);
     const auto c=dot(origin,origin)-1;
     if(!std::isfinite(c))return;
-
-    double xmin=canvas.width,xmax=0,ymin=canvas.height,ymax=0;
-    bool clipped=false,visible=false;
-    for(const auto corner:corners){
-        const auto world=shape.center+Vector{corner.x*radii.x,corner.y*radii.y,corner.z*radii.z};
-        const auto offset=world-camera.position;
-        const auto z=dot(offset,forward);
-        if(z<near_plane){clipped=true;continue;}
-        visible=true;
-        const auto x=canvas.width*0.5+focal*dot(offset,right)/z;
-        const auto y=canvas.height*0.5-focal*dot(offset,up)/z;
-        xmin=std::min(xmin,x);
-        xmax=std::max(xmax,x);
-        ymin=std::min(ymin,y);
-        ymax=std::max(ymax,y);
-    }
-    if(!visible)return;
-    const auto x0=clipped ? 0 : static_cast<int>(std::clamp(std::floor(xmin),0.0,double(canvas.width)));
-    const auto x1=clipped ? canvas.width : static_cast<int>(std::clamp(std::ceil(xmax),0.0,double(canvas.width)));
-    const auto y0=clipped ? 0 : static_cast<int>(std::clamp(std::floor(ymin),0.0,double(canvas.height)));
-    const auto y1=clipped ? canvas.height : static_cast<int>(std::clamp(std::ceil(ymax),0.0,double(canvas.height)));
+    const auto [x0,x1,y0,y1]=screen_bounds(canvas,camera,forward,right,up,focal,shape.center,radii);
     for(int y=y0;y<y1;++y){
         const auto row_ray=forward+up*((canvas.height*0.5-y-0.5)/focal);
         for(int x=x0;x<x1;++x){
@@ -166,6 +175,65 @@ void raster_ellipsoid(Canvas& canvas,const Camera& camera,Vector forward,Vector 
             if(!(length>0) || !std::isfinite(length))continue;
             canvas.depths[index]=depth;
             canvas.pixels[index]=lit_color(shape.argb,normal*(1/length));
+        }
+    }
+}
+
+void raster_truncated_cone(Canvas& canvas,const Camera& camera,Vector forward,Vector right,Vector up,
+    double focal,const GraphSolid3D& shape){
+    const auto [height,base,top,top_cap]=shape.cone;
+    if(height<=0 || (base<=0 && top<=0))return;
+    const auto slope=(top-base)/height;
+    const auto radius=std::max(base,top);
+    const auto [x0,x1,y0,y1]=screen_bounds(canvas,camera,forward,right,up,focal,
+        shape.center+Vector{0,0,height/2},{radius,radius,height/2});
+    const auto origin=camera.position-shape.center;
+    const auto radius_at_origin=base+slope*origin.z;
+    const auto c=origin.x*origin.x+origin.y*origin.y-radius_at_origin*radius_at_origin;
+    constexpr std::uint32_t inside_material=0xffadd8e6;
+    for(int y=y0;y<y1;++y){
+        const auto row_ray=forward+up*((canvas.height*0.5-y-0.5)/focal);
+        for(int x=x0;x<x1;++x){
+            const auto ray=row_ray+right*((x+0.5-canvas.width*0.5)/focal);
+            auto depth=std::numeric_limits<double>::infinity();
+            Vector normal{};
+            const auto side=[&](double candidate){
+                if(candidate<near_plane || !(candidate<depth))return;
+                const auto point=origin+ray*candidate;
+                if(point.z<0 || point.z>height)return;
+                const auto local_radius=base+slope*point.z;
+                normal={point.x,point.y,-slope*local_radius};
+                depth=candidate;
+            };
+            const auto growth=slope*ray.z;
+            const auto a=ray.x*ray.x+ray.y*ray.y-growth*growth;
+            const auto b=origin.x*ray.x+origin.y*ray.y-radius_at_origin*growth;
+            const auto discriminant=b*b-a*c;
+            if(a!=0 && discriminant>=0){
+                const auto root=std::sqrt(discriminant);
+                side((-b-root)/a);
+                side((-b+root)/a);
+            }else if(a==0 && b!=0)side(-c/(2*b));
+            const auto cap=[&](double height_at_cap,double cap_radius,double z_normal){
+                if(ray.z==0 || cap_radius<=0)return;
+                const auto candidate=(height_at_cap-origin.z)/ray.z;
+                if(candidate<near_plane || !(candidate<depth))return;
+                const auto point=origin+ray*candidate;
+                if(std::hypot(point.x,point.y)>cap_radius)return;
+                normal={0,0,z_normal};
+                depth=candidate;
+            };
+            cap(0,base,-1);
+            if(top_cap)cap(height,top,1);
+            if(!std::isfinite(depth))continue;
+            const auto position=static_cast<std::size_t>(y)*canvas.width+x;
+            const auto inverse_depth=static_cast<float>(1/depth);
+            if(inverse_depth<=canvas.depths[position])continue;
+            const auto length=std::hypot(normal.x,normal.y,normal.z);
+            if(!(length>0) || !std::isfinite(length))continue;
+            const auto back=dot(normal,ray)>0;
+            canvas.depths[position]=inverse_depth;
+            canvas.pixels[position]=lit_color(back ? inside_material : shape.argb,normal*((back ? -1 : 1)/length));
         }
     }
 }
@@ -191,6 +259,10 @@ std::vector<std::uint32_t> render_scene(int width,int height,const Camera& camer
         if(!solid.visible)continue;
         if(solid.kind==GraphSolid3D::Kind::ellipsoid){
             raster_ellipsoid(canvas,camera,forward,right,up,focal,solid);
+            continue;
+        }
+        if(solid.kind==GraphSolid3D::Kind::truncated_cone){
+            raster_truncated_cone(canvas,camera,forward,right,up,focal,solid);
             continue;
         }
         std::array<Vector,8> world{},view{};

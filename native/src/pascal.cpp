@@ -1727,6 +1727,8 @@ public:
         if(plot_chart_types_[0])prepare_plot_chart_binding({});
         if(plot_grid_type_)prepare_plot_grid_binding({});
         if(graph_object_type_)prepare_graph_object_binding({});
+        prepare_graph_cone_binding(GraphSolid::truncated_cone,{});
+        prepare_graph_cone_binding(GraphSolid::cylinder,{});
         if(vector_type_)prepare_vector_binding({});
         if(matrix_type_)prepare_matrix_binding({});
         if(confusion_type_)prepare_confusion_binding({});
@@ -3479,7 +3481,7 @@ private:
         return *graph_material_type_;
     }
 
-    enum class GraphSolid { cube,box,sphere,ellipsoid };
+    enum class GraphSolid { cube,box,sphere,ellipsoid,truncated_cone,cylinder };
 
     void prepare_graph_object_binding(SourceLocation location){
         if(!source_signatures_ready_)return;
@@ -3524,13 +3526,30 @@ private:
         return *slot;
     }
 
+    void prepare_graph_cone_binding(GraphSolid kind,SourceLocation location){
+        const auto type=graph_solid_types_[static_cast<std::size_t>(kind)];
+        const bool cylinder=kind==GraphSolid::cylinder;
+        auto& ready=graph_cone_binding_ready_[cylinder ? 1 : 0];
+        if(!type || !source_signatures_ready_ || ready)return;
+        const auto first=module_.locals.size();
+        for(auto& property:make_graph_cone_properties(module_,*type,cylinder,location)){
+            class_properties_[property.owner][property.name]={
+                property.type,property.getter,property.setter,property.indices,property.default_indexer};
+            module_.instance_properties.push_back(std::move(property));
+        }
+        for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+        ready=true;
+    }
+
     Type graph_solid_type(GraphSolid kind,SourceLocation location){
-        constexpr std::string_view keys[]{"$graph3d_cube","$graph3d_box","$graph3d_sphere","$graph3d_ellipsoid"};
-        constexpr std::string_view names[]{"CubeT","BoxT","SphereT","EllipsoidT"};
+        constexpr std::string_view keys[]{"$graph3d_cube","$graph3d_box","$graph3d_sphere","$graph3d_ellipsoid",
+            "$graph3d_truncated_cone","$graph3d_cylinder"};
+        constexpr std::string_view names[]{"CubeT","BoxT","SphereT","EllipsoidT","TruncatedConeT","CylinderT"};
         const auto index=static_cast<std::size_t>(kind);
         auto& slot=graph_solid_types_[index];
         if(!slot){
-            const auto base=graph_object3d_type(true,location);
+            const auto base=kind==GraphSolid::cylinder ? graph_solid_type(GraphSolid::truncated_cone,location)
+                : graph_object3d_type(true,location);
             if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
             slot=static_cast<Type>(64+module_.types.size());
             TypeInfo shape{std::string(keys[index]),CompoundKind::object_class,Type::invalid,info(base,location).fields};
@@ -3538,6 +3557,7 @@ private:
             shape.key=base;
             module_.types.push_back(std::move(shape));
         }
+        if(kind==GraphSolid::truncated_cone || kind==GraphSolid::cylinder)prepare_graph_cone_binding(kind,location);
         return *slot;
     }
 
@@ -3553,9 +3573,8 @@ private:
         return graph_color_word(graph_color_call(std::move(channels),location),location);
     }
 
-    std::unique_ptr<hir::Expr> graph_material_word(const SyntaxExpr& source,SourceLocation location){
+    std::unique_ptr<hir::Expr> graph_material_word(std::unique_ptr<hir::Expr> value,SourceLocation location){
         const auto material=graph_material_type(location);
-        auto value=expression(source,material);
         if(value->type==Type::nil)return graph_random_word(location);
         auto field=std::make_unique<hir::Expr>();
         field->kind=hir::ExprKind::field;field->type=Type::int64;field->location=location;field->local=0;
@@ -3656,16 +3675,20 @@ private:
         if(name=="box")solid=GraphSolid::box;
         if(name=="sphere")solid=GraphSolid::sphere;
         if(name=="ellipsoid")solid=GraphSolid::ellipsoid;
+        if(name=="cone" || name=="truncatedcone")solid=GraphSolid::truncated_cone;
+        if(name=="cylinder")solid=GraphSolid::cylinder;
         if(!solid)return {};
         const auto count=source.arguments.size();
-        if(!count || count>7 || !source.type_arguments.empty())invalid();
+        if(!count || count>8 || !source.type_arguments.empty())invalid();
         auto first=expression(*source.arguments.front(),Type::real);
         const bool point=is_spatial(first->type,SpatialType::point);
         const bool equal_axes=*solid==GraphSolid::cube || *solid==GraphSolid::sphere;
         const bool size=point && *solid==GraphSolid::box;
+        const bool cylinder=*solid==GraphSolid::cylinder,cone=name=="cone";
+        const bool conical=cylinder || *solid==GraphSolid::truncated_cone;
         const std::size_t coordinate_count=point ? 1 : 3;
-        const std::size_t required=coordinate_count+(equal_axes || size ? 1 : 3);
-        if(count!=required && count!=required+1)invalid();
+        const std::size_t required=coordinate_count+(equal_axes || size ? 1 : cylinder || cone ? 2 : 3);
+        if(count<required || count>required+(conical && !cone ? 2 : 1))invalid();
 
         result->kind=hir::ExprKind::class_construct;
         result->type=graph_solid_type(*solid,location);
@@ -3691,15 +3714,27 @@ private:
             for(std::size_t n=coordinate_count;n<required;++n)
                 result->arguments.push_back(convert(expression(*source.arguments[n],Type::real),Type::real));
         }
-        if(equal_axes){
+        if(equal_axes || cylinder){
             auto length=cache_argument(std::move(result->arguments.back()));
             const auto slot=length->local;
             result->arguments.back()=std::move(length);
             result->arguments.push_back(cached_read(slot,location));
-            result->arguments.push_back(cached_read(slot,location));
+            if(equal_axes)result->arguments.push_back(cached_read(slot,location));
         }
-        result->arguments.push_back(count>required ? graph_material_word(*source.arguments.back(),location)
-            : graph_random_word(location));
+        if(cone)result->arguments.push_back(graph_literal(Type::real,0.0,location));
+        std::size_t next=required;
+        std::unique_ptr<hir::Expr> material;
+        if(next<count)material=expression(*source.arguments[next++],graph_material_type(location));
+        if(conical){
+            auto cap=graph_literal(Type::boolean,true,location);
+            if(!cone && material && material->type==Type::boolean){
+                cap=std::move(material);
+                if(next<count)material=expression(*source.arguments[next++],graph_material_type(location));
+            }
+            result->arguments.push_back(std::move(cap));
+        }
+        if(next!=count)invalid();
+        result->arguments.push_back(material ? graph_material_word(std::move(material),location) : graph_random_word(location));
         return result;
     }
 
@@ -7266,6 +7301,8 @@ private:
             if(syntax.kind=="cubet")return graph_solid_type(GraphSolid::cube,syntax.token.location);
             if(syntax.kind=="spheret")return graph_solid_type(GraphSolid::sphere,syntax.token.location);
             if(syntax.kind=="ellipsoidt")return graph_solid_type(GraphSolid::ellipsoid,syntax.token.location);
+            if(syntax.kind=="truncatedconet")return graph_solid_type(GraphSolid::truncated_cone,syntax.token.location);
+            if(syntax.kind=="cylindert")return graph_solid_type(GraphSolid::cylinder,syntax.token.location);
             if(syntax.kind=="object3d")return graph_object3d_type(false,syntax.token.location);
             if(syntax.kind=="objectwithmaterial3d")return graph_object3d_type(true,syntax.token.location);
             if(syntax.kind=="gmaterial")return graph_material_type(syntax.token.location);
@@ -16165,8 +16202,9 @@ private:
     std::optional<Type> graph_object_type_,graph_material_object_type_;
     bool graph_object_binding_ready_=false,graph_visibility_ready_=false;
     std::optional<std::size_t> graph_material_factory_;
-    std::array<std::optional<Type>,4> graph_solid_types_{};
-    std::array<std::optional<std::size_t>,4> graph_solid_factories_{};
+    std::array<std::optional<Type>,6> graph_solid_types_{};
+    std::array<std::optional<std::size_t>,6> graph_solid_factories_{};
+    std::array<bool,2> graph_cone_binding_ready_{};
     std::optional<std::size_t> graph_color_factory_,graph_color_packer_,graph_point_factory_;
     std::array<std::optional<Type>,4> plot_chart_types_;
     std::optional<Type> plot_rect_type_,plot_marker_type_,plot_grid_type_;
