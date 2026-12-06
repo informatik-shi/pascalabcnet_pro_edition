@@ -607,6 +607,21 @@ int main(){
     error([]{(void)abc::compile("uses SF;begin var callback:()->integer:=SF.__InitModule__;end.");},"E_TYPE");
     error([]{(void)abc::compile("begin EncodeLabels(Arr('aa'));end.");},"E_NAME");
     error([]{(void)abc::compile("begin IntsToLabels(Arr(1));end.");},"E_NAME");
+    for(const auto call:{"ColumnSums","RowSums","ColumnMeans","RowMeans","ColumnVariances","RowVariances","ColumnStd","RowStd"}){
+        error([&]{run("uses LinearAlgebraML;begin var missing:Matrix;missing."+std::string(call)+";end.");},"E_NIL");
+        const auto program=abc::compile("uses LinearAlgebraML;begin var value:=new Matrix(100,100);Write('R');value."+std::string(call)+";end.");
+        for(bool cancelled:{false,true}){abc::ExecutionOptions options;options.instruction_limit=cancelled ? 10000 : 400;std::istringstream input;std::ostringstream output;std::size_t polls=0;if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=80;};error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","Matrix moment loops must retain cancellation and instruction limits after construction");}
+    }
+    for(const auto call:{"ColumnMeans","ColumnVariances","ColumnStd","RowMeans","RowVariances","RowStd"}){
+        try{run("uses LinearAlgebraML;begin var empty:=new Matrix(0,3);empty."+std::string(call)+";end.");check(false,"Expected empty Matrix moment failure");}
+        catch(const abc::Error& failure){check(failure.code=="E_ML" && std::string(failure.what())=="Matrix is empty" && failure.russian=="Матрица пуста","Empty Matrix moments must retain the exact bilingual source error");}
+    }
+    for(const auto call:{"RowMeans","RowVariances","RowStd"})error([&]{run("uses LinearAlgebraML;begin var empty:=new Matrix(2,0);empty."+std::string(call)+";end.");},"E_ML");
+    for(const auto statement:{"value.ColumnSums(1)","value.ColumnMeans(1)","value.ColumnVariances(1)","value.ColumnStd(1,2)","value.RowSums(1)","value.RowMeans(1)","value.RowVariances(1)","value.RowStd(1,2)"})
+        error([&]{(void)abc::compile("uses LinearAlgebraML;begin var value:=new Matrix(1,1);"+std::string(statement)+";end.");},"E_TYPE");
+    try{run("uses LinearAlgebraML;begin\nvar empty:=new Matrix(0,3);\nvar mean:()->Vector:=empty.ColumnMeans;\nmean();end.");check(false,"Expected saved Matrix moment failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_ML" && failure.location.line==4 && !failure.russian.empty(),"Saved Matrix moments must retain their current external source site");}
+
     error([]{run("uses LinearAlgebraML;begin Matrix.Identity(-1);end.");},"E_RANGE");
     error([]{run("uses LinearAlgebraML;begin Matrix.OuterProduct(nil,new Vector(1));end.");},"E_ARGUMENT");
     error([]{run("uses LinearAlgebraML;begin Matrix.OuterProduct(new Vector(1),nil);end.");},"E_ARGUMENT");

@@ -3,7 +3,7 @@
 namespace abc {
 ClassLibraryBinding make_matrix_binding(hir::Module& module,Type owner,MatrixLibraryTypes types,SourceLocation at){
     const auto [matrix,reals,vector,vectors,jagged_reals,jagged_integers,vector_constructor]=types;
-    if(module.routines.size()+39>256 || module.locals.size()+265>4096)throw Error("E_LIMIT",at,"Matrix binding resource limit exceeded","Превышен лимит ресурсов типа Matrix");
+    if(module.routines.size()+47>256 || module.locals.size()+337>4096)throw Error("E_LIMIT",at,"Matrix binding resource limit exceeded","Превышен лимит ресурсов типа Matrix");
     NativeClassBuilder b{module,at,owner,matrix,Type::invalid,0,0};b.prefix="matrix";ClassLibraryBinding result;result.owner=owner;
     using Expr=NativeExpr;
     const auto dimension=[&](Expr value,unsigned axis){auto count=b.node(hir::ExprKind::array_query,Type::integer);count->left=std::move(value);count->right=b.integer(static_cast<std::int32_t>(axis));count->local=static_cast<unsigned>(ArrayQuery::length);return count;};
@@ -126,6 +126,38 @@ ClassLibraryBinding make_matrix_binding(hir::Module& module,Type owner,MatrixLib
         }
         auto created=b.node(hir::ExprKind::class_construct,owner);created->local=result.constructors[mode==1 ? 2 : 1];created->arguments.push_back(std::move(argument));routine.body.statements.push_back(b.returned(std::move(created)));result.conversions[input]=b.add(std::move(routine));
     }
+    // Closed scalar loops preserve the source accumulation order and reciprocal scaling.
+    for(bool column:{true,false})for(unsigned moment=0;moment<4;++moment){
+        const std::string prefix=column ? "column" : "row";
+        const std::string name=prefix+(moment==0 ? "sums" : moment==1 ? "means" : moment==2 ? "variances" : "std");
+        auto routine=b.routine(name,vector,{});
+        const auto receiver=routine.signature.parameters[0].local,output=b.local(routine,vector),axis=b.local(routine,Type::integer),term=b.local(routine,Type::integer);
+        const auto count=[&](){return dimension(b.data(receiver),column ? 0 : 1);};
+        const auto width=[&](){return dimension(b.data(receiver),column ? 1 : 0);};
+        const auto call_previous=[&](std::string suffix){auto value=b.node(hir::ExprKind::user_call,vector);value->local=result.methods.at(prefix+suffix);value->arguments.push_back(b.read(receiver));return value;};
+        if(moment==1 || moment==2){
+            std::vector<Expr> nonempty;nonempty.push_back(dimension(b.data(receiver),0));routine.body.statements.push_back(b.call(b.builtin("$matrix_nonempty_rows",std::move(nonempty))));
+            if(!column){std::vector<Expr> nonempty_columns;nonempty_columns.push_back(dimension(b.data(receiver),1));routine.body.statements.push_back(b.call(b.builtin("$matrix_nonempty_rows",std::move(nonempty_columns))));}
+        }
+        if(moment==0 || moment==2){
+            std::optional<std::size_t> means;
+            if(moment==2){means=b.local(routine,vector);routine.body.statements.push_back(b.assign(b.read(*means),call_previous("means")));}
+            auto created=b.node(hir::ExprKind::class_construct,vector);created->local=vector_constructor;created->arguments.push_back(width());routine.body.statements.push_back(b.assign(b.read(output),std::move(created)));routine.body.statements.push_back(b.assign(b.read(axis),b.integer(0)));
+            std::vector<hir::Stmt> terms;auto value=cell(b.data(receiver),b.read(column ? term : axis),b.read(column ? axis : term));
+            if(moment==2){const auto difference=b.local(routine,Type::real);terms.push_back(b.assign(b.read(difference),b.binary("-",std::move(value),b.index(vector_data(b.read(*means)),b.read(axis)),Type::real)));value=b.binary("*",b.read(difference),b.read(difference),Type::real);}
+            terms.push_back(b.assign(b.index(vector_data(b.read(output)),b.read(axis)),b.binary("+",b.index(vector_data(b.read(output)),b.read(axis)),std::move(value),Type::real)));terms.push_back(b.assign(b.read(term),b.binary("+",b.read(term),b.integer(1),Type::integer)));
+            std::vector<hir::Stmt> axes;axes.push_back(b.assign(b.read(term),b.integer(0)));axes.push_back(b.loop(term,count(),std::move(terms)));axes.push_back(b.assign(b.read(axis),b.binary("+",b.read(axis),b.integer(1),Type::integer)));routine.body.statements.push_back(b.loop(axis,width(),std::move(axes)));
+        }else routine.body.statements.push_back(b.assign(b.read(output),call_previous(moment==1 ? "sums" : "variances")));
+        if(moment>0){
+            std::optional<std::size_t> inverse;
+            if(moment<3){inverse=b.local(routine,Type::real);auto divisor=b.node(hir::ExprKind::convert,Type::real);divisor->left=count();routine.body.statements.push_back(b.assign(b.read(*inverse),b.binary("/",b.literal(Type::real,1.0),std::move(divisor),Type::real)));}
+            routine.body.statements.push_back(b.assign(b.read(axis),b.integer(0)));std::vector<hir::Stmt> scale;auto value=b.index(vector_data(b.read(output)),b.read(axis));
+            if(moment==3){std::vector<Expr> args;args.push_back(std::move(value));value=b.builtin("sqrt",std::move(args));}else value=b.binary("*",std::move(value),b.read(*inverse),Type::real);
+            scale.push_back(b.assign(b.index(vector_data(b.read(output)),b.read(axis)),std::move(value)));scale.push_back(b.assign(b.read(axis),b.binary("+",b.read(axis),b.integer(1),Type::integer)));routine.body.statements.push_back(b.loop(axis,width(),std::move(scale)));
+        }
+        routine.body.statements.push_back(b.returned(b.read(output)));result.methods[name]=b.add(std::move(routine));
+    }
+
     return result;
 }
 }

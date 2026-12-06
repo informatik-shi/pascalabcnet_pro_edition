@@ -1,0 +1,18 @@
+CM0|MLException|Матрица пуста
+CV0|MLException|Матрица пуста
+CS0|MLException|Матрица пуста
+RM0|MLException|Матрица пуста
+RM1|MLException|Матрица пуста
+RV0|MLException|Матрица пуста
+RV1|MLException|Матрица пуста
+RS0|MLException|Матрица пуста
+RS1|MLException|Матрица пуста
+CM0|MLException|Matrix is empty
+CV0|MLException|Matrix is empty
+CS0|MLException|Matrix is empty
+RM0|MLException|Matrix is empty
+RM1|MLException|Matrix is empty
+RV0|MLException|Matrix is empty
+RV1|MLException|Matrix is empty
+RS0|MLException|Matrix is empty
+RS1|MLException|Matrix is empty

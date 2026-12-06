@@ -1,0 +1,8 @@
+m.ColumnSums(1) : Compile errors: [1,53] matrix-moments-negative-reference.pas: Wrong number of function parameters
+m.ColumnMeans(1) : Compile errors: [1,53] matrix-moments-negative-reference.pas: Wrong number of function parameters
+m.ColumnVariances(1) : Compile errors: [1,53] matrix-moments-negative-reference.pas: Wrong number of function parameters
+m.ColumnStd(1,2) : Compile errors: [1,53] matrix-moments-negative-reference.pas: No overloaded function ColumnStd with same number of parameters
+m.RowSums(1) : Compile errors: [1,53] matrix-moments-negative-reference.pas: Wrong number of function parameters
+m.RowMeans(1) : Compile errors: [1,53] matrix-moments-negative-reference.pas: Wrong number of function parameters
+m.RowVariances(1) : Compile errors: [1,53] matrix-moments-negative-reference.pas: Wrong number of function parameters
+m.RowStd(1,2) : Compile errors: [1,53] matrix-moments-negative-reference.pas: No overloaded function RowStd with same number of parameters
