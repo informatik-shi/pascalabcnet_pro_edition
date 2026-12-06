@@ -1,10 +1,11 @@
 #include "metrics_binding.hpp"
 #include "native_class_builder.hpp"
+#include "sorting.hpp"
 
 namespace abc {
-bool is_metrics_regression_name(std::string_view name){return name=="mse" || name=="rmse" || name=="mae" || name=="mape" || name=="r2";}
+bool is_metrics_regression_name(std::string_view name){return name=="mse" || name=="rmse" || name=="mae" || name=="mape" || name=="r2" || name=="medianae";}
 std::map<std::string,std::size_t> make_metrics_regression_binding(hir::Module& module,Type vector,Type reals,SourceLocation at){
-    if(module.routines.size()+5>256 || module.locals.size()+75>4096)
+    if(module.routines.size()+6>256 || module.locals.size()+100>4096)
         throw Error("E_LIMIT",at,"Metrics helper limit exceeded","Превышен лимит помощников Metrics");
     NativeClassBuilder b{module,at,vector,reals,Type::invalid,0,0};b.prefix="metrics";
     using Expr=NativeExpr;using Statements=std::vector<hir::Stmt>;
@@ -88,6 +89,27 @@ std::map<std::string,std::size_t> make_metrics_regression_binding(hir::Module& m
         routine.body.statements.push_back(when(b.binary("=",b.read(total),b.literal(Type::real,0.0),Type::boolean),list(
             when(b.binary("=",b.read(residual),b.literal(Type::real,0.0),Type::boolean),list(b.returned(b.literal(Type::real,1.0)))),b.returned(b.literal(Type::real,0.0)))));
         routine.body.statements.push_back(b.returned(b.binary("-",b.literal(Type::real,1.0),b.binary("/",b.read(residual),b.read(total),Type::real),Type::real)));result["r2"]=b.add(std::move(routine));
+    }
+    {
+        auto routine=b.routine("medianae",Type::real,{{vector,"yTrue"},{vector,"yPred"}},false);
+        const auto truth=routine.signature.parameters[0].local,prediction=routine.signature.parameters[1].local;
+        const auto count=b.local(routine,Type::integer),index=b.local(routine,Type::integer),middle=b.local(routine,Type::integer),errors=b.local(routine,reals);
+        const auto yt=b.local(routine,Type::real),yp=b.local(routine,Type::real);
+        routine.body.statements.push_back(guard(b.binary("=",b.read(truth),b.node(hir::ExprKind::default_value,vector),Type::boolean),b.builtin("$metrics_nil",args(b.integer(0)))));
+        routine.body.statements.push_back(guard(b.binary("=",b.read(prediction),b.node(hir::ExprKind::default_value,vector),Type::boolean),b.builtin("$metrics_nil",args(b.integer(1)))));
+        routine.body.statements.push_back(b.assign(b.read(count),b.length(b.data(truth))));
+        routine.body.statements.push_back(b.call(b.builtin("$ml_vector_lengths",args(b.read(count),b.length(b.data(prediction))))));
+        routine.body.statements.push_back(guard(b.binary("=",b.read(count),b.integer(0),Type::boolean),b.builtin("$metrics_empty",args(b.text(u"MedianAbsoluteError")))));
+        auto allocated=b.node(hir::ExprKind::array_new,reals);allocated->arguments=args(b.read(count));routine.body.statements.push_back(b.assign(b.read(errors),std::move(allocated)));
+        routine.body.statements.push_back(loop(index,b.read(count),list(
+            b.assign(b.read(yt),b.index(b.data(truth),b.read(index))),b.assign(b.read(yp),b.index(b.data(prediction),b.read(index))),
+            b.call(b.builtin("$metrics_finite",args(b.read(yt),b.integer(0),b.read(index)))),b.call(b.builtin("$metrics_finite",args(b.read(yp),b.integer(1),b.read(index)))),
+            b.assign(b.index(b.read(errors),b.read(index)),b.builtin("abs",args(b.binary("-",b.read(yt),b.read(yp),Type::real)))))));
+        auto sorted=b.node(hir::ExprKind::sort_call,Type::unit);sorted->left=b.read(errors);sorted->operation_type=reals;sorted->local=static_cast<unsigned>(SortMethod::system_default);routine.body.statements.push_back(b.call(std::move(sorted)));
+        routine.body.statements.push_back(b.assign(b.read(middle),b.binary("div",b.read(count),b.integer(2),Type::integer)));
+        routine.body.statements.push_back(when(b.binary("=",b.binary("mod",b.read(count),b.integer(2),Type::integer),b.integer(1),Type::boolean),list(b.returned(b.index(b.read(errors),b.read(middle))))));
+        auto lower=b.index(b.read(errors),b.binary("-",b.read(middle),b.integer(1),Type::integer));auto upper=b.index(b.read(errors),b.read(middle));
+        routine.body.statements.push_back(b.returned(b.binary("/",b.binary("+",std::move(lower),std::move(upper),Type::real),b.literal(Type::real,2.0),Type::real)));result["medianae"]=b.add(std::move(routine));
     }
     return result;
 }

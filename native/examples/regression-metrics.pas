@@ -7,4 +7,5 @@ begin
  Writeln('MAE: ',Metrics.MAE(actual,predicted).ToString('G17'));
  Writeln('MAPE: ',Metrics.MAPE(actual,predicted).ToString('G17'));
  Writeln('R2: ',Metrics.R2(actual,predicted).ToString('G17'));
+ Writeln('MedianAE: ',Metrics.MedianAE(actual,predicted).ToString('G17'));
 end.

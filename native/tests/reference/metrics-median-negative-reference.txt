@@ -1,0 +1,8 @@
+Rejected: Metrics.MedianAE()
+Rejected: Metrics.MedianAE(one)
+Rejected: Metrics.MedianAE(one,two,3)
+Rejected: Metrics.MedianAE('bad',two)
+Rejected: Metrics.MedianAE&<integer>(one,two)
+Rejected: var saved:Vector->real:=Metrics.MedianAE
+Rejected: var saved:(Vector,Vector)->integer:=Metrics.MedianAE
+Rejected: Metrics.MedianAE:=nil

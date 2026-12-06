@@ -1,0 +1,18 @@
+nil-both|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент yTrue равен nil
+nil-pred|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент yPred равен nil
+length|MLDimensionException|Размерности не совпадают: 0 и 1
+empty|ArgumentException|Пустой набор данных для MedianAbsoluteError
+row-order|ArgumentException|Некорректное значение yPred на позиции 0
+true|ArgumentException|Некорректное значение yTrue на позиции 1
+pred|ArgumentException|Некорректное значение yPred на позиции 1
+nil-both|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument yTrue is null
+nil-pred|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument yPred is null
+length|MLDimensionException|Dimension mismatch: 0 and 1
+empty|ArgumentException|Empty dataset for MedianAbsoluteError
+row-order|ArgumentException|Invalid value in yPred at index 0
+true|ArgumentException|Invalid value in yTrue at index 1
+pred|ArgumentException|Invalid value in yPred at index 1

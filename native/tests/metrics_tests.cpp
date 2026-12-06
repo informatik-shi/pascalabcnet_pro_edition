@@ -90,6 +90,38 @@ int main(){
             error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","MAPE/R2 loops must honor instruction limits and cancellation");
         }
     }
+    for(const auto& expected:std::initializer_list<Failure>{
+        {"Metrics.MedianAE(nil,nil)","E_ARGUMENT","Argument yTrue is null","Аргумент yTrue равен nil"},
+        {"Metrics.MedianAE(one,nil)","E_ARGUMENT","Argument yPred is null","Аргумент yPred равен nil"},
+        {"Metrics.MedianAE(empty,one)","E_ML_DIMENSION","Dimension mismatch: 0 and 1","Размерности не совпадают: 0 и 1"},
+        {"Metrics.MedianAE(empty,empty)","E_ARGUMENT","Empty dataset for MedianAbsoluteError","Пустой набор данных для MedianAbsoluteError"},
+        {"Metrics.MedianAE(nan,badPred)","E_ARGUMENT","Invalid value in yPred at index 0","Некорректное значение yPred на позиции 0"},
+        {"Metrics.MedianAE(nan,two)","E_ARGUMENT","Invalid value in yTrue at index 1","Некорректное значение yTrue на позиции 1"},
+        {"Metrics.MedianAE(two,nan)","E_ARGUMENT","Invalid value in yPred at index 1","Некорректное значение yPred на позиции 1"}}){
+        try{run(prefix+expected.call+";end.");check(false,"Expected a MedianAE failure");}
+        catch(const abc::Error& failure){check(failure.code==expected.code && std::string(failure.what())==expected.english && failure.russian==expected.russian,"MedianAE must retain source validation order and localized messages");}
+    }
+    for(const auto statement:{"Metrics.MedianAE()","Metrics.MedianAE(one)","Metrics.MedianAE(one,two,3)","Metrics.MedianAE('bad',two)","Metrics.MedianAE&<integer>(one,two)","var saved:Vector->real:=Metrics.MedianAE","var saved:(Vector,Vector)->integer:=Metrics.MedianAE"})
+        error([&]{(void)abc::compile(prefix+statement+";end.");},"E_TYPE");
+    error([&]{(void)abc::compile(prefix+"Metrics.MedianAE:=nil;end.");});
+    {
+        const auto program=abc::compile("uses MetricsABC,LinearAlgebraML;function First:Vector;begin Write('A');Result:=nil;end;function Second:Vector;begin Write('B');Result:=nil;end;begin Metrics.MedianAE(First(),Second());end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");check(output.str()=="AB","MedianAE must evaluate both inputs before validation");
+    }
+    try{run("uses MetricsABC,LinearAlgebraML;\nbegin\nvar saved:(Vector,Vector)->real:=Metrics.MedianAE;\nsaved(new Vector(0),new Vector(0));\nend.");check(false,"Expected a saved MedianAE failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && failure.location.line==4 && std::string(failure.what())=="Empty dataset for MedianAbsoluteError","Saved MedianAE must retain its external invocation source site");}
+    {
+        const auto program=abc::compile("uses MetricsABC,LinearAlgebraML;begin var a:=new Vector(2000);var b:=new Vector(2000);Write('R');Metrics.MedianAE(a,b);end.");
+        for(bool cancelled:{false,true}){
+            abc::ExecutionOptions options;options.instruction_limit=cancelled ? 1000000 : 1000;
+            std::istringstream input;std::ostringstream output;std::size_t polls=0;
+            if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=80;};
+            error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","MedianAE must honor instruction limits and cancellation while creating errors");
+        }
+        const auto invalid=abc::compile("uses MetricsABC,LinearAlgebraML;begin var a:=new Vector(20);var b:=new Vector(20);a[0]:=real.NaN;Write('R');Metrics.MedianAE(a,b);end.");
+        abc::ExecutionOptions options;options.allocation_limit=64;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(invalid,input,output,options);},"E_LIMIT");check(output.str()=="R","MedianAE must allocate its error array before validating finite input values");
+    }
     if(!failures)std::cout<<"Metrics static calls, validations, call sites and resources checked\n";
     return failures ? 1 : 0;
 }
