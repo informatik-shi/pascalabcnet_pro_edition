@@ -1,0 +1,10 @@
+System.Int32|System.Double|System.Boolean
+System.Char|System.String
+System.Byte|System.Int64|System.UInt64
+System.Windows.Point|System.Windows.Vector
+System.Int32[]|System.Collections.Generic.List`1[System.Double]
+nil
+System.Int32 System.Double |
+System.Boolean System.String
+System.Int32
+System.Windows.Point

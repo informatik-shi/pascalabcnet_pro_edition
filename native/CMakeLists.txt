@@ -541,6 +541,12 @@ if(BUILD_TESTING)
     add_test(NAME graph3d_spatial_compatibility COMMAND ${CMAKE_COMMAND}
         "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
         -DABC_FIXTURE_NAME=graph3d-spatial-compat -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdlib.cmake")
+    foreach(profile type-output type-output-files type-output-width)
+        string(REPLACE "-" "_" test_name "${profile}")
+        add_test(NAME ${test_name}_compatibility COMMAND ${CMAKE_COMMAND}
+            "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+            -DABC_FIXTURE_NAME=${profile}-compat -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdlib.cmake")
+    endforeach()
     add_executable(abc_class_property_text_tests tests/class_property_text_tests.cpp)
     target_link_libraries(abc_class_property_text_tests PRIVATE abc_core)
     if(MSVC)

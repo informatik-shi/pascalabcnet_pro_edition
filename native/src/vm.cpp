@@ -289,6 +289,8 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
         console_output.write(text,instruction.location);
     };
     const auto output_scalar=[&](const Value& value,const Instruction& instruction) {
+        if(std::holds_alternative<ReflectedType>(value))
+            return object_text(values,value,Type::type_descriptor,instruction.location,options,&pabc_number_settings(values));
         if (values.pabc_number_format && (std::holds_alternative<float>(value) || std::holds_alternative<double>(value)))
             return localize_number(format_scalar(value,instruction.location),pabc_number_settings(values),instruction.location);
         return scalar_text(value,instruction);

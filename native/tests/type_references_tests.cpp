@@ -19,6 +19,13 @@ int main(){
         std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output);},"E_NIL");
     }
+    {
+        const auto typed=abc::compile("begin Writeln(typeof(integer));end.");
+        std::istringstream input;std::ostringstream output;abc::ExecutionOptions limited;limited.output_limit=4;
+        error([&]{abc::execute(typed,input,output,limited);},"E_LIMIT");
+        abc::ExecutionOptions cancelled;cancelled.cancelled=[] {return true;};
+        error([&]{abc::execute(typed,input,output,cancelled);},"E_CANCELLED");
+    }
     abc::Program program;
     for(std::size_t i=0;i<1000;++i){
         const auto field=i==999 ? abc::Type::integer : static_cast<abc::Type>(65+i);
