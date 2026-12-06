@@ -3110,7 +3110,7 @@ private:
         }
         const auto id=metrics_regression_routines_.at(source.token.text);const auto signature=module_.routines[id].signature;
         if(source.kind==SyntaxExprKind::field)return routine_value(id,location,expected);
-        if(source.arguments.size()!=2)throw Error("E_TYPE",location,"Metrics method requires two vectors","Метрике нужны два вектора");
+        if(source.arguments.size()!=2)throw Error("E_TYPE",location,"Metrics method requires two arguments","Метрике нужны два аргумента");
         auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=signature.result;result->local=id;result->location=location;
         for(std::size_t n=0;n<2;++n)result->arguments.push_back(convert(expression(*source.arguments[n],signature.parameters[n].type),signature.parameters[n].type));
         return result;

@@ -3,10 +3,10 @@
 #include "sorting.hpp"
 
 namespace abc {
-bool is_metrics_regression_name(std::string_view name){return name=="mse" || name=="rmse" || name=="mae" || name=="mape" || name=="r2" || name=="medianae" || name=="logloss" || name=="roc" || name=="auc";}
+bool is_metrics_regression_name(std::string_view name){return name=="mse" || name=="rmse" || name=="mae" || name=="mape" || name=="r2" || name=="medianae" || name=="logloss" || name=="roc" || name=="auc" || name=="accuracy" || name=="precision" || name=="recall" || name=="f1" || name=="specificity" || name=="balancedaccuracy";}
 std::map<std::string,std::size_t> make_metrics_regression_binding(hir::Module& module,MetricsLibraryTypes types,SourceLocation at){
     const auto [vector,reals,indices,roc_result,vector_constructor]=types;
-    if(module.routines.size()+9>256 || module.locals.size()+190>4096)
+    if(module.routines.size()+16>256 || module.locals.size()+280>4096)
         throw Error("E_LIMIT",at,"Metrics helper limit exceeded","Превышен лимит помощников Metrics");
     NativeClassBuilder b{module,at,vector,reals,Type::invalid,0,0};b.prefix="metrics";
     using Expr=NativeExpr;using Statements=std::vector<hir::Stmt>;
@@ -211,6 +211,60 @@ std::map<std::string,std::size_t> make_metrics_regression_binding(hir::Module& m
             b.call(b.builtin("$metrics_finite",args(b.read(average),b.integer(3),b.read(index)))),
             b.assign(b.read(area),b.binary("+",b.read(area),b.binary("*",b.read(dx),b.read(average),Type::real),Type::real)),increment(index))));
         routine.body.statements.push_back(b.returned(b.read(area)));result["auc"]=b.add(std::move(routine));
+    }
+    const auto validate_arrays=[&](hir::RoutineBody& routine,std::size_t truth,std::size_t prediction,std::size_t count,std::u16string name){
+        routine.body.statements.push_back(guard(b.binary("=",b.read(truth),b.node(hir::ExprKind::default_value,indices),Type::boolean),b.builtin("$metrics_nil",args(b.integer(0)))));
+        routine.body.statements.push_back(guard(b.binary("=",b.read(prediction),b.node(hir::ExprKind::default_value,indices),Type::boolean),b.builtin("$metrics_nil",args(b.integer(1)))));
+        routine.body.statements.push_back(b.assign(b.read(count),b.length(b.read(truth))));
+        routine.body.statements.push_back(b.call(b.builtin("$ml_vector_lengths",args(b.read(count),b.length(b.read(prediction))))));
+        routine.body.statements.push_back(guard(b.binary("=",b.read(count),b.integer(0),Type::boolean),b.builtin("$metrics_empty",args(b.text(std::move(name))))));
+    };
+    {
+        auto routine=b.routine("accuracy",Type::real,{{indices,"yTrue"},{indices,"yPred"}},false);
+        const auto truth=routine.signature.parameters[0].local,prediction=routine.signature.parameters[1].local;
+        const auto count=b.local(routine,Type::integer),index=b.local(routine,Type::integer),correct=b.local(routine,Type::integer);
+        validate_arrays(routine,truth,prediction,count,u"Accuracy");routine.body.statements.push_back(b.assign(b.read(correct),b.integer(0)));
+        routine.body.statements.push_back(loop(index,b.read(count),list(when(b.binary("=",integer_item(truth,b.read(index)),integer_item(prediction,b.read(index)),Type::boolean),list(increment(correct))))));
+        routine.body.statements.push_back(b.returned(b.binary("/",real(b.read(correct)),real(b.read(count)),Type::real)));result["accuracy"]=b.add(std::move(routine));
+    }
+    auto counts=b.routine("binary.counts",indices,{{indices,"yTrue"},{indices,"yPred"}},false);
+    const auto truth=counts.signature.parameters[0].local,prediction=counts.signature.parameters[1].local;
+    const auto count=b.local(counts,Type::integer),index=b.local(counts,Type::integer),labels=b.local(counts,indices),classes=b.local(counts,Type::integer),last=b.local(counts,Type::integer),positive=b.local(counts,Type::integer);
+    const auto tp=b.local(counts,Type::integer),fp=b.local(counts,Type::integer),fn=b.local(counts,Type::integer),tn=b.local(counts,Type::integer),output=b.local(counts,indices);
+    validate_arrays(counts,truth,prediction,count,u"ConfusionMatrix");
+    counts.body.statements.push_back(b.assign(b.read(labels),array(indices,b.binary("*",b.read(count),b.integer(2),Type::integer))));
+    counts.body.statements.push_back(loop(index,b.read(count),list(b.assign(integer_item(labels,b.read(index)),integer_item(truth,b.read(index))),b.assign(integer_item(labels,b.binary("+",b.read(index),b.read(count),Type::integer)),integer_item(prediction,b.read(index))))));
+    auto sorted=b.node(hir::ExprKind::sort_call,Type::unit);sorted->left=b.read(labels);sorted->operation_type=indices;sorted->local=static_cast<unsigned>(SortMethod::system_default);counts.body.statements.push_back(b.call(std::move(sorted)));
+    counts.body.statements.push_back(b.assign(b.read(classes),b.integer(1)));counts.body.statements.push_back(b.assign(b.read(last),integer_item(labels,b.integer(0))));
+    counts.body.statements.push_back(b.assign(b.read(index),b.integer(1)));
+    counts.body.statements.push_back(b.loop(index,b.length(b.read(labels)),list(when(b.binary("<>",integer_item(labels,b.read(index)),b.read(last),Type::boolean),list(increment(classes),b.assign(b.read(last),integer_item(labels,b.read(index))))),increment(index))));
+    counts.body.statements.push_back(guard(b.binary("<>",b.read(classes),b.integer(2),Type::boolean),b.builtin("$metrics_binary_only")));
+    counts.body.statements.push_back(b.assign(b.read(positive),b.read(last)));
+    for(auto slot:{tp,fp,fn,tn})counts.body.statements.push_back(b.assign(b.read(slot),b.integer(0)));
+    counts.body.statements.push_back(loop(index,b.read(count),list(choose(b.binary("=",integer_item(truth,b.read(index)),b.read(positive),Type::boolean),
+        list(choose(b.binary("=",integer_item(prediction,b.read(index)),b.read(positive),Type::boolean),list(increment(tp)),list(increment(fn)))),
+        list(choose(b.binary("=",integer_item(prediction,b.read(index)),b.read(positive),Type::boolean),list(increment(fp)),list(increment(tn))))))));
+    counts.body.statements.push_back(b.assign(b.read(output),array(indices,b.integer(4))));
+    for(const auto& [slot,field]:{std::pair{tp,0},std::pair{fp,1},std::pair{fn,2},std::pair{tn,3}})counts.body.statements.push_back(b.assign(integer_item(output,b.integer(field)),b.read(slot)));
+    counts.body.statements.push_back(b.returned(b.read(output)));const auto counts_id=b.add(std::move(counts));
+    for(const std::string name:{"precision","recall","f1","specificity","balancedaccuracy"}){
+        auto routine=b.routine(name,Type::real,{{indices,"yTrue"},{indices,"yPred"}},false);
+        const auto values=b.local(routine,indices),p=b.local(routine,Type::real),r=b.local(routine,Type::real),s=b.local(routine,Type::real);
+        auto call=b.node(hir::ExprKind::user_call,indices);call->local=counts_id;call->arguments=args(b.read(routine.signature.parameters[0].local),b.read(routine.signature.parameters[1].local));routine.body.statements.push_back(b.assign(b.read(values),std::move(call)));
+        const auto ratio=[&](std::size_t target,int numerator,int other){
+            routine.body.statements.push_back(b.assign(b.read(target),number(0)));
+            auto denominator=[&]{return b.binary("+",integer_item(values,b.integer(numerator)),integer_item(values,b.integer(other)),Type::integer);};
+            routine.body.statements.push_back(when(b.binary("<>",denominator(),b.integer(0),Type::boolean),list(b.assign(b.read(target),b.binary("/",real(integer_item(values,b.integer(numerator))),real(denominator()),Type::real)))));
+        };
+        if(name=="precision" || name=="f1")ratio(p,0,1);
+        if(name=="recall" || name=="f1" || name=="balancedaccuracy")ratio(r,0,2);
+        if(name=="specificity" || name=="balancedaccuracy")ratio(s,3,1);
+        if(name=="f1"){
+            routine.body.statements.push_back(when(b.binary("=",b.binary("+",b.read(p),b.read(r),Type::real),number(0),Type::boolean),list(b.returned(number(0)))));
+            routine.body.statements.push_back(b.returned(b.binary("/",b.binary("*",b.binary("*",number(2),b.read(p),Type::real),b.read(r),Type::real),b.binary("+",b.read(p),b.read(r),Type::real),Type::real)));
+        }else if(name=="balancedaccuracy")routine.body.statements.push_back(b.returned(b.binary("/",b.binary("+",b.read(r),b.read(s),Type::real),number(2),Type::real)));
+        else routine.body.statements.push_back(b.returned(b.read(name=="precision" ? p : name=="recall" ? r : s)));
+        result[name]=b.add(std::move(routine));
     }
     return result;
 }

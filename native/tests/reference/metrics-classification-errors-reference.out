@@ -1,0 +1,26 @@
+accuracy-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент yTrue равен nil
+accuracy-pred-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент yPred равен nil
+accuracy-length|MLDimensionException|Размерности не совпадают: 0 и 1
+accuracy-empty|ArgumentException|Пустой набор данных для Accuracy
+precision-empty|ArgumentException|Пустой набор данных для ConfusionMatrix
+recall-one-class|MLException|Метрика доступна только для бинарной классификации
+f1-three-class|MLException|Метрика доступна только для бинарной классификации
+specificity-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент yPred равен nil
+balanced-length|MLDimensionException|Размерности не совпадают: 0 и 1
+balanced-empty|ArgumentException|Пустой набор данных для ConfusionMatrix
+accuracy-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument yTrue is null
+accuracy-pred-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument yPred is null
+accuracy-length|MLDimensionException|Dimension mismatch: 0 and 1
+accuracy-empty|ArgumentException|Empty dataset for Accuracy
+precision-empty|ArgumentException|Empty dataset for ConfusionMatrix
+recall-one-class|MLException|This metric is available only for binary classification
+f1-three-class|MLException|This metric is available only for binary classification
+specificity-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument yPred is null
+balanced-length|MLDimensionException|Dimension mismatch: 0 and 1
+balanced-empty|ArgumentException|Empty dataset for ConfusionMatrix

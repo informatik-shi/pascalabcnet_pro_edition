@@ -1,0 +1,8 @@
+Rejected: Metrics.Accuracy()
+Rejected: Metrics.Accuracy(one)
+Rejected: Metrics.Accuracy(one,two,3)
+Rejected: Metrics.Accuracy(Arr(0.5),two)
+Rejected: Metrics.Precision&<integer>(one,two)
+Rejected: var saved:(integer,integer)->real:=Metrics.Precision
+Rejected: var saved:(array of integer,array of integer)->integer:=Metrics.Accuracy
+Rejected: Metrics.Recall(one,two,42)

@@ -37,7 +37,7 @@ int main(){
         error([&]{(void)abc::compile(prefix+statement+";end.");},"E_TYPE");
     error([&]{(void)abc::compile(prefix+"Metrics.MAE:=nil;end.");});
     error([]{(void)abc::compile("uses LinearAlgebraML;begin Metrics.MSE(Arr(1.0),Arr(1.0));end.");},"E_NAME");
-    error([&]{(void)abc::compile(prefix+"Metrics.Accuracy(one,one);end.");},"E_UNSUPPORTED");
+    error([&]{(void)abc::compile(prefix+"Metrics.SilhouetteScore(one,one);end.");},"E_UNSUPPORTED");
     {
         const auto program=abc::compile("uses MetricsABC,LinearAlgebraML;function First:Vector;begin Write('A');Result:=nil;end;function Second:Vector;begin Write('B');Result:=nil;end;begin Metrics.RMSE(First(),Second());end.");
         std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");check(output.str()=="AB","Metrics must evaluate both arguments before validating nil");
@@ -181,6 +181,44 @@ int main(){
             if(cancelled)options.cancelled=[&]{return destination.str()=="R" && ++polls>=80;};
             error([&]{abc::execute(program,source,destination,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(destination.str()=="R","ROC/AUC must honor instruction limits and cancellation");
         }
+    }
+    const std::string classification="uses MetricsABC;begin var empty:=new integer[0];var one:=Arr(1);var two:=Arr(0,1);";
+    for(const auto& expected:std::initializer_list<Failure>{
+        {"Metrics.Accuracy(nil,nil)","E_ARGUMENT","Argument yTrue is null","Аргумент yTrue равен nil"},
+        {"Metrics.Accuracy(one,nil)","E_ARGUMENT","Argument yPred is null","Аргумент yPred равен nil"},
+        {"Metrics.Accuracy(empty,one)","E_ML_DIMENSION","Dimension mismatch: 0 and 1","Размерности не совпадают: 0 и 1"},
+        {"Metrics.Accuracy(empty,empty)","E_ARGUMENT","Empty dataset for Accuracy","Пустой набор данных для Accuracy"},
+        {"Metrics.Precision(empty,empty)","E_ARGUMENT","Empty dataset for ConfusionMatrix","Пустой набор данных для ConfusionMatrix"},
+        {"Metrics.Recall(one,one)","E_ML","This metric is available only for binary classification","Метрика доступна только для бинарной классификации"},
+        {"Metrics.F1(Arr(0,1,2),Arr(0,1,2))","E_ML","This metric is available only for binary classification","Метрика доступна только для бинарной классификации"},
+        {"Metrics.Specificity(one,nil)","E_ARGUMENT","Argument yPred is null","Аргумент yPred равен nil"},
+        {"Metrics.BalancedAccuracy(empty,one)","E_ML_DIMENSION","Dimension mismatch: 0 and 1","Размерности не совпадают: 0 и 1"},
+        {"Metrics.BalancedAccuracy(empty,empty)","E_ARGUMENT","Empty dataset for ConfusionMatrix","Пустой набор данных для ConfusionMatrix"}}){
+        try{run(classification+expected.call+";end.");check(false,"Expected a classification metric failure");}
+        catch(const abc::Error& failure){check(failure.code==expected.code && std::string(failure.what())==expected.english && failure.russian==expected.russian,"Classification metrics must preserve array validation, binary-class rules and localized errors");}
+    }
+    for(const auto statement:{"Metrics.Accuracy()","Metrics.Accuracy(one)","Metrics.Accuracy(one,two,3)","Metrics.Accuracy(Arr(0.5),two)","Metrics.Precision&<integer>(one,two)","var saved:(integer,integer)->real:=Metrics.Precision","var saved:(array of integer,array of integer)->integer:=Metrics.Accuracy","Metrics.Recall(one,two,42)"})
+        error([&]{(void)abc::compile(classification+statement+";end.");},"E_TYPE");
+    for(const auto method:{"Accuracy","Precision","Recall","F1","Specificity","BalancedAccuracy"}){
+        const auto evaluated=abc::compile("uses MetricsABC;function First:array of integer;begin Write('A');Result:=nil;end;function Second:array of integer;begin Write('B');Result:=nil;end;begin Metrics."+std::string(method)+"(First(),Second());end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(evaluated,input,output);},"E_ARGUMENT");check(output.str()=="AB","Classification metrics must evaluate both arrays before validation");
+        try{run("uses MetricsABC;\nbegin\nvar saved:=Metrics."+std::string(method)+";\nsaved(new integer[0],new integer[0]);\nend.");check(false,"Expected a saved classification metric failure");}
+        catch(const abc::Error& failure){check(failure.location.line==4 && failure.code=="E_ARGUMENT" && std::string(failure.what())==(std::string_view(method)=="Accuracy" ? "Empty dataset for Accuracy" : "Empty dataset for ConfusionMatrix"),"Saved classification metrics must retain their external invocation source site");}
+        const auto program=abc::compile("uses MetricsABC;begin var a:=new integer[2000];var b:=new integer[2000];a[0]:=1;b[0]:=1;Write('R');Metrics."+std::string(method)+"(a,b);end.");
+        for(bool cancelled:{false,true}){
+            abc::ExecutionOptions options;options.instruction_limit=cancelled ? 10000000 : 1000;
+            std::istringstream source;std::ostringstream destination;std::size_t polls=0;
+            if(cancelled)options.cancelled=[&]{return destination.str()=="R" && ++polls>=80;};
+            error([&]{abc::execute(program,source,destination,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(destination.str()=="R","Classification metrics must honor instruction limits and cancellation");
+        }
+    }
+    {
+        const auto program=abc::compile("uses MetricsABC;begin var a:=new integer[20];var b:=new integer[20];Writeln(Metrics.Accuracy(a,b));end.");
+        abc::ExecutionOptions options;options.allocation_limit=64;std::istringstream input;std::ostringstream output;
+        try{abc::execute(program,input,output,options);check(output.str()=="1\n","Accuracy must not allocate a result array");}
+        catch(const abc::Error&){check(false,"Accuracy should fit its input-only allocation budget");}
+        const auto binary=abc::compile("uses MetricsABC;begin var a:=new integer[20];var b:=new integer[20];b[0]:=1;Write('R');Metrics.Precision(a,b);end.");
+        std::istringstream source;std::ostringstream destination;error([&]{abc::execute(binary,source,destination,options);},"E_LIMIT");check(destination.str()=="R","Binary classification must account for its label workspace");
     }
     if(!failures)std::cout<<"Metrics static calls, validations, call sites and resources checked\n";
     return failures ? 1 : 0;

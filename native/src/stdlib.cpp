@@ -419,6 +419,7 @@ std::span<const Signature> signatures() {
         add("$metrics_label",{Type::real},Type::unit,Function::metrics_argument);
         add("$metrics_probability",{Type::real},Type::unit,Function::metrics_argument);
         add("$metrics_roc_classes",{},Type::unit,Function::metrics_argument);
+        add("$metrics_binary_only",{},Type::unit,Function::metrics_argument);
         return entries;
     }();
     return catalog;
@@ -520,6 +521,7 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
     if(function==Function::metrics_argument){
+        if(signature.name=="$metrics_binary_only")throw Error("E_ML",location,"This metric is available only for binary classification","Метрика доступна только для бинарной классификации");
         if(signature.name=="$metrics_roc_classes")throw Error("E_ARGUMENT",location,"Division by zero in ROC","Деление на ноль в ROC");
         if(signature.name=="$metrics_label" || signature.name=="$metrics_probability"){
             const auto value=to_utf8(format_vector_number(arguments[0],u"G",pabc_number_settings(context.values),location));
