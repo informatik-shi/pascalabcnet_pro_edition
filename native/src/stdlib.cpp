@@ -393,6 +393,11 @@ std::span<const Signature> signatures() {
         add("$matrix_nonempty_rows",{Type::integer},Type::unit,Function::matrix_nonempty_rows);
         add("$matrix_square",{Type::integer,Type::integer},Type::unit,Function::matrix_square);
         add("$matrix_argument_nil",{Type::string},Type::unit,Function::matrix_argument_nil);
+        add("$matrix_eigen_finite",{Type::real,Type::integer,Type::integer},Type::unit,Function::matrix_eigen_finite);
+        add("$matrix_eigen_tol_error",{},Type::unit,Function::matrix_eigen_argument);
+        add("$matrix_eigen_iter_error",{},Type::unit,Function::matrix_eigen_argument);
+        add("$matrix_eigen_symmetric_error",{},Type::unit,Function::matrix_eigen_argument);
+        add("$matrix_eigen_convergence_error",{Type::integer,Type::real,Type::real},Type::unit,Function::matrix_eigen_convergence);
         return entries;
     }();
     return catalog;
@@ -493,6 +498,13 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::matrix_eigen_finite){if(!std::isfinite(std::get<double>(arguments[0]))){const auto index=std::to_string(std::get<std::int32_t>(arguments[1]))+","+std::to_string(std::get<std::int32_t>(arguments[2]));throw Error("E_ARGUMENT",location,"Matrix contains NaN or Infinity at ["+index+"]","Матрица содержит NaN или Infinity в позиции ["+index+"]");}return std::int32_t{0};}
+    if(function==Function::matrix_eigen_argument){
+        if(signature.name=="$matrix_eigen_tol_error")throw Error("E_RANGE",location,"tol must be > 0","Параметр tol должен быть > 0");
+        if(signature.name=="$matrix_eigen_iter_error")throw Error("E_RANGE",location,"maxIter must be > 0","Параметр maxIter должен быть > 0");
+        throw Error("E_ARGUMENT",location,"Matrix must be symmetric","Матрица должна быть симметричной");
+    }
+    if(function==Function::matrix_eigen_convergence){const auto iterations=std::to_string(std::get<std::int32_t>(arguments[0]));const auto& settings=pabc_number_settings(context.values);const auto off=to_utf8(format_vector_number(arguments[1],u"G",settings,location)),tol=to_utf8(format_vector_number(arguments[2],u"G",settings,location));const auto details=" (off="+off+", tol="+tol+")";throw Error("E_ML",location,"EigenSymmetric did not converge in "+iterations+" iterations"+details,"EigenSymmetric: не сошлось за "+iterations+" итераций"+details);}
     if(function==Function::matrix_nonempty_rows){if(std::get<std::int32_t>(arguments[0])==0)throw Error("E_ML",location,"Matrix is empty","Матрица пуста");return std::int32_t{0};}
     if(function==Function::matrix_square){if(std::get<std::int32_t>(arguments[0])!=std::get<std::int32_t>(arguments[1]))throw Error("E_ARGUMENT",location,"Matrix must be square","Матрица должна быть квадратной");return std::int32_t{0};}
     if(function==Function::matrix_argument_nil){const auto name=to_utf8(std::get<std::u16string>(arguments[0]));throw Error("E_ARGUMENT",location,"Argument "+name+" is null","Аргумент "+name+" равен nil");}

@@ -1,0 +1,6 @@
+m.EigenSymmetric(1,2,3) : Compile errors: [1,53] matrix-eigen-negative-reference.pas: Wrong number of function parameters
+m.EigenSymmetric('aa') : Compile errors: [1,68] matrix-eigen-negative-reference.pas: Incompatible types: 'string' and 'real'
+m.EigenSymmetric(1e-12,1.5) : Compile errors: [1,74] matrix-eigen-negative-reference.pas: Incompatible types: 'real' and 'integer'
+var bad:()->(Vector,Matrix):=m.EigenSymmetric : Compile errors: [1,82] matrix-eigen-negative-reference.pas: Incompatible types: 'Tuple<Vector,Matrix>' and 'Func<Tuple<Vector,Matrix>>'
+var bad:real->(Vector,Matrix):=m.EigenSymmetric : Compile errors: [1,84] matrix-eigen-negative-reference.pas: Incompatible types: 'Tuple<Vector,Matrix>' and 'Func<real,Tuple<Vector,Matrix>>'
+var bad:(real,integer)->Matrix:=m.EigenSymmetric : Compile errors: [1,85] matrix-eigen-negative-reference.pas: Incompatible types: 'Tuple<Vector,Matrix>' and 'Func<real,integer,Matrix>'

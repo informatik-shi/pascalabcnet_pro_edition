@@ -2923,7 +2923,7 @@ private:
         if(!source_signatures_ready_ || matrix_binding_ready_)return;matrix_binding_ready_=true;
         const auto vector=vector_type(location),reals=sequence_type(CompoundKind::array,Type::real),vectors=sequence_type(CompoundKind::array,vector),matrix=sequence_type(CompoundKind::array,Type::real,2);
         (void)print_matrix_format();
-        const MatrixLibraryTypes types{matrix,reals,vector,vectors,sequence_type(CompoundKind::array,reals),sequence_type(CompoundKind::array,sequence_type(CompoundKind::array,Type::integer)),sequence_type(CompoundKind::sequence,Type::integer),class_constructor_overloads_.at(vector)[0]};
+        const MatrixLibraryTypes types{matrix,reals,vector,vectors,sequence_type(CompoundKind::array,reals),sequence_type(CompoundKind::array,sequence_type(CompoundKind::array,Type::integer)),sequence_type(CompoundKind::sequence,Type::integer),tuple_type({vector,*matrix_type_},location),class_constructor_overloads_.at(vector)[0]};
         const auto first=module_.locals.size(),first_routine=module_.routines.size();auto binding=make_matrix_binding(module_,*matrix_type_,types,location);register_native_defaults(first_routine,location);const auto owner=binding.owner;matrix_conversions_=std::move(binding.conversions);matrix_operators_=std::move(binding.operators);
         for(auto n=first;n<module_.locals.size();++n)if(!module_.locals[n].global)lambda_locals_.insert(n);
         class_constructors_[owner]=binding.constructors[0];class_constructor_overloads_[owner]=binding.constructors;
@@ -6191,6 +6191,7 @@ private:
             const bool all_types=std::all_of(syntax.fields.begin(),syntax.fields.end(),[&](const auto& field) {
                 return field.second->kind=="object" || aliases_.contains(field.second->kind) || find_type(field.second->kind).has_value()
                     || (imported_units_.contains("sf") && sf_plain_alias(field.second->kind))
+                    || (imported_units_.contains("linearalgebraml") && (field.second->kind=="vector" || field.second->kind=="matrix"))
                     || (field.second->kind=="tinifile" && imported_units_.contains("inifile"));
             });
             if(!all_types)return resolve_enumeration(syntax);

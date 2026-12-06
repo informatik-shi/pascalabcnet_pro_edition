@@ -1,0 +1,3 @@
+NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+ArgumentException|Делегат метода экземпляра не может иметь нулевым 'this'.
+TM|ArgumentException|Матрица содержит NaN или Infinity в позиции [0,1]

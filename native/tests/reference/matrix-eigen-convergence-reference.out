@@ -1,0 +1,6 @@
+MLException|EigenSymmetric: не сошлось за 1 итераций (off=Infinity, tol=1E-12)
+MLException|EigenSymmetric: не сошлось за 4 итераций (off=NaN, tol=1E-12)
+MLException|EigenSymmetric: не сошлось за 1 итераций (off=1.4142135623731, tol=1E-12)
+MLException|EigenSymmetric did not converge in 1 iterations (off=Infinity, tol=1E-12)
+MLException|EigenSymmetric did not converge in 4 iterations (off=NaN, tol=1E-12)
+MLException|EigenSymmetric did not converge in 1 iterations (off=1.4142135623731, tol=1E-12)

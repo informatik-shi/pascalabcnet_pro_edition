@@ -1,0 +1,36 @@
+nonsquare.EigenSymmetric(0,0)|ArgumentException|Матрица должна быть квадратной
+nonfinite.EigenSymmetric(0,0)|ArgumentException|Матрица содержит NaN или Infinity в позиции [0,1]
+value.EigenSymmetric(0)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Параметр tol должен быть > 0
+value.EigenSymmetric(-1)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Параметр tol должен быть > 0
+value.EigenSymmetric(real.NaN)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Параметр tol должен быть > 0
+value.EigenSymmetric(1e-12,0)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Параметр maxIter должен быть > 0
+value.EigenSymmetric(1e-12,-1)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Параметр maxIter должен быть > 0
+asymmetric.EigenSymmetric|ArgumentException|Матрица должна быть симметричной
+pair.EigenSymmetric(1e-12,1)|MLException|EigenSymmetric: не сошлось за 1 итераций (off=1, tol=1E-12)
+empty.EigenSymmetric(real.NaN)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Параметр tol должен быть > 0
+one.EigenSymmetric(real.NaN)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Параметр tol должен быть > 0
+nonsquare.EigenSymmetric(0,0)|ArgumentException|Matrix must be square
+nonfinite.EigenSymmetric(0,0)|ArgumentException|Matrix contains NaN or Infinity at [0,1]
+value.EigenSymmetric(0)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: tol must be > 0
+value.EigenSymmetric(-1)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: tol must be > 0
+value.EigenSymmetric(real.NaN)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: tol must be > 0
+value.EigenSymmetric(1e-12,0)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: maxIter must be > 0
+value.EigenSymmetric(1e-12,-1)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: maxIter must be > 0
+asymmetric.EigenSymmetric|ArgumentException|Matrix must be symmetric
+pair.EigenSymmetric(1e-12,1)|MLException|EigenSymmetric did not converge in 1 iterations (off=1, tol=1E-12)
+empty.EigenSymmetric(real.NaN)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: tol must be > 0
+one.EigenSymmetric(real.NaN)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: tol must be > 0

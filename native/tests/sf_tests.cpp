@@ -672,6 +672,43 @@ int main(){
     try{run("uses LinearAlgebraML;type Indices=array of integer;begin\nvar value:=new Matrix(1,1);\nvar select:Indices->Matrix:=value.TakeRows;\nselect(Arr(-1));end.");check(false,"Expected saved Matrix selection failure");}
     catch(const abc::Error& failure){check(failure.code=="E_RANGE" && failure.location.line==4 && std::string(failure.what())=="Row index -1 out of range [0..1)" && failure.russian=="Индекс строки -1 вне диапазона [0..1)","Saved Matrix selection must retain exact bilingual errors and the current source site");}
 
+    {
+        const auto program=abc::compile("uses LinearAlgebraML;function Tolerance:real;begin Write('T');Result:=0;end;function Iterations:integer;begin Write('M');Result:=0;end;begin var nonfinite:=new Matrix(2,2);nonfinite[0,1]:=real.NaN;nonfinite.EigenSymmetric(Tolerance(),Iterations());end.");std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");check(output.str()=="TM","EigenSymmetric must evaluate both argument factories before finite validation");
+    }
+    for(unsigned sample=0;sample<3;++sample){
+        const auto setup=sample==0 ? "var value:=new Matrix(2,2);value[0,0]:=1e308;value[0,1]:=1e308;value[1,0]:=1e308;value[1,1]:=1e308;" : sample==1 ? "var value:=new Matrix(3,3);value[0,0]:=-1e308;value[1,1]:=1e308;value[0,1]:=1e308;value[1,0]:=1e308;value[0,2]:=1;value[2,0]:=1;value[1,2]:=1;value[2,1]:=1;" : "var value:=new Matrix(3,3);value[0,0]:=4;value[0,1]:=1;value[0,2]:=1;value[1,0]:=1;value[1,1]:=3;value[2,0]:=1;value[2,2]:=2;";
+        const auto count=sample==1 ? "4" : "1",off=sample==0 ? "Infinity" : sample==1 ? "NaN" : "1.4142135623731";
+        try{run("uses LinearAlgebraML;begin "+std::string(setup)+"value.EigenSymmetric(1e-12,"+count+");end.");check(false,"Expected a source nonconvergence edge case");}
+        catch(const abc::Error& failure){check(failure.code=="E_ML" && std::string(failure.what())=="EigenSymmetric did not converge in "+std::string(count)+" iterations (off="+off+", tol=1E-12)" && failure.russian=="EigenSymmetric: не сошлось за "+std::string(count)+" итераций (off="+off+", tol=1E-12)","EigenSymmetric convergence diagnostics must retain source PABC general formatting for finite, Infinity and NaN norms");}
+    }
+    const std::string eigen_prefix="uses LinearAlgebraML;begin var nonsquare:=new Matrix(1,2);var nonfinite:=new Matrix(2,2);nonfinite[0,1]:=real.NaN;var value:=Matrix.Identity(2);var asymmetric:=new Matrix(2,2);asymmetric[0,1]:=1;var pair:=new Matrix(2,2);pair[0,0]:=2;pair[0,1]:=1;pair[1,0]:=1;pair[1,1]:=2;var empty:=new Matrix(0,0);var one:=new Matrix(1,1);";
+    for(const auto call:{"nonsquare.EigenSymmetric(0,0)","nonfinite.EigenSymmetric(0,0)","asymmetric.EigenSymmetric"})error([&]{run(eigen_prefix+call+";end.");},"E_ARGUMENT");
+    for(const auto call:{"value.EigenSymmetric(0)","value.EigenSymmetric(-1)","value.EigenSymmetric(real.NaN)","value.EigenSymmetric(1e-12,0)","value.EigenSymmetric(1e-12,-1)","empty.EigenSymmetric(real.NaN)","one.EigenSymmetric(real.NaN)"})error([&]{run(eigen_prefix+call+";end.");},"E_RANGE");
+    try{run(eigen_prefix+"pair.EigenSymmetric(1e-12,1);end.");check(false,"Expected the original last-iteration convergence error");}
+    catch(const abc::Error& failure){check(failure.code=="E_ML" && std::string(failure.what())=="EigenSymmetric did not converge in 1 iterations (off=1, tol=1E-12)" && failure.russian=="EigenSymmetric: не сошлось за 1 итераций (off=1, tol=1E-12)","EigenSymmetric must retain the exact bilingual source convergence error and pre-rotation off norm");}
+    try{run(eigen_prefix+"nonfinite.EigenSymmetric(0,0);end.");check(false,"Expected finite validation before invalid options");}
+    catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && std::string(failure.what())=="Matrix contains NaN or Infinity at [0,1]" && failure.russian=="Матрица содержит NaN или Infinity в позиции [0,1]","EigenSymmetric must retain the first row-major nonfinite coordinate and bilingual message");}
+    error([]{run("uses LinearAlgebraML;begin var missing:Matrix;missing.EigenSymmetric;end.");},"E_NIL");
+    error([]{run("uses LinearAlgebraML;begin var missing:Matrix;var saved:(real,integer)->(Vector,Matrix):=missing.EigenSymmetric;end.");},"E_ARGUMENT");
+    for(const auto statement:{"value.EigenSymmetric(1,2,3)","value.EigenSymmetric('aa')","value.EigenSymmetric(1e-12,1.5)","var bad:()->(Vector,Matrix):=value.EigenSymmetric","var bad:real->(Vector,Matrix):=value.EigenSymmetric","var bad:(real,integer)->Matrix:=value.EigenSymmetric"})error([&]{(void)abc::compile("uses LinearAlgebraML;begin var value:=new Matrix(1,1);"+std::string(statement)+";end.");},"E_TYPE");
+    for(bool dense:{false,true}){
+        const auto source=dense ? "uses LinearAlgebraML;begin var value:=new Matrix(3,3);value[0,0]:=4;value[0,1]:=1;value[0,2]:=1;value[1,0]:=1;value[1,1]:=3;value[2,0]:=1;value[2,2]:=2;Write('R');value.EigenSymmetric;end." : "uses LinearAlgebraML;begin var value:=new Matrix(20,20);Write('R');value.EigenSymmetric;end.";
+        const auto program=abc::compile(source);
+        for(bool cancelled:{false,true}){abc::ExecutionOptions options;options.instruction_limit=cancelled ? 100000 : dense ? 4000 : 400;std::istringstream input;std::ostringstream output;std::size_t polls=0;if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=(dense ? 800U : 80U);};error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","EigenSymmetric must retain limits and cancellation inside finite validation and Jacobi work");}
+    }
+    {
+        const auto program=abc::compile("uses LinearAlgebraML;begin var value:=new Matrix(20,20);Write('R');value.EigenSymmetric;end.");abc::ExecutionOptions options;options.allocation_limit=1000;std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str()=="R","EigenSymmetric must account for independent matrix allocations after construction");
+    }
+    try{run("uses LinearAlgebraML;begin\nvar value:=new Matrix(2,2);value[0,0]:=2;value[0,1]:=1;value[1,0]:=1;value[1,1]:=2;\nvar saved:(real,integer)->(Vector,Matrix):=value.EigenSymmetric;\nsaved(1e-12,1);end.");check(false,"Expected a saved spectral convergence failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_ML" && failure.location.line==4 && !failure.russian.empty(),"Saved EigenSymmetric must retain its external invocation source site");}
+    {
+        const auto program=abc::compile("uses LinearAlgebraML;begin var value:=Matrix.Identity(1);value.EigenSymmetric;end.");bool found=false;
+        for(const auto& routine:program.routines)if(routine.name=="$stdlib.matrix.eigensymmetric"){
+            found=true;check(routine.parameters.size()==3 && routine.parameters[1].type==abc::Type::real && routine.parameters[1].display_name=="tol" && routine.parameters[1].reflected_default && std::get<double>(*routine.parameters[1].reflected_default)==1e-12 && routine.parameters[2].type==abc::Type::integer && routine.parameters[2].display_name=="maxIter" && routine.parameters[2].reflected_default && std::get<std::int32_t>(*routine.parameters[2].reflected_default)==100,"EigenSymmetric must retain both typed source defaults and parameter names");
+        }
+        check(found,"Expected a statically typed native EigenSymmetric routine");
+    }
+
     error([]{run("uses LinearAlgebraML;begin Matrix.Identity(-1);end.");},"E_RANGE");
     error([]{run("uses LinearAlgebraML;begin Matrix.OuterProduct(nil,new Vector(1));end.");},"E_ARGUMENT");
     error([]{run("uses LinearAlgebraML;begin Matrix.OuterProduct(new Vector(1),nil);end.");},"E_ARGUMENT");

@@ -1,10 +1,11 @@
 #include "matrix_binding.hpp"
 #include "native_class_builder.hpp"
 #include "print.hpp"
+#include "matrix_spectral.hpp"
 namespace abc {
 ClassLibraryBinding make_matrix_binding(hir::Module& module,Type owner,MatrixLibraryTypes types,SourceLocation at){
-    const auto [matrix,reals,vector,vectors,jagged_reals,jagged_integers,indices_sequence,vector_constructor]=types;
-    if(module.routines.size()+74>256 || module.locals.size()+545>4096)throw Error("E_LIMIT",at,"Matrix binding resource limit exceeded","Превышен лимит ресурсов типа Matrix");
+    const auto [matrix,reals,vector,vectors,jagged_reals,jagged_integers,indices_sequence,eigen_result,vector_constructor]=types;
+    if(module.routines.size()+78>256 || module.locals.size()+600>4096)throw Error("E_LIMIT",at,"Matrix binding resource limit exceeded","Превышен лимит ресурсов типа Matrix");
     NativeClassBuilder b{module,at,owner,matrix,Type::invalid,0,0};b.prefix="matrix";ClassLibraryBinding result;result.owner=owner;
     using Expr=NativeExpr;
     const auto dimension=[&](Expr value,unsigned axis){auto count=b.node(hir::ExprKind::array_query,Type::integer);count->left=std::move(value);count->right=b.integer(static_cast<std::int32_t>(axis));count->local=static_cast<unsigned>(ArrayQuery::length);return count;};
@@ -226,6 +227,7 @@ ClassLibraryBinding make_matrix_binding(hir::Module& module,Type owner,MatrixLib
         auto sequence=b.routine("takerows.sequence",owner,{{indices_sequence,"indices"}});const auto sequence_self=sequence.signature.parameters[0].local,sequence_input=sequence.signature.parameters[1].local;require_indices(sequence,sequence_input,u"indices");auto materialized=b.node(hir::ExprKind::sequence_call,integers);materialized->left=b.read(sequence_input);materialized->local=1;auto call=b.node(hir::ExprKind::user_call,owner);call->local=take_array;call->arguments.push_back(b.read(sequence_self));call->arguments.push_back(std::move(materialized));sequence.body.statements.push_back(b.returned(std::move(call)));result.additional_overloads["takerows"].push_back(b.add(std::move(sequence)));
     }
 
+    add_matrix_spectral_binding(module,owner,types,result,at);
     return result;
 }
 }
