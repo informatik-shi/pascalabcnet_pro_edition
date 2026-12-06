@@ -1,0 +1,8 @@
+type Ints=array of integer;function Sum(params values:Ints):integer:=values.Length;begin Writeln(Sum(nil));end.
+Compile errors: [1,102] params-nil-global-reference.pas: Cannot convert nil-type to value type
+type Ints=array of integer;Normal=function(values:Ints):integer;Counter=class public function Sum(params values:Ints):integer:=values.Length;end;begin var instance:=new Counter;var select:Normal:=instance.Sum;Writeln(select(Arr(1,2)));end.
+Compile errors: [1,218] params-scalar-method-reference.pas: Procedure or function name expected
+type Ints=array of integer;Normal=function(values:Ints):Ints;Counter=class public function Copy(params values:Ints):Ints:=values;end;begin var instance:=new Counter;var select:Normal:=instance.Copy;Writeln(select(Arr(1,2)));end.
+Compile errors: [1,207] params-array-method-reference.pas: Procedure or function name expected
+type Ints=array of integer;Normal=function(params values:Ints):Ints;Counter=class public function Copy(values:Ints):Ints:=values;end;begin var instance:=new Counter;var select:Normal:=instance.Copy;Writeln(select(1,2));end.
+Compile errors: [1,207] params-array-reverse-reference.pas: Wrong number of function parameters

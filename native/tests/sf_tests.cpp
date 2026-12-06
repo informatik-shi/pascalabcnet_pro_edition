@@ -650,6 +650,28 @@ int main(){
         check(found,"Matrix symmetry must use a typed native routine");
     }
 
+    error([]{(void)abc::compile("function Sum(params values:array of integer):integer:=values.Length;begin Sum(nil);end.");},"E_TYPE");
+    error([]{(void)abc::compile("type Ints=array of integer;Packed=function(params values:Ints):Ints;Counter=class public function Copy(values:Ints):Ints:=values;end;begin var instance:=new Counter;var select:Packed:=instance.Copy;select(1,2);end.");},"E_TYPE");
+    const std::string matrix_selection_prefix="uses LinearAlgebraML;begin var value:=new Matrix(2,2);var empty:=new Matrix(0,2);var zeroCols:=new Matrix(2,0);var missingIndices:array of integer;var missingSequence:sequence of integer;";
+    for(const auto call:{"value.Cols(missingIndices)","value.TakeRows(nil)","value.TakeRows(missingSequence)"})error([&]{run(matrix_selection_prefix+call+";end.");},"E_ARGUMENT");
+    for(const auto call:{"empty.TakeRows(new integer[0])","empty.TakeRows(Arr(0))"})error([&]{run(matrix_selection_prefix+call+";end.");},"E_ML");
+    for(const auto call:{"zeroCols.TakeRows(Arr(-1))","value.TakeRows(Arr(0,2))","value.Cols(-1)","value.Cols(0,2)"})error([&]{run(matrix_selection_prefix+call+";end.");},"E_RANGE");
+    for(const auto call:{"Print","Println","Cols()","TakeRows(Arr(0))","TakeRows(Seq(0))"})error([&]{run("uses LinearAlgebraML;begin var missing:Matrix;missing."+std::string(call)+";end.");},"E_NIL");
+    for(const auto statement:{"value.Cols(nil)","var plain:Indices->Vectors:=value.Cols;plain(Arr(0))","value.Cols(0.5)","value.TakeRows(1)","value.Print(1)","value.Println(1)","value.TakeRows(Arr(1.0,2.0))","var bad:()->Matrix:=value.TakeRows"})error([&]{(void)abc::compile("uses LinearAlgebraML;type Indices=array of integer;Vectors=array of Vector;begin var value:=new Matrix(1,1);"+std::string(statement)+";end.");},"E_TYPE");
+    for(const auto call:{"Cols(0)","TakeRows(Arr(0))","TakeRows(Seq(0))"}){
+        const auto program=abc::compile("uses LinearAlgebraML;begin var value:=new Matrix(100,100);Write('R');value."+std::string(call)+";end.");
+        for(bool cancelled:{false,true}){abc::ExecutionOptions options;options.instruction_limit=cancelled ? 10000 : 400;std::istringstream input;std::ostringstream output;std::size_t polls=0;if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=80;};error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","Matrix selection must retain limits and cancellation inside typed copying");}
+    }
+    for(const auto call:{"Print","Println"}){
+        const auto program=abc::compile("uses LinearAlgebraML;begin var value:=new Matrix(100,100);Write('R');value."+std::string(call)+";end.");
+        for(bool cancelled:{false,true}){abc::ExecutionOptions options;options.instruction_limit=cancelled ? 1000000 : 400;std::istringstream input;std::ostringstream output;std::size_t polls=0;if(cancelled)options.cancelled=[&]{return output.str().starts_with("R") && ++polls>=4;};error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str().starts_with("R"),"Matrix printing must retain limits and cancellation inside native formatting");}
+    }
+    {
+        const auto program=abc::compile("uses LinearAlgebraML;function Mark(i:integer):integer;begin Write(i);Result:=i;end;begin var empty:=new Matrix(0,1);empty.TakeRows(Seq(1,0).Select(Mark));end.");std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ML");check(output.str()=="10","TakeRows must finish source enumeration before rejecting empty rows");
+    }
+    try{run("uses LinearAlgebraML;type Indices=array of integer;begin\nvar value:=new Matrix(1,1);\nvar select:Indices->Matrix:=value.TakeRows;\nselect(Arr(-1));end.");check(false,"Expected saved Matrix selection failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_RANGE" && failure.location.line==4 && std::string(failure.what())=="Row index -1 out of range [0..1)" && failure.russian=="Индекс строки -1 вне диапазона [0..1)","Saved Matrix selection must retain exact bilingual errors and the current source site");}
+
     error([]{run("uses LinearAlgebraML;begin Matrix.Identity(-1);end.");},"E_RANGE");
     error([]{run("uses LinearAlgebraML;begin Matrix.OuterProduct(nil,new Vector(1));end.");},"E_ARGUMENT");
     error([]{run("uses LinearAlgebraML;begin Matrix.OuterProduct(new Vector(1),nil);end.");},"E_ARGUMENT");

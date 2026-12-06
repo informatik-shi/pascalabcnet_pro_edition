@@ -2504,7 +2504,7 @@ private:
             if (result.arguments.size()<fixed) throw Error("E_TYPE",result.location,"Missing required routine argument before params");
             if (result.arguments.size()>4096) throw Error("E_LIMIT",result.location,"Too many actual params arguments");
             const auto array=signature.parameters.back().type;
-            if (result.arguments.size()==signature.parameters.size() && (result.arguments.back()->type==array || result.arguments.back()->type==Type::nil)) return;
+            if (result.arguments.size()==signature.parameters.size() && result.arguments.back()->type==array) return;
             auto packed=std::make_unique<hir::Expr>(); packed->kind=hir::ExprKind::array_literal; packed->type=array; packed->location=result.location;
             const auto element=info(array,result.location).element;
             for (auto n=fixed;n<result.arguments.size();++n) packed->arguments.push_back(convert_callable_argument(std::move(result.arguments[n]),element,true));
@@ -2922,7 +2922,8 @@ private:
     void prepare_matrix_binding(SourceLocation location){
         if(!source_signatures_ready_ || matrix_binding_ready_)return;matrix_binding_ready_=true;
         const auto vector=vector_type(location),reals=sequence_type(CompoundKind::array,Type::real),vectors=sequence_type(CompoundKind::array,vector),matrix=sequence_type(CompoundKind::array,Type::real,2);
-        const MatrixLibraryTypes types{matrix,reals,vector,vectors,sequence_type(CompoundKind::array,reals),sequence_type(CompoundKind::array,sequence_type(CompoundKind::array,Type::integer)),class_constructor_overloads_.at(vector)[0]};
+        (void)print_matrix_format();
+        const MatrixLibraryTypes types{matrix,reals,vector,vectors,sequence_type(CompoundKind::array,reals),sequence_type(CompoundKind::array,sequence_type(CompoundKind::array,Type::integer)),sequence_type(CompoundKind::sequence,Type::integer),class_constructor_overloads_.at(vector)[0]};
         const auto first=module_.locals.size(),first_routine=module_.routines.size();auto binding=make_matrix_binding(module_,*matrix_type_,types,location);register_native_defaults(first_routine,location);const auto owner=binding.owner;matrix_conversions_=std::move(binding.conversions);matrix_operators_=std::move(binding.operators);
         for(auto n=first;n<module_.locals.size();++n)if(!module_.locals[n].global)lambda_locals_.insert(n);
         class_constructors_[owner]=binding.constructors[0];class_constructor_overloads_[owner]=binding.constructors;
@@ -6730,7 +6731,7 @@ private:
     void bind_typed_value_arguments(hir::Expr& result,TypeInfo signature){
         const auto count=signature.parameters.size();const bool variadic=count&&signature.parameters.back().variadic;const auto fixed=count-(variadic?1U:0U);
         if(result.arguments.size()<fixed||(!variadic&&result.arguments.size()!=count))throw Error("E_TYPE",result.location,"Wrong callable argument count");
-        if(variadic&&!(result.arguments.size()==count&&(result.arguments.back()->type==signature.parameters.back().type||result.arguments.back()->type==Type::nil))){auto packed=std::make_unique<hir::Expr>();packed->kind=hir::ExprKind::array_literal;packed->type=signature.parameters.back().type;packed->location=result.location;const auto element=info(packed->type,result.location).element;for(auto n=fixed;n<result.arguments.size();++n)packed->arguments.push_back(convert_callable_argument(std::move(result.arguments[n]),element,true));result.arguments.resize(fixed);result.arguments.push_back(std::move(packed));}
+        if(variadic&&!(result.arguments.size()==count&&result.arguments.back()->type==signature.parameters.back().type)){auto packed=std::make_unique<hir::Expr>();packed->kind=hir::ExprKind::array_literal;packed->type=signature.parameters.back().type;packed->location=result.location;const auto element=info(packed->type,result.location).element;for(auto n=fixed;n<result.arguments.size();++n)packed->arguments.push_back(convert_callable_argument(std::move(result.arguments[n]),element,true));result.arguments.resize(fixed);result.arguments.push_back(std::move(packed));}
         const SyntaxRoutine* named=nullptr;
         if (result.left&&result.left->kind==hir::ExprKind::local)
             named=local_routine_declaration(result.left->local);
@@ -6789,7 +6790,7 @@ private:
         for(std::size_t i=0;i<count;++i)if(source.arguments[i]->kind==SyntaxExprKind::lambda)candidates.erase(std::remove_if(candidates.begin(),candidates.end(),[&](const auto& option){const auto type=parameter(option,i).type;return !callable_type(type) || info(type,source.token.location).parameters.size()!=source.arguments[i]->lambda->parameters.size();}),candidates.end());
         if(candidates.empty())throw no_match();
         for(std::size_t i=0;i<count;++i){auto context=parameter(candidates.front(),i).type;for(const auto& option:candidates)if(parameter(option,i).type!=context)context=Type::invalid;arguments.push_back(expression(*source.arguments[i],context));}
-        const auto actual_parameter=[&](const MethodOverload& option,std::size_t i){if(i+1==option.parameters.size()&&count==option.parameters.size()&&option.parameters.back().variadic&&(arguments[i]->type==option.parameters.back().type||arguments[i]->type==Type::nil))return option.parameters.back();return parameter(option,i);};
+        const auto actual_parameter=[&](const MethodOverload& option,std::size_t i){if(i+1==option.parameters.size()&&count==option.parameters.size()&&option.parameters.back().variadic&&arguments[i]->type==option.parameters.back().type)return option.parameters.back();return parameter(option,i);};
         candidates.erase(std::remove_if(candidates.begin(),candidates.end(),[&](const auto& option){for(std::size_t i=0;i<count;++i){const auto p=actual_parameter(option,i);if(p.by_reference?(!lvalue(*arguments[i])||arguments[i]->type!=p.type):!overload_conversion(arguments[i]->type,p.type,global))return true;}return false;}),candidates.end());
         const auto better=[&](const MethodOverload& a,const MethodOverload& b){bool strict=false;for(std::size_t i=0;i<count;++i){const auto pa=actual_parameter(a,i),pb=actual_parameter(b,i);if(pa.type==pb.type)continue;if(arguments[i]->type==pa.type){strict=true;continue;}if(arguments[i]->type==pb.type)return false;if(const auto preference=comparable_object_overload_preference(arguments[i]->type,pa.type,pb.type)){if(!*preference)return false;strict=true;continue;}if(integer_type(pa.type)&&integer_type(pb.type)){if(integer_overload_priority(pa.type)>=integer_overload_priority(pb.type))return false;strict=true;continue;}const bool ab=overload_conversion(pa.type,pb.type,global,false),ba=overload_conversion(pb.type,pa.type,global,false);if(!ab||ba){if(!ab&&!ba && structured_numeric_conversion(arguments[i]->type,pb.type) && !structured_numeric_conversion(arguments[i]->type,pa.type) && pa.type!=Type::big_integer && can_widen(arguments[i]->type,pa.type)){strict=true;continue;}return false;}strict=true;}if(strict)return true;const auto omitted_a=a.parameters.size()>count?a.parameters.size()-count:0,omitted_b=b.parameters.size()>count?b.parameters.size()-count:0;if(omitted_a!=omitted_b)return omitted_a<omitted_b;const bool va=!a.parameters.empty()&&a.parameters.back().variadic,vb=!b.parameters.empty()&&b.parameters.back().variadic;return !va&&vb;};
         std::optional<std::size_t> selected;for(std::size_t i=0;i<candidates.size();++i){bool dominated=false;for(std::size_t j=0;j<candidates.size();++j)if(i!=j&&better(candidates[j],candidates[i]))dominated=true;if(!dominated){if(selected){if(global)throw Error("E_TYPE",source.token.location,"Ambiguous routine overload","Неоднозначная перегрузка подпрограммы");throw Error("E_TYPE",source.token.location,"Ambiguous method overload","Неоднозначная перегрузка метода");}selected=i;}}
@@ -7496,7 +7497,8 @@ private:
                 bool matches=wanted.element==signature.result && wanted.parameters.size()+1==signature.parameters.size();
                 for(std::size_t n=0;matches && n<wanted.parameters.size();++n)
                     matches=wanted.parameters[n].type==signature.parameters[n+1].type
-                        && wanted.parameters[n].by_reference==signature.parameters[n+1].by_reference;
+                        && wanted.parameters[n].by_reference==signature.parameters[n+1].by_reference
+                        && wanted.parameters[n].variadic==signature.parameters[n+1].variadic;
                 if(!matches)continue;
                 if(selected)throw Error("E_TYPE",result->location,"Ambiguous bound method overload","Неоднозначная перегрузка привязанного метода");
                 selected=candidate;

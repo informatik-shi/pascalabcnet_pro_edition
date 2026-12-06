@@ -1,0 +1,1 @@
+function Missing(params values:array of string):boolean; begin Result:=values=nil; end; function Size(params values:array of string):integer; begin Result:=values.Length; end; begin var s:string:=nil; Writeln(Missing(nil),' ',Missing(),' ',Missing(s),' ',Size(s)); end.

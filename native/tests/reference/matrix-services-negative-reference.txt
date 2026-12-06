@@ -1,0 +1,8 @@
+value.Cols(nil) : Compile errors: [1,120] matrix-services-negative-reference.pas: Cannot convert nil-type to value type
+var plain:Indices->Vectors:=value.Cols;plain(Arr(0)) : Compile errors: [1,148] matrix-services-negative-reference.pas: Procedure or function name expected
+value.Cols(0.5) : Compile errors: [1,120] matrix-services-negative-reference.pas: Incompatible types: 'real' and 'integer'
+value.TakeRows(1) : Compile errors: [1,115] matrix-services-negative-reference.pas: No overloaded function TakeRows with same arguments
+value.Print(1) : Compile errors: [1,115] matrix-services-negative-reference.pas: Wrong number of procedure parameters
+value.Println(1) : Compile errors: [1,115] matrix-services-negative-reference.pas: Wrong number of procedure parameters
+value.TakeRows(Arr(1.0,2.0)) : Compile errors: [1,115] matrix-services-negative-reference.pas: No overloaded function TakeRows with same arguments
+var bad:()->Matrix:=value.TakeRows : Compile errors: [1,135] matrix-services-negative-reference.pas: Incompatible types: 'Matrix' and 'Func<Matrix>'

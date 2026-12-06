@@ -1,0 +1,32 @@
+value.Cols(missingIndices)|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент colIndices равен nil
+value.TakeRows(nil)|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент indices равен nil
+value.TakeRows(missingSequence)|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент indices равен nil
+empty.TakeRows(new integer[0])|MLException|Матрица пуста
+empty.TakeRows(Arr(0))|MLException|Матрица пуста
+zeroCols.TakeRows(Arr(-1))|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Индекс строки -1 вне диапазона [0..2)
+value.TakeRows(Arr(0,2))|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Индекс строки 2 вне диапазона [0..2)
+value.Cols(-1)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Индекс столбца -1 вне диапазона [0..2)
+value.Cols(0,2)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Индекс столбца 2 вне диапазона [0..2)
+value.Cols(missingIndices)|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument colIndices is null
+value.TakeRows(nil)|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument indices is null
+value.TakeRows(missingSequence)|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument indices is null
+empty.TakeRows(new integer[0])|MLException|Matrix is empty
+empty.TakeRows(Arr(0))|MLException|Matrix is empty
+zeroCols.TakeRows(Arr(-1))|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Row index -1 out of range [0..2)
+value.TakeRows(Arr(0,2))|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Row index 2 out of range [0..2)
+value.Cols(-1)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Column index -1 out of range [0..2)
+value.Cols(0,2)|ArgumentOutOfRangeException|Заданный аргумент находится вне диапазона допустимых значений.
+Имя параметра: Column index 2 out of range [0..2)
