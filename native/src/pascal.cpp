@@ -56,6 +56,7 @@
 #include "metrics_silhouette_binding.hpp"
 #include "metrics_centroid_binding.hpp"
 #include "graph_binding.hpp"
+#include "native_class_builder.hpp"
 #include "graph_style_members.hpp"
 #include "turtle_calls.hpp"
 #include "confusion_binding.hpp"
@@ -3506,25 +3507,12 @@ private:
         return graph_vector_call(std::move(coordinates),location);
     }
 
-    std::unique_ptr<hir::Expr> bind_graph_vector_static(const SyntaxExpr& source){
-        if(!imported_units_.contains("graphwpf") || source.kind!=SyntaxExprKind::member_call || !source.left)return {};
-        const auto& owner=*source.left;
-        bool matches=owner.kind==SyntaxExprKind::field && graph_owner(owner,"vector");
-        if(owner.kind==SyntaxExprKind::name && !lookup(owner.token)){
-            if(const auto alias=aliases_.find(owner.token.text);alias!=aliases_.end())
-                matches=graph_vector_type_ && alias->second==*graph_vector_type_;
-            else matches=owner.token.text=="vector" && prefer_graph_vector() && !routine_names_.contains("vector");
-        }
-        if(!matches)return {};
-        const auto name=source.token.text;
+    std::unique_ptr<hir::Expr> graph_vector_static_operation(std::string_view name,
+        std::unique_ptr<hir::Expr> left,std::unique_ptr<hir::Expr> right,SourceLocation at){
         const bool pair=name=="crossproduct" || name=="determinant" || name=="anglebetween";
-        if(!pair && name!="multiply" && name!="add" && name!="subtract" && name!="divide")return {};
-        const auto at=source.token.location;
         const auto invalid=[&]{throw Error("E_TYPE",at,"Wrong GraphWPF Vector static signature",
             "Неподходящая сигнатура статического метода Vector GraphWPF");};
-        if(source.arguments.size()!=2 || !source.type_arguments.empty())invalid();
         const auto vector=graph_vector_type(at);
-        auto left=expression(*source.arguments[0]),right=expression(*source.arguments[1]);
         if(pair){
             if(left->type!=vector || right->type!=vector)invalid();
             left=cache_argument(std::move(left));right=cache_argument(std::move(right));
@@ -3549,6 +3537,86 @@ private:
         hir::Expr binary;binary.location=at;binary.left=std::move(left);binary.right=std::move(right);
         binary.operation=name=="multiply" ? "*" : name=="add" ? "+" : name=="subtract" ? "-" : "/";
         auto result=graph_planar_binary(binary);if(!result)invalid();return result;
+    }
+
+    struct GraphStaticShape {Type left,right,result;};
+
+    std::unique_ptr<hir::Expr> graph_routine_value(std::size_t id,SourceLocation at,Type expected){
+        if(!callable_type(expected)){
+            const auto signature=module_.routines[id].signature;
+            std::vector<CallableParameter> parameters;
+            for(const auto& parameter:signature.parameters)
+                parameters.push_back({parameter.type,parameter.by_reference,parameter.variadic});
+            expected=function_type(signature.result,std::move(parameters),at,"$delegate:$graphwpf_"+std::to_string(at.offset));
+            module_.types[static_cast<unsigned>(expected)-64U].display_name="$delegate"+std::to_string(at.offset);
+        }
+        return routine_value(id,at,expected);
+    }
+
+    std::size_t graph_vector_static_routine(std::string name,GraphStaticShape shape,SourceLocation at){
+        const auto key=std::tuple{name,shape.left,shape.right,shape.result};
+        if(const auto found=graph_vector_static_routines_.find(key);found!=graph_vector_static_routines_.end())return found->second;
+        const auto vector=graph_vector_type(at);
+        if(shape.result==vector)(void)graph_helper(graph_vector_factory_,vector,add_graph_vector_factory,at);
+        else if(graph_point_type_ && shape.result==*graph_point_type_)
+            (void)graph_helper(graph_point_factory_,shape.result,add_graph_point_factory,at);
+        if(module_.routines.size()>=256 || module_.locals.size()+8>4096)
+            throw Error("E_LIMIT",at,"GraphWPF static vector helper limit exceeded",
+                "Превышен лимит помощников статических методов Vector GraphWPF");
+        const auto first=module_.locals.size();
+        NativeClassBuilder b{module_,at,vector,Type::invalid,Type::invalid,0,0};b.prefix="graphwpf.vector.static";
+        auto routine=b.routine(name,shape.result,{{shape.left,"left"},{shape.right,"right"}},false);
+        const auto temporaries=module_.locals.size();
+        struct Restore {bool& field;bool prior;~Restore(){field=prior;}} restore{in_routine_,in_routine_};
+        in_routine_=true;
+        auto value=graph_vector_static_operation(name,b.read(routine.signature.parameters[0].local),
+            b.read(routine.signature.parameters[1].local),at);
+        for(auto n=temporaries;n<module_.locals.size();++n)routine.signature.locals.push_back(n);
+        routine.body.statements.push_back(b.returned(std::move(value)));
+        const auto id=b.add(std::move(routine));
+        for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+        graph_vector_static_routines_.emplace(key,id);return id;
+    }
+
+    std::unique_ptr<hir::Expr> bind_graph_vector_static(const SyntaxExpr& source,Type expected){
+        if(!imported_units_.contains("graphwpf") ||
+            (source.kind!=SyntaxExprKind::member_call && source.kind!=SyntaxExprKind::field) || !source.left)return {};
+        const auto& owner=*source.left;
+        bool matches=owner.kind==SyntaxExprKind::field && graph_owner(owner,"vector");
+        if(owner.kind==SyntaxExprKind::name && !lookup(owner.token)){
+            if(const auto alias=aliases_.find(owner.token.text);alias!=aliases_.end())
+                matches=graph_vector_type_ && alias->second==*graph_vector_type_;
+            else matches=owner.token.text=="vector" && prefer_graph_vector() && !routine_names_.contains("vector");
+        }
+        if(!matches)return {};
+        const auto name=source.token.text;
+        const bool pair=name=="crossproduct" || name=="determinant" || name=="anglebetween";
+        if(!pair && name!="multiply" && name!="add" && name!="subtract" && name!="divide")return {};
+        const auto at=source.token.location;
+        if(!source.type_arguments.empty())throw Error("E_TYPE",at,"Vector static methods are not generic",
+            "Статические методы Vector не являются обобщёнными");
+        if(source.kind==SyntaxExprKind::member_call){
+            if(source.arguments.size()!=2)throw Error("E_TYPE",at,"A Vector static method requires two arguments",
+                "Статический метод Vector требует два аргумента");
+            auto left=expression(*source.arguments[0]),right=expression(*source.arguments[1]);
+            return graph_vector_static_operation(name,std::move(left),std::move(right),at);
+        }
+        const auto vector=graph_vector_type(at);
+        std::vector<GraphStaticShape> shapes;
+        if(pair)shapes.push_back({vector,vector,Type::real});
+        else if(name=="multiply")shapes={{vector,Type::real,vector},{Type::real,vector,vector},{vector,vector,Type::real}};
+        else if(name=="add"){const auto point=graph_point_type(at);shapes={{vector,vector,vector},{vector,point,point}};}
+        else shapes.push_back({vector,name=="divide" ? Type::real : vector,vector});
+        if(callable_type(expected)){
+            const auto signature=info(expected,at);
+            std::erase_if(shapes,[&](const auto& shape){return signature.parameters.size()!=2 || signature.element!=shape.result ||
+                signature.parameters[0].type!=shape.left || signature.parameters[1].type!=shape.right ||
+                signature.parameters[0].by_reference || signature.parameters[1].by_reference ||
+                signature.parameters[0].variadic || signature.parameters[1].variadic;});
+        }else shapes.resize(1);
+        if(shapes.size()!=1)throw Error("E_TYPE",at,"Vector method requires an unambiguous callable type",
+            "Для метода Vector нужен однозначный тип функции");
+        return graph_routine_value(graph_vector_static_routine(name,shapes.front(),at),at,expected);
     }
 
     enum class SpatialType { point, vector, size };
@@ -4273,7 +4341,7 @@ private:
         return {};
     }
 
-    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_graph_expression(const SyntaxExpr& source){
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_graph_expression(const SyntaxExpr& source,Type expected){
         const bool turtle=imported_units_.contains("turtlewpf");
         const bool graph=imported_units_.contains("graphwpf");
         if(turtle){
@@ -4289,7 +4357,7 @@ private:
             return graph_center_value(location);
         }
         const auto& name=source.token.text;
-        if(auto vector=bind_graph_vector_static(source))return vector;
+        if(auto vector=bind_graph_vector_static(source,expected))return vector;
         const bool member=source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call;
         const bool global=source.kind==SyntaxExprKind::call && !metrics_shadowed(source.token);
         const bool qualified=member && source.left && graph_owner(*source.left,"graphwpf");
@@ -4316,7 +4384,31 @@ private:
             }
         }
         if((global || qualified) && name=="pnt")return make_graph_point(source);
-        if((global || qualified) && name=="vect")return make_graph_vector(source);
+        bool factory_value=source.kind==SyntaxExprKind::name && name=="vect" &&
+            !lookup(source.token) && !aliases_.contains(name);
+        if(factory_value)for(auto owner=current_owner_;compound(owner);owner=class_parent(module_.types,owner)){
+            if(!declared_member(owner,name))continue;
+            if(binding_field_initializer_ && owner==current_owner_ && class_methods_.contains(owner) && class_methods_.at(owner).contains(name))continue;
+            factory_value=false;break;
+        }
+        if((global || qualified || factory_value) && name=="vect"){
+            if(!source.type_arguments.empty())throw Error("E_TYPE",location,"Vect is not generic","Vect не является обобщённой функцией");
+            if(source.kind==SyntaxExprKind::call || source.kind==SyntaxExprKind::member_call)return make_graph_vector(source);
+            const auto vector=graph_vector_type(location);
+            const auto factory=graph_helper(graph_vector_factory_,vector,add_graph_vector_factory,location);
+            std::vector<std::size_t> candidates{factory};
+            if(factory_value)if(const auto found=global_overloads_.find(name);found!=global_overloads_.end()){
+                for(const auto id:found->second){
+                    if(binding_field_initializer_ && syntax_root_ && id<syntax_root_->routines.size() &&
+                        syntax_root_->routines[id]->name.location.offset>=location.offset)continue;
+                    candidates.push_back(id);
+                }
+            }
+            if(callable_type(expected))std::erase_if(candidates,[&](auto id){return !callable_matches(info(expected,location),module_.routines[id].signature);});
+            if(candidates.size()!=1)throw Error("E_TYPE",location,"Vect requires an unambiguous callable type",
+                "Для Vect нужен однозначный тип функции");
+            return graph_routine_value(candidates.front(),location,expected);
+        }
         if((global || qualified) && name=="rect")return make_graph_rect(source);
         if((global || qualified) && (name=="rgb" || name=="argb")){
             const bool rgb=name=="rgb";
@@ -10991,7 +11083,7 @@ private:
                 return big_integer_bytes_expression(BigIntegerBytesMethod::to_bytes,std::move(arguments),result->location);
             }
             if(bind_reflection_member(*result,source,expected))break;
-            if(compound(receiver) && collections_reference_kind(info(receiver,result->location).kind)){
+            if(compound(receiver) && (collections_reference_kind(info(receiver,result->location).kind) || callable_type(receiver))){
                 if(source.token.text=="equals" || source.token.text=="gethashcode"){
                     result->left=convert(std::move(result->left),object_type(result->location));
                     if(bind_reflection_member(*result,source,expected))break;
@@ -11991,7 +12083,7 @@ private:
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> expression(const SyntaxExpr& source,Type expected=Type::invalid,unsigned parentheses_used=0) {
         // Binary trees recurse through a small frame instead of expression_impl.
         if(source.kind==SyntaxExprKind::binary && source.type_arguments.empty() && !initializer_array(expected))return bind_binary_expression(source);
-        if(auto graph=bind_graph_expression(source))return graph;
+        if(auto graph=bind_graph_expression(source,expected))return graph;
         if(auto plot=bind_plot_expression(source))return plot;
         if(auto spatial=bind_graph_spatial_expression(source))return spatial;
         if(auto scene=bind_graph_scene_expression(source))return scene;
@@ -16852,6 +16944,7 @@ private:
     std::optional<std::size_t> graph_vector_factory_;
     std::optional<std::size_t> graph_point_add_assign_;
     std::optional<std::array<std::size_t,2>> graph_vector_mutators_;
+    std::map<std::tuple<std::string,Type,Type,Type>,std::size_t> graph_vector_static_routines_;
     std::array<std::optional<Type>,4> plot_chart_types_;
     std::optional<Type> plot_rect_type_,plot_marker_type_,plot_grid_type_;
     std::optional<std::size_t> plot_rect_factory_,graph_rect_factory_;

@@ -26,7 +26,10 @@ int main(){
             "var v:=Vector.CrossProduct(Vect(1,2),3)",
             "var v:=Vector.AngleBetween(Vect(1,2),Pnt(3,4))",
             "var v:=Vect(1,2);v.Normalize(1)",
-            "var v:=Vect(1,2);v.Negate(1)"}){
+            "var v:=Vect(1,2);v.Negate(1)",
+            "var f:(Vector,integer)->Vector:=Vector.Multiply",
+            "var f:(integer,integer)->Vector:=Vect",
+            "var f:(Vector,Point)->real:=Vector.CrossProduct"}){
             try{(void)abc::compile("uses GraphWPF;begin "+std::string(body)+";end.");
                 std::cerr<<"Accepted unsupported original vector form: "<<body<<'\n';return 1;
             }catch(const abc::Error& failure){
@@ -48,6 +51,14 @@ int main(){
         std::ostringstream method_output;
         if(abc::execute(methods,input,method_output)!=0 || method_output.str()!="0.6|0.8|True\n"){
             std::cerr<<"Vector mutation or infinite angle differs\n";return 1;
+        }
+        const auto missing=abc::compile("uses GraphWPF;type F=(Vector,Vector)->real;function Argument:F;begin Write('R');Result:=Vector.CrossProduct;end;begin var missing:F;missing.Equals(Argument());end.");
+        std::ostringstream trace;
+        try{abc::execute(missing,input,trace);std::cerr<<"Expected nil callable Equals failure\n";return 1;}
+        catch(const abc::Error& failure){
+            if(failure.code!="E_NIL" || trace.str()!="R" || failure.russian.empty() || failure.russian==failure.what()){
+                std::cerr<<"Nil callable diagnostic or argument order differs\n";return 1;
+            }
         }
         return 0;
     }catch(const abc::Error& failure){std::cerr<<abc::format_diagnostic(failure,"GraphWPF vector");return 1;}

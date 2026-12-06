@@ -23,7 +23,7 @@ inline bool native_object_reference_payload(const std::vector<TypeInfo>& types,T
         return shape.rank==1 && compound(shape.element) && static_cast<unsigned>(shape.element)-64U<types.size()
             && types[static_cast<unsigned>(shape.element)-64U].kind==CompoundKind::boxed_object;
     }
-    case CompoundKind::list:case CompoundKind::tuple:case CompoundKind::string_builder:
+    case CompoundKind::list:case CompoundKind::tuple:case CompoundKind::string_builder:case CompoundKind::callable:
     case CompoundKind::hash_set:case CompoundKind::sorted_set:
     case CompoundKind::dictionary:case CompoundKind::sorted_dictionary:case CompoundKind::sorted_list:return true;
     default:return false;

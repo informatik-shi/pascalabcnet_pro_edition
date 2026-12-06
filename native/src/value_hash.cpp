@@ -71,7 +71,7 @@ bool value_equal(ValueHashWork& work,const Value& a,const Value& b,bool dispatch
             if(first.type!=second.type)return false;
             if(!compound(first.type))return value_equal(work,first.value,second.value);
             const auto& payload=type_info(work.values.program,first.type);
-            if(payload.kind==CompoundKind::record || payload.kind==CompoundKind::tuple || payload.kind==CompoundKind::enumeration
+            if(payload.kind==CompoundKind::record || payload.kind==CompoundKind::tuple || payload.kind==CompoundKind::enumeration || payload.kind==CompoundKind::callable
                 || payload.name==country_attribute_name || payload.name==optional_attribute_name)
                 return value_equal(work,first.value,second.value);
         }
@@ -141,7 +141,7 @@ std::size_t value_hash(ValueHashWork& work,const Value& value){
                 const auto& item=*v->items.front();
                 if(!compound(item.type))return value_hash(work,item.value);
                 const auto& payload=type_info(work.values.program,item.type);
-                if(payload.kind==CompoundKind::record || payload.kind==CompoundKind::tuple || payload.kind==CompoundKind::enumeration
+                if(payload.kind==CompoundKind::record || payload.kind==CompoundKind::tuple || payload.kind==CompoundKind::enumeration || payload.kind==CompoundKind::callable
                     || payload.name==country_attribute_name || payload.name==optional_attribute_name)return value_hash(work,item.value);
                 if(const auto* object=std::get_if<std::shared_ptr<Aggregate>>(&item.value))
                     return std::hash<const void*>{}(object->get());
