@@ -127,6 +127,33 @@ double GraphVector3::* graph_axis_member(std::int32_t axis,SourceLocation locati
     }
 }
 
+double spatial_pair(std::string_view name,std::span<const Value> arguments,SourceLocation location){
+    const auto vector=[&](std::size_t offset){
+        return GraphVector3{std::get<double>(arguments[offset]),std::get<double>(arguments[offset+1]),
+            std::get<double>(arguments[offset+2])};
+    };
+    const auto left=vector(0),right=vector(3);
+    const auto dot=[](GraphVector3 a,GraphVector3 b){return a.x*b.x+a.y*b.y+a.z*b.z;};
+    const auto cross=[](GraphVector3 a,GraphVector3 b){
+        return GraphVector3{a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};
+    };
+    if(name=="$graph3d_dot")return dot(left,right);
+    if(name=="$graph3d_distance"){
+        const GraphVector3 difference{left.x-right.x,left.y-right.y,left.z-right.z};
+        return std::sqrt(dot(difference,difference));
+    }
+    if(name=="$graph3d_cross_component")
+        return cross(left,right).*graph_axis_member(std::get<std::int32_t>(arguments[6]),location);
+    // Independent scaling keeps the angle finite for nonzero vectors near the limits of real.
+    const auto scale=[](GraphVector3 v){
+        const auto largest=std::max({std::abs(v.x),std::abs(v.y),std::abs(v.z)});
+        return GraphVector3{v.x/largest,v.y/largest,v.z/largest};
+    };
+    const auto a=scale(left),b=scale(right);
+    const auto orthogonal=cross(a,b);
+    return std::atan2(std::hypot(orthogonal.x,orthogonal.y,orthogonal.z),dot(a,b))*(180.0/std::numbers::pi);
+}
+
 GraphRotation checked_axis_rotation(GraphVector3 axis,double angle,SourceLocation location){
     const auto axis_scale=std::max({std::abs(axis.x),std::abs(axis.y),std::abs(axis.z)});
     if(axis_scale==0)throw Error("E_RANGE",location,"Graph3D rotation axis cannot be zero",
@@ -486,6 +513,8 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
         const auto squared=x*x+y*y+z*z;
         return name=="$graph3d_length" ? std::sqrt(squared) : squared;
     }
+    if(name=="$graph3d_dot" || name=="$graph3d_cross_component" || name=="$graph3d_angle" || name=="$graph3d_distance")
+        return spatial_pair(name,arguments,location);
     if(name.starts_with("$graph3d_"))return invoke_graph_scene(name,arguments,options,state,location);
     require_graph_host(options,location);
 

@@ -3386,6 +3386,35 @@ private:
 
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_graph_spatial_expression(const SyntaxExpr& source){
         if(!imported_units_.contains("graph3d"))return {};
+        if(source.kind==SyntaxExprKind::member_call && source.left && graph3d_owner(*source.left,"vector3d")){
+            const auto& name=source.token.text;
+            if(name!="dotproduct" && name!="crossproduct" && name!="anglebetween")return {};
+            const auto location=source.token.location;
+            if(source.arguments.size()!=2 || !source.type_arguments.empty())
+                throw Error("E_TYPE",location,"This Vector3D operation requires two vectors",
+                    "Эта операция Vector3D требует два вектора");
+            const auto type=graph_spatial_type(SpatialType::vector,location);
+            auto left=cache_argument(convert(expression(*source.arguments[0],type),type));
+            auto right=cache_argument(convert(expression(*source.arguments[1],type),type));
+            const auto left_slot=left->local,right_slot=right->local;
+            const auto scalar_call=[&](std::int32_t axis){
+                auto result=std::make_unique<hir::Expr>();
+                result->kind=hir::ExprKind::call;result->location=location;
+                for(std::size_t n=0;n<3;++n)result->arguments.push_back(graph_spatial_component(
+                    axis==0 && n==0 ? std::move(left) : cached_read(left_slot,location),n,location));
+                for(std::size_t n=0;n<3;++n)result->arguments.push_back(graph_spatial_component(
+                    axis==0 && n==0 ? std::move(right) : cached_read(right_slot,location),n,location));
+                if(name=="crossproduct")result->arguments.push_back(graph_literal(Type::integer,axis,location));
+                const auto builtin=name=="dotproduct" ? "$graph3d_dot" : name=="anglebetween" ?
+                    "$graph3d_angle" : "$graph3d_cross_component";
+                bind_builtin(*result,builtin,"graph3d");
+                return result;
+            };
+            if(name!="crossproduct")return scalar_call(0);
+            std::vector<std::unique_ptr<hir::Expr>> result;
+            for(std::int32_t axis=0;axis<3;++axis)result.push_back(scalar_call(axis));
+            return graph_spatial_call(SpatialType::vector,std::move(result),location);
+        }
         const bool global=source.kind==SyntaxExprKind::call && !metrics_shadowed(source.token);
         const bool qualified=source.kind==SyntaxExprKind::member_call && source.left && graph3d_namespace(*source.left);
         if(!global && !qualified)return {};
@@ -3448,6 +3477,23 @@ private:
     }
 
     std::unique_ptr<hir::Expr> graph_spatial_member(hir::Expr& receiver,const SyntaxExpr& source){
+        if(is_spatial(receiver.left->type,SpatialType::point) && source.token.text=="distanceto"){
+            const auto location=receiver.location;
+            if(source.arguments.size()!=1 || !source.type_arguments.empty())
+                throw Error("E_TYPE",location,"DistanceTo requires one Point3D","DistanceTo требует одну точку Point3D");
+            const auto point=receiver.left->type;
+            std::array operands{cache_argument(std::move(receiver.left)),
+                cache_argument(convert(expression(*source.arguments[0],point),point))};
+            auto result=std::make_unique<hir::Expr>();
+            result->kind=hir::ExprKind::call;result->location=location;
+            for(auto& operand:operands){
+                const auto slot=operand->local;
+                for(std::size_t axis=0;axis<3;++axis)result->arguments.push_back(graph_spatial_component(
+                    axis==0 ? std::move(operand) : cached_read(slot,location),axis,location));
+            }
+            bind_builtin(*result,"$graph3d_distance","graph3d");
+            return result;
+        }
         if(!is_spatial(receiver.left->type,SpatialType::vector) ||
             (source.token.text!="length" && source.token.text!="lengthsquared"))return {};
         if(!source.arguments.empty() || !source.type_arguments.empty())
@@ -9156,6 +9202,8 @@ private:
                 || graph_camera_property(*base) || graph_scene_property(*base))break;
             if(graph3d_namespace(*base->left) &&
                 (base->token.text=="p3d" || base->token.text=="v3d" || base->token.text=="sz3d"))break;
+            if(graph3d_owner(*base->left,"vector3d") &&
+                (base->token.text=="dotproduct" || base->token.text=="crossproduct" || base->token.text=="anglebetween"))break;
             if(imported_units_.contains("graphwpf") && base->token.text=="pnt"
                 && graph_owner(*base->left,"graphwpf"))break;
             if(linear_algebra_cast_owner(*base)!=Type::invalid)break;
