@@ -190,6 +190,18 @@ if(NOT DEFINED ABC_BUILD_REVISION)
     if(NOT ABC_BUILD_REVISION)
         set(ABC_BUILD_REVISION "unknown")
     else()
+        # A Git commit can change the revision without changing any compile inputs.
+        execute_process(COMMAND git symbolic-ref --quiet HEAD
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" OUTPUT_VARIABLE ABC_BUILD_REF
+            OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+        foreach(ref IN ITEMS HEAD packed-refs ${ABC_BUILD_REF})
+            execute_process(COMMAND git rev-parse --path-format=absolute --git-path "${ref}"
+                WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" OUTPUT_VARIABLE ABC_BUILD_REF_FILE
+                OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+            if(EXISTS "${ABC_BUILD_REF_FILE}")
+                set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ABC_BUILD_REF_FILE}")
+            endif()
+        endforeach()
         execute_process(COMMAND git diff --quiet -- . WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" RESULT_VARIABLE ABC_BUILD_DIRTY ERROR_QUIET)
         if(ABC_BUILD_DIRTY)
             string(APPEND ABC_BUILD_REVISION "-modified")
