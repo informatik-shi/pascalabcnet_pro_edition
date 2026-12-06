@@ -3,7 +3,7 @@
 namespace abc {
 ClassLibraryBinding make_matrix_binding(hir::Module& module,Type owner,MatrixLibraryTypes types,SourceLocation at){
     const auto [matrix,reals,vector,vectors,jagged_reals,jagged_integers,vector_constructor]=types;
-    if(module.routines.size()+67>256 || module.locals.size()+497>4096)throw Error("E_LIMIT",at,"Matrix binding resource limit exceeded","Превышен лимит ресурсов типа Matrix");
+    if(module.routines.size()+69>256 || module.locals.size()+505>4096)throw Error("E_LIMIT",at,"Matrix binding resource limit exceeded","Превышен лимит ресурсов типа Matrix");
     NativeClassBuilder b{module,at,owner,matrix,Type::invalid,0,0};b.prefix="matrix";ClassLibraryBinding result;result.owner=owner;
     using Expr=NativeExpr;
     const auto dimension=[&](Expr value,unsigned axis){auto count=b.node(hir::ExprKind::array_query,Type::integer);count->left=std::move(value);count->right=b.integer(static_cast<std::int32_t>(axis));count->local=static_cast<unsigned>(ArrayQuery::length);return count;};
@@ -193,6 +193,17 @@ ClassLibraryBinding make_matrix_binding(hir::Module& module,Type owner,MatrixLib
         }else value=previous(moment==1 ? "sum" : "variance");
         if(moment==1 || moment==2){auto divisor=b.node(hir::ExprKind::convert,Type::real);divisor->left=count();value=b.binary("/",std::move(value),std::move(divisor),Type::real);}else if(moment==3){std::vector<Expr> args;args.push_back(std::move(value));value=b.builtin("sqrt",std::move(args));}
         routine.body.statements.push_back(b.returned(std::move(value)));const auto id=b.add(std::move(routine));if(moment==3)result.additional_overloads[name].push_back(id);else result.methods[name]=id;
+    }
+
+    {
+        auto routine=b.routine("issymmetric",Type::boolean,{{Type::real,"tol"}});routine.signature.parameters[1].reflected_default=std::make_shared<const Value>(1e-12);
+        const auto receiver=routine.signature.parameters[0].local,tolerance=routine.signature.parameters[1].local,i=b.local(routine,Type::integer),j=b.local(routine,Type::integer);
+        hir::Stmt nonsquare;nonsquare.kind=hir::StmtKind::conditional;nonsquare.location=at;nonsquare.expression=b.binary("<>",dimension(b.data(receiver),0),dimension(b.data(receiver),1),Type::boolean);nonsquare.body=std::make_unique<hir::Stmt>(b.returned(b.literal(Type::boolean,false)));routine.body.statements.push_back(std::move(nonsquare));
+        routine.body.statements.push_back(b.assign(b.read(i),b.integer(0)));
+        std::vector<Expr> abs_args;abs_args.push_back(b.binary("-",cell(b.data(receiver),b.read(i),b.read(j)),cell(b.data(receiver),b.read(j),b.read(i)),Type::real));
+        hir::Stmt asymmetric;asymmetric.kind=hir::StmtKind::conditional;asymmetric.location=at;asymmetric.expression=b.binary(">",b.builtin("abs",std::move(abs_args)),b.read(tolerance),Type::boolean);asymmetric.body=std::make_unique<hir::Stmt>(b.returned(b.literal(Type::boolean,false)));
+        std::vector<hir::Stmt> columns;columns.push_back(std::move(asymmetric));columns.push_back(b.assign(b.read(j),b.binary("+",b.read(j),b.integer(1),Type::integer)));
+        std::vector<hir::Stmt> rows;rows.push_back(b.assign(b.read(j),b.binary("+",b.read(i),b.integer(1),Type::integer)));rows.push_back(b.loop(j,dimension(b.data(receiver),1),std::move(columns)));rows.push_back(b.assign(b.read(i),b.binary("+",b.read(i),b.integer(1),Type::integer)));routine.body.statements.push_back(b.loop(i,dimension(b.data(receiver),0),std::move(rows)));routine.body.statements.push_back(b.returned(b.literal(Type::boolean,true)));result.methods["issymmetric"]=b.add(std::move(routine));
     }
 
     return result;

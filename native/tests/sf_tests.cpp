@@ -635,6 +635,21 @@ int main(){
     try{run("uses LinearAlgebraML;begin\nvar empty:=new Matrix(0,3);\nvar minimum:integer->integer:=empty.ColumnArgMin;\nminimum(-1);end.");check(false,"Expected saved Matrix indexed failure");}
     catch(const abc::Error& failure){check(failure.code=="E_RANGE" && failure.location.line==4 && std::string(failure.what())=="Column index -1 out of range [0..3)" && failure.russian=="Индекс столбца -1 вне диапазона [0..3)","Saved Matrix indexed methods must retain exact bilingual messages and current source sites");}
 
+    for(const auto call:{"IsSymmetric","IsSymmetric()","IsSymmetric(0)"})error([&]{run("uses LinearAlgebraML;begin var missing:Matrix;missing."+std::string(call)+";end.");},"E_NIL");
+    error([]{run("uses LinearAlgebraML;begin var missing:Matrix;var saved:real->boolean:=missing.IsSymmetric;end.");},"E_ARGUMENT");
+    for(const auto statement:{"var bad:()->boolean:=value.IsSymmetric","value.IsSymmetric(1,2)","value.IsSymmetric('aa')","value.GetRow()","value.RowSum()"})error([&]{(void)abc::compile("uses LinearAlgebraML;begin var value:=new Matrix(1,1);"+std::string(statement)+";end.");},"E_TYPE");
+    for(const auto call:{"IsSymmetric","IsSymmetric(0)"}){
+        const auto program=abc::compile("uses LinearAlgebraML;begin var value:=new Matrix(100,100);Write('R');value."+std::string(call)+";end.");
+        for(bool cancelled:{false,true}){abc::ExecutionOptions options;options.instruction_limit=cancelled ? 10000 : 400;std::istringstream input;std::ostringstream output;std::size_t polls=0;if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=80;};error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","Matrix symmetry must retain cancellation and instruction limits inside upper-triangle loops");}
+    }
+    {
+        const auto program=abc::compile("uses LinearAlgebraML;begin var value:=new Matrix(1,1);Writeln(value.IsSymmetric);end.");bool found=false;
+        for(const auto& routine:program.routines)if(routine.name=="$stdlib.matrix.issymmetric"){
+            found=true;check(routine.parameters.size()==2 && routine.parameters[1].type==abc::Type::real && routine.parameters[1].display_name=="tol" && routine.parameters[1].reflected_default && std::get<double>(*routine.parameters[1].reflected_default)==1e-12,"Native Matrix tolerance must retain its statically typed default metadata");
+        }
+        check(found,"Matrix symmetry must use a typed native routine");
+    }
+
     error([]{run("uses LinearAlgebraML;begin Matrix.Identity(-1);end.");},"E_RANGE");
     error([]{run("uses LinearAlgebraML;begin Matrix.OuterProduct(nil,new Vector(1));end.");},"E_ARGUMENT");
     error([]{run("uses LinearAlgebraML;begin Matrix.OuterProduct(new Vector(1),nil);end.");},"E_ARGUMENT");

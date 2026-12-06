@@ -2387,8 +2387,29 @@ private:
             }
         }
     }
+    void size_parameter_defaults() {
+        parameter_defaults_.resize(module_.routines.size());
+        for(std::size_t id=0;id<module_.routines.size();++id)
+            parameter_defaults_[id].resize(module_.routines[id].signature.parameters.size());
+    }
+    void register_native_defaults(std::size_t first,SourceLocation location) {
+        size_parameter_defaults();
+        const auto end=module_.routines.size();
+        for(auto id=first;id<end;++id)for(std::size_t n=0;n<module_.routines[id].signature.parameters.size();++n){
+            const auto parameter=module_.routines[id].signature.parameters[n];
+            if(!parameter.reflected_default || parameter_defaults_[id][n])continue;
+            if(module_.routines.size()>=256 || module_.locals.size()>=4096)
+                throw Error("E_LIMIT",location,"Native default parameter resource limit exceeded","Превышен лимит ресурсов нативных параметров по умолчанию");
+            hir::RoutineBody helper;helper.signature.name="$stdlib.default."+std::to_string(id)+"."+std::to_string(n);helper.signature.result=parameter.type;
+            const auto slot=module_.locals.size();module_.locals.push_back({helper.signature.name,parameter.type,false});helper.signature.result_local=slot;helper.signature.locals.push_back(slot);
+            helper.body.kind=hir::StmtKind::return_stmt;helper.body.location=location;helper.body.expression=std::make_unique<hir::Expr>();helper.body.expression->kind=hir::ExprKind::literal;helper.body.expression->type=parameter.type;helper.body.expression->location=location;helper.body.expression->value=*parameter.reflected_default;
+            parameter_defaults_[id][n]=module_.routines.size();module_.routines.push_back(std::move(helper));
+        }
+        size_parameter_defaults();
+    }
+
     void register_defaults(const SyntaxStmt& source) {
-        parameter_defaults_.resize(source.routines.size());
+        size_parameter_defaults();
         for (std::size_t i=0;i<source.routines.size();++i) {
             const auto& syntax=*source.routines[i]; auto& defaults=parameter_defaults_[i]; defaults.resize(syntax.parameters.size());
             bool optional=false;
@@ -2902,7 +2923,7 @@ private:
         if(!source_signatures_ready_ || matrix_binding_ready_)return;matrix_binding_ready_=true;
         const auto vector=vector_type(location),reals=sequence_type(CompoundKind::array,Type::real),vectors=sequence_type(CompoundKind::array,vector),matrix=sequence_type(CompoundKind::array,Type::real,2);
         const MatrixLibraryTypes types{matrix,reals,vector,vectors,sequence_type(CompoundKind::array,reals),sequence_type(CompoundKind::array,sequence_type(CompoundKind::array,Type::integer)),class_constructor_overloads_.at(vector)[0]};
-        const auto first=module_.locals.size();auto binding=make_matrix_binding(module_,*matrix_type_,types,location);const auto owner=binding.owner;matrix_conversions_=std::move(binding.conversions);matrix_operators_=std::move(binding.operators);
+        const auto first=module_.locals.size(),first_routine=module_.routines.size();auto binding=make_matrix_binding(module_,*matrix_type_,types,location);register_native_defaults(first_routine,location);const auto owner=binding.owner;matrix_conversions_=std::move(binding.conversions);matrix_operators_=std::move(binding.operators);
         for(auto n=first;n<module_.locals.size();++n)if(!module_.locals[n].global)lambda_locals_.insert(n);
         class_constructors_[owner]=binding.constructors[0];class_constructor_overloads_[owner]=binding.constructors;
         for(const auto& [name,id]:binding.static_methods)static_methods_[owner][name].push_back(id);

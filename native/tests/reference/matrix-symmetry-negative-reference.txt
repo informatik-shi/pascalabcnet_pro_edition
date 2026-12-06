@@ -1,0 +1,3 @@
+var bad:()->boolean:=m.IsSymmetric : Compile errors: [1,74] matrix-symmetry-negative-reference.pas: Incompatible types: 'boolean' and 'Func<boolean>'
+m.IsSymmetric(1,2) : Compile errors: [1,53] matrix-symmetry-negative-reference.pas: Wrong number of function parameters
+m.IsSymmetric('aa') : Compile errors: [1,65] matrix-symmetry-negative-reference.pas: Incompatible types: 'string' and 'real'
