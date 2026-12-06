@@ -4,6 +4,8 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -107,11 +109,33 @@ bool reports_missing_host(){
     return false;
 }
 
+bool rejects_invalid_paths(){
+    const std::pair<std::string_view,std::string_view> fixtures[]{
+        {"uses GraphWPF;\nvar points: array of Point;\nbegin\nPolygon(points);\nend.","E_NIL"},
+        {"uses GraphWPF;\nbegin\nPolyLine(new Point[0]);\nend.","E_BOUNDS"},
+    };
+    for(const auto& [source,code]:fixtures){
+        const auto program=abc::compile(source);
+        std::istringstream input;
+        std::ostringstream output;
+        bool submitted=false;
+        abc::ExecutionOptions options;
+        options.graph=[&](const abc::GraphCommand&,abc::SourceLocation){submitted=true;};
+        try {
+            abc::execute(program,input,output,options);
+        } catch(const abc::Error& failure){
+            if(failure.code==code && !failure.russian.empty() && !submitted)continue;
+        }
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 int main(){
     try {
-        if(run_graph() && reset_turtle_state() && reports_missing_host())return 0;
+        if(run_graph() && reset_turtle_state() && reports_missing_host() && rejects_invalid_paths())return 0;
         std::cerr<<"GraphWPF command, color or diagnostic differs\n";
     } catch(const abc::Error& e){
         std::cerr<<abc::format_diagnostic(e,"GraphWPF fixture");

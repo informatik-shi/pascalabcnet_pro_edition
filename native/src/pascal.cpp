@@ -3379,6 +3379,20 @@ private:
             }
         }
         if(!global && !qualified)return {};
+        if(const auto flags=graph_path_flags(name)){
+            const auto count=source.arguments.size();
+            if((count!=1 && count!=2) || !source.type_arguments.empty())invalid();
+            const auto points=sequence_type(CompoundKind::array,graph_point_type(location));
+            result->operation_type=points;
+            result->kind=hir::ExprKind::array_operation;
+            result->type=Type::unit;
+            result->local=static_cast<std::size_t>(ArrayOperation::graph_path);
+            result->arguments.push_back(convert(expression(*source.arguments[0],points),points));
+            result->arguments.push_back(count==2 ? color_word(*source.arguments[1])
+                : graph_literal(Type::int64,std::int64_t{0},location));
+            result->arguments.push_back(graph_literal(Type::integer,*flags|(count==2 ? 4 : 0),location));
+            return result;
+        }
         const auto shape=graph_shape(name);
         if(!shape)return {};
         const auto dimensions=shape->angular ? 5U : shape->circle ? 3U : 4U;

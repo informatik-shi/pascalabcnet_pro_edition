@@ -8,6 +8,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QPolygonF>
 #include <QSaveFile>
 #include <QVBoxLayout>
 #include <cmath>
@@ -120,6 +121,15 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
     case Kind::ellipse:
         painter.drawEllipse(QPointF(command.x,command.y),command.a,command.b);
         break;
+    case Kind::polyline:
+    case Kind::polygon: {
+        QPolygonF points;
+        points.reserve(static_cast<qsizetype>(command.vertices.size()));
+        for(const auto& vertex:command.vertices)points.append(QPointF(vertex.x,vertex.y));
+        if(command.kind==Kind::polygon)painter.drawPolygon(points,Qt::OddEvenFill);
+        else painter.drawPolyline(points);
+        break;
+    }
     case Kind::arc:
     case Kind::sector: {
         const auto radius=command.a;

@@ -44,6 +44,7 @@
 #include "random_sequence.hpp"
 #include "directory_sequence.hpp"
 #include "array_views.hpp"
+#include "graph_runtime.hpp"
 #include "matrix_operations.hpp"
 #include "array_operations.hpp"
 #include "collection_operations.hpp"
@@ -454,7 +455,9 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
             const auto method=static_cast<ArrayOperation>(instruction.operand&255U);
             const auto count=array_operation_parameters(program,instruction.type,method).size(); std::vector<Value> arguments(count);
             for (auto i=count;i>0;--i) arguments[i-1]=pop();
-            stack.push_back(array_operation(values,instruction.type,static_cast<Type>(instruction.operand>>8),method,arguments,options)); break;
+            if(method==ArrayOperation::graph_path)invoke_graph_path(values,arguments,options,services.graph);
+            else stack.push_back(array_operation(values,instruction.type,static_cast<Type>(instruction.operand>>8),method,arguments,options));
+            break;
         }
         case Op::matrix_operation: {
             const auto output=static_cast<Type>(instruction.operand>>16),array=static_cast<Type>((instruction.operand&65535U)>>4);

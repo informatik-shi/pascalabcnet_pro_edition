@@ -35,6 +35,14 @@ inline std::optional<GraphShape> graph_shape(std::string_view name){
     return {};
 }
 
+inline std::optional<std::int32_t> graph_path_flags(std::string_view name){
+    if(name=="polyline")return 1;
+    if(name=="polygon")return 1|2|8;
+    if(name=="drawpolygon")return 1|8;
+    if(name=="fillpolygon")return 2|8;
+    return {};
+}
+
 std::optional<std::uint32_t> graph_named_color(std::string_view name);
 std::size_t add_graph_color_factory(hir::Module&,Type,SourceLocation);
 std::size_t add_graph_point_factory(hir::Module&,Type,SourceLocation);

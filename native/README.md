@@ -27,7 +27,8 @@ C++ с известными до выполнения типами; мост к 
 Поддерживаются `Color`, `GColor`, `RGB`, `ARGB` и 141 цвет из `Colors`.
 `Point` и `GPoint` хранят координаты `X` и `Y`. Создавайте точки
 через `Pnt(x,y)` или `new Point(x,y)` и передавайте их в `Line`,
-`Circle`, `Ellipse` и `Arc`.
+`Circle`, `Ellipse` и `Arc`. Команды `PolyLine`, `Polygon`,
+`DrawPolygon` и `FillPolygon` принимают массив точек.
 Поддерживаются `Pen.Color`, `Pen.Width`, `Pen.RoundCap` и `Brush.Color`.
 Координаты пера доступны через `Pen.X` и `Pen.Y`. Его можно перемещать и
 проводить линии абсолютными и относительными командами.

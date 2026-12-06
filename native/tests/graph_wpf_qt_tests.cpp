@@ -84,6 +84,28 @@ bool point_image(const QTemporaryDir& directory,const QByteArray& output){
     return match;
 }
 
+bool polygon_image(const QTemporaryDir& directory,const QByteArray& output){
+    if(output!="5\n"){
+        std::cerr<<"GraphWPF point arrays were evaluated an unexpected number of times\n"<<output.constData();
+        return false;
+    }
+    const QImage image(directory.filePath("graph-wpf-polygons.png"));
+    if(image.size()!=QSize(240,160)){
+        std::cerr<<"GraphWPF polygon image has incorrect dimensions\n";
+        return false;
+    }
+    const QColor white(Qt::white),purple(128,0,128);
+    const bool match=image.pixelColor(42,35)==QColor(Qt::blue) &&
+        image.pixelColor(50,50)==white && image.pixelColor(34,57)==white &&
+        image.pixelColor(115,35)==purple && image.pixelColor(119,52)==QColor(255,215,0) &&
+        image.pixelColor(190,35)==QColor(Qt::red) && image.pixelColor(195,53)==white &&
+        image.pixelColor(42,105)==QColor(34,139,34) && image.pixelColor(117,114)==QColor(135,206,235) &&
+        image.pixelColor(194,100)==QColor(255,165,0) && image.pixelColor(195,126)==QColor(255,165,0) &&
+        image.pixelColor(180,116)==white;
+    if(!match)std::cerr<<"GraphWPF polygon geometry or colors differ\n";
+    return match;
+}
+
 int main(int argc,char** argv){
     QCoreApplication app(argc,argv);
     const auto args=app.arguments();
@@ -91,7 +113,8 @@ int main(int argc,char** argv){
     const bool turtle=args.size()==4 && args[3]=="turtle";
     const bool arc=args.size()==4 && args[3]=="arc";
     const bool point=args.size()==4 && args[3]=="point";
-    if(args.size()!=3 && !pen && !turtle && !arc && !point)return 1;
+    const bool polygon=args.size()==4 && args[3]=="polygon";
+    if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon)return 1;
     QTemporaryDir directory;
     if(!directory.isValid())return 1;
     QProcess runner;
@@ -114,6 +137,7 @@ int main(int argc,char** argv){
     if(turtle)return turtle_images(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(arc)return arc_image(directory) ? 0 : 1;
     if(point)return point_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
+    if(polygon)return polygon_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     const QImage image(directory.filePath("graph-wpf.png"));
     if(image.size()!=QSize(240,160)){
         std::cerr<<"GraphWPF image has incorrect dimensions\n";

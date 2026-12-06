@@ -5,6 +5,7 @@
 
 namespace abc {
 inline std::vector<Type> array_operation_parameters(const Program& program,Type array,ArrayOperation method) {
+    if(method==ArrayOperation::graph_path)return {array,Type::int64,Type::integer};
     if(ml_label_operation(method))return ml_label_parameters(program,array,method);
     const auto element=type_info(program,array).element;
     if(method>=ArrayOperation::index){std::vector<Type> result{array,element};if(method==ArrayOperation::index_from || method==ArrayOperation::index_range || method==ArrayOperation::last_from || method==ArrayOperation::last_range)result.push_back(Type::integer);if(method==ArrayOperation::index_range || method==ArrayOperation::last_range)result.push_back(Type::integer);return result;}

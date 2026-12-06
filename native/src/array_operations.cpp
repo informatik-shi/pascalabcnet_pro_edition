@@ -15,6 +15,14 @@ void work(Values& values,std::uint64_t& used,const ExecutionOptions& options) {
 }
 }
 bool array_operation_signature_valid(const Program& program,Type array,Type result,ArrayOperation method) {
+    if(method==ArrayOperation::graph_path){
+        if(result!=Type::unit || !compound(array))return false;
+        const auto& input=type_info(program,array);
+        if(input.kind!=CompoundKind::array || input.rank!=1 || !compound(input.element))return false;
+        const auto& point=type_info(program,input.element);
+        return point.kind==CompoundKind::record && point.name=="$graphwpf_point" &&
+            point.fields.size()==2 && point.fields[0].type==Type::real && point.fields[1].type==Type::real;
+    }
     if(ml_label_operation(method))return ml_label_signature(program,array,result,method);
     if (static_cast<unsigned>(method)>static_cast<unsigned>(ArrayOperation::last_range) || !compound(array)) return false;
     const auto& input=type_info(program,array);

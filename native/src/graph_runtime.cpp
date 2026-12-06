@@ -1,5 +1,6 @@
 #include "graph_runtime.hpp"
 #include "abc/graph_command.hpp"
+#include "runtime_values.hpp"
 
 #include <cmath>
 #include <numbers>
@@ -21,6 +22,26 @@ void set_pen(GraphCommand& command,const GraphState& state,SourceLocation locati
     command.width=state.width;
     command.stroke_argb=state.pen;
     command.round_cap=state.round_cap;
+}
+
+void require_graph_host(const ExecutionOptions& options,SourceLocation location){
+    if(!options.graph)
+        throw Error("E_UI",location,"GraphWPF drawing requires the Qt runner",
+            "Для рисования GraphWPF нужен запуск через Qt");
+}
+
+void set_shape_style(GraphCommand& command,const GraphState& state,std::uint32_t argb,
+    std::int32_t flags,SourceLocation location){
+    const auto explicit_color=(flags&4)!=0;
+    command.stroke=(flags&1)!=0;
+    command.fill=(flags&2)!=0;
+    if(command.stroke)set_pen(command,state,location);
+    if(command.stroke && !command.fill && explicit_color){
+        command.stroke_argb=argb;
+        command.round_cap=false;
+    }
+    command.fill_argb=explicit_color ? argb : state.brush;
+    command.argb=command.fill ? command.fill_argb : command.stroke_argb;
 }
 
 void update_turtle_pose(const ExecutionOptions& options,const TurtleState& turtle,SourceLocation location){
@@ -93,9 +114,7 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
         return static_cast<std::uint8_t>(color>>(24-8*channel));
     }
 
-    if(!options.graph)
-        throw Error("E_UI",location,"GraphWPF drawing requires the Qt runner",
-            "Для рисования GraphWPF нужен запуск через Qt");
+    require_graph_host(options,location);
 
     if(name.starts_with("$turtle_")){
         invoke_turtle(name,arguments,options,state,location);
@@ -171,20 +190,42 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
             const auto color_index=angular ? 5U : 4U;
             const auto argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[color_index]));
             const auto flags=std::get<std::int32_t>(arguments[color_index+1]);
-            const auto explicit_color=(flags&4)!=0;
-            command.stroke=(flags&1)!=0;
-            command.fill=(flags&2)!=0;
-            if(command.stroke)set_pen(command,state,location);
-            if(command.stroke && !command.fill && explicit_color){
-                command.stroke_argb=argb;
-                command.round_cap=false;
-            }
-            command.fill_argb=explicit_color ? argb : state.brush;
-            command.argb=command.fill ? command.fill_argb : command.stroke_argb;
+            set_shape_style(command,state,argb,flags,location);
         }
     }
     options.graph(command,location);
     return std::int32_t{0};
+}
+
+void invoke_graph_path(Values& values,std::span<const Value> arguments,const ExecutionOptions& options,
+    const GraphState& state){
+    const auto location=values.location;
+    require_graph_host(options,location);
+    const auto& input=std::get<std::shared_ptr<Aggregate>>(arguments[0]);
+    if(!input || input->nil)throw runtime_error(RuntimeError::nil_reference,location);
+    const auto count=input->items.size();
+    if(!count)throw runtime_error(RuntimeError::index_bounds,location);
+    if(count>options.instruction_limit)throw runtime_error(RuntimeError::instruction_limit,location);
+    if(count>values.remaining)throw runtime_error(RuntimeError::allocation_limit,location);
+
+    std::vector<GraphPoint> vertices;
+    try { vertices.reserve(count); }
+    catch(const std::bad_alloc&) { throw runtime_error(RuntimeError::allocation_limit,location); }
+    values.remaining-=count;
+    for(std::size_t n=0;n<count;++n){
+        if((n&255U)==0 && options.cancelled && options.cancelled())
+            throw runtime_error(RuntimeError::cancelled,location);
+        const auto& point=std::get<std::shared_ptr<Aggregate>>(input->items[n]->value);
+        vertices.push_back({finite_coordinate(std::get<double>(point->items[0]->value),location),
+                            finite_coordinate(std::get<double>(point->items[1]->value),location)});
+    }
+
+    const auto color=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[1]));
+    const auto flags=std::get<std::int32_t>(arguments[2]);
+    GraphCommand command{(flags&8)!=0 ? GraphCommand::Kind::polygon : GraphCommand::Kind::polyline};
+    set_shape_style(command,state,color,flags,location);
+    command.vertices=vertices;
+    options.graph(command,location);
 }
 
 } // namespace abc
