@@ -76,7 +76,10 @@ std::size_t add_graph_solid_constructor(hir::Module& module, Type type, SourceLo
     std::vector<NativeExpr> args;
     for(std::size_t n=1;n<constructor.signature.parameters.size();++n)
         args.push_back(builder.read(constructor.signature.parameters[n].local));
-    constructor.body.statements.push_back(builder.call(builder.builtin("$graph3d_add_box",std::move(args))));
+    const auto& name=module.types[static_cast<std::size_t>(type)-64].name;
+    const bool ellipsoid=name=="$graph3d_sphere" || name=="$graph3d_ellipsoid";
+    constructor.body.statements.push_back(builder.call(builder.builtin(
+        ellipsoid ? "$graph3d_add_ellipsoid" : "$graph3d_add_box",std::move(args))));
     return builder.add(std::move(constructor));
 }
 

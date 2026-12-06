@@ -16,6 +16,11 @@ struct GraphCamera {
     double field_of_view=45;
 };
 
+struct GraphEllipsoid3D {
+    GraphVector3 center,radii;
+    std::uint32_t argb=0xff000000;
+};
+
 struct GraphBox3D {
     GraphVector3 center,size;
     std::uint32_t argb=0xff000000;
@@ -25,7 +30,7 @@ struct GraphBox3D {
 // The GUI host consumes the text and vertices during the callback.
 struct GraphCommand {
     enum class Kind { line, rectangle, ellipse, clear, resize, caption, save, close, turtle, arc, sector, polyline, polygon, image,
-        camera_3d, background_3d, box_3d, hide_guides_3d, save_3d };
+        camera_3d, background_3d, box_3d, ellipsoid_3d, hide_guides_3d, save_3d };
     Kind kind;
     double x=0, y=0, a=0, b=0;
     std::uint32_t argb=0xff000000;
@@ -40,6 +45,7 @@ struct GraphCommand {
     std::span<const GraphPoint> vertices{};
     GraphCamera camera;
     GraphBox3D box;
+    GraphEllipsoid3D ellipsoid;
 };
 
 } // namespace abc

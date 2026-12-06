@@ -28,6 +28,7 @@ private:
     QImage image_;
     QHash<QString,QImage> bitmaps_;
     std::vector<GraphBox3D> boxes_;
+    std::vector<GraphEllipsoid3D> ellipsoids_;
     GraphCamera camera_;
     std::uint32_t background_3d_=0xffffffff;
     bool scene_active_=false;

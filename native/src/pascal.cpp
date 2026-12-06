@@ -3318,13 +3318,18 @@ private:
         return *graph_material_type_;
     }
 
-    Type graph_solid_type(bool cube,SourceLocation location){
-        auto& slot=cube ? graph_cube_type_ : graph_box_type_;
+    enum class GraphSolid { cube,box,sphere,ellipsoid };
+
+    Type graph_solid_type(GraphSolid kind,SourceLocation location){
+        constexpr std::string_view keys[]{"$graph3d_cube","$graph3d_box","$graph3d_sphere","$graph3d_ellipsoid"};
+        constexpr std::string_view names[]{"CubeT","BoxT","SphereT","EllipsoidT"};
+        const auto index=static_cast<std::size_t>(kind);
+        auto& slot=graph_solid_types_[index];
         if(!slot){
             if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
             slot=static_cast<Type>(64+module_.types.size());
-            TypeInfo shape{cube ? "$graph3d_cube" : "$graph3d_box",CompoundKind::object_class,Type::invalid,{}};
-            shape.display_name=cube ? "Graph3D.CubeT" : "Graph3D.BoxT";
+            TypeInfo shape{std::string(keys[index]),CompoundKind::object_class,Type::invalid,{}};
+            shape.display_name="Graph3D."+std::string(names[index]);
             module_.types.push_back(std::move(shape));
         }
         return *slot;
@@ -3440,21 +3445,50 @@ private:
             result->arguments.push_back(graph_color_word(expression(*source.arguments.front(),graph_color_type(location)),location));
             return result;
         }
-        if(name!="cube" && name!="box")return {};
-        const bool cube=name=="cube";
-        const auto required=cube ? 4U : 6U;
+        std::optional<GraphSolid> solid;
+        if(name=="cube")solid=GraphSolid::cube;
+        if(name=="box")solid=GraphSolid::box;
+        if(name=="sphere")solid=GraphSolid::sphere;
+        if(name=="ellipsoid")solid=GraphSolid::ellipsoid;
+        if(!solid)return {};
         const auto count=source.arguments.size();
-        if((count!=required && count!=required+1) || !source.type_arguments.empty())invalid();
+        if(!count || count>7 || !source.type_arguments.empty())invalid();
+        auto first=expression(*source.arguments.front(),Type::real);
+        const bool point=is_spatial(first->type,SpatialType::point);
+        const bool equal_axes=*solid==GraphSolid::cube || *solid==GraphSolid::sphere;
+        const bool size=point && *solid==GraphSolid::box;
+        const std::size_t coordinate_count=point ? 1 : 3;
+        const std::size_t required=coordinate_count+(equal_axes || size ? 1 : 3);
+        if(count!=required && count!=required+1)invalid();
+
         result->kind=hir::ExprKind::class_construct;
-        result->type=graph_solid_type(cube,location);
-        auto& factory=cube ? graph_cube_factory_ : graph_box_factory_;
-        result->local=graph_helper(factory,result->type,add_graph_solid_constructor,location);
-        for(std::size_t n=0;n<required;++n)
-            result->arguments.push_back(convert(expression(*source.arguments[n],Type::real),Type::real));
-        if(cube){
-            auto side=cache_argument(std::move(result->arguments.back()));
-            const auto slot=side->local;
-            result->arguments.back()=std::move(side);
+        result->type=graph_solid_type(*solid,location);
+        result->local=graph_helper(graph_solid_factories_[static_cast<std::size_t>(*solid)],
+            result->type,add_graph_solid_constructor,location);
+        const auto append_spatial=[&](std::unique_ptr<hir::Expr> value){
+            value=cache_argument(std::move(value));
+            const auto slot=value->local;
+            for(std::size_t n=0;n<3;++n)
+                result->arguments.push_back(graph_spatial_component(
+                    n==0 ? std::move(value) : cached_read(slot,location),n,location));
+        };
+        if(point)append_spatial(std::move(first));
+        else{
+            result->arguments.push_back(convert(std::move(first),Type::real));
+            for(std::size_t n=1;n<coordinate_count;++n)
+                result->arguments.push_back(convert(expression(*source.arguments[n],Type::real),Type::real));
+        }
+        if(size){
+            const auto type=graph_spatial_type(SpatialType::size,location);
+            append_spatial(convert(expression(*source.arguments[coordinate_count],type),type));
+        }else{
+            for(std::size_t n=coordinate_count;n<required;++n)
+                result->arguments.push_back(convert(expression(*source.arguments[n],Type::real),Type::real));
+        }
+        if(equal_axes){
+            auto length=cache_argument(std::move(result->arguments.back()));
+            const auto slot=length->local;
+            result->arguments.back()=std::move(length);
             result->arguments.push_back(cached_read(slot,location));
             result->arguments.push_back(cached_read(slot,location));
         }
@@ -7013,8 +7047,10 @@ private:
             && (syntax.unit=="graph3d" || (syntax.unit.empty() && !aliases_.contains(syntax.kind)))){
             if(syntax.kind=="point3d")return graph_spatial_type(SpatialType::point,syntax.token.location);
             if(syntax.kind=="vector3d")return graph_spatial_type(SpatialType::vector,syntax.token.location);
-            if(syntax.kind=="boxt")return graph_solid_type(false,syntax.token.location);
-            if(syntax.kind=="cubet")return graph_solid_type(true,syntax.token.location);
+            if(syntax.kind=="boxt")return graph_solid_type(GraphSolid::box,syntax.token.location);
+            if(syntax.kind=="cubet")return graph_solid_type(GraphSolid::cube,syntax.token.location);
+            if(syntax.kind=="spheret")return graph_solid_type(GraphSolid::sphere,syntax.token.location);
+            if(syntax.kind=="ellipsoidt")return graph_solid_type(GraphSolid::ellipsoid,syntax.token.location);
             if(syntax.kind=="gmaterial")return graph_material_type(syntax.token.location);
         }
         if(syntax.named && (syntax.kind=="point" || syntax.kind=="gpoint")
@@ -15903,8 +15939,10 @@ private:
     std::optional<Type> graph_color_type_,graph_point_type_;
     std::array<std::optional<Type>,3> graph_spatial_types_{};
     std::array<std::optional<std::size_t>,3> graph_spatial_factories_{};
-    std::optional<Type> graph_material_type_,graph_cube_type_,graph_box_type_;
-    std::optional<std::size_t> graph_material_factory_,graph_cube_factory_,graph_box_factory_;
+    std::optional<Type> graph_material_type_;
+    std::optional<std::size_t> graph_material_factory_;
+    std::array<std::optional<Type>,4> graph_solid_types_{};
+    std::array<std::optional<std::size_t>,4> graph_solid_factories_{};
     std::optional<std::size_t> graph_color_factory_,graph_color_packer_,graph_point_factory_;
     std::optional<Type> confusion_type_;
     bool confusion_binding_ready_=false;

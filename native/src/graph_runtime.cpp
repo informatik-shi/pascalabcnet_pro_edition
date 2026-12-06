@@ -158,12 +158,16 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
         command.argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[0]));
         options.graph(command,location);
         state.background_3d=command.argb;
-    }else if(name=="$graph3d_add_box"){
-        GraphCommand command{Kind::box_3d};
-        command.box={vector(0),vector(3),static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[6]))};
-        if(command.box.size.x<0 || command.box.size.y<0 || command.box.size.z<0)
-            throw Error("E_RANGE",location,"Graph3D box dimensions must be nonnegative",
-                "Размеры параллелепипеда Graph3D должны быть неотрицательными");
+    }else if(name=="$graph3d_add_box" || name=="$graph3d_add_ellipsoid"){
+        const auto center=vector(0),size=vector(3);
+        if(size.x<0 || size.y<0 || size.z<0)
+            throw Error("E_RANGE",location,"Graph3D solid dimensions must be nonnegative",
+                "Размеры фигуры Graph3D должны быть неотрицательными");
+        const auto color=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[6]));
+        const bool ellipsoid=name=="$graph3d_add_ellipsoid";
+        GraphCommand command{ellipsoid ? Kind::ellipsoid_3d : Kind::box_3d};
+        if(ellipsoid)command.ellipsoid={center,size,color};
+        else command.box={center,size,color};
         options.graph(command,location);
     }else if(name=="$graph3d_save"){
         GraphCommand command{Kind::save_3d};

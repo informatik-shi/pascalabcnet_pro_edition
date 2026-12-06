@@ -113,10 +113,67 @@ constexpr Face faces[]{
     {{4,5,6,7},{0,0,1}},{{0,3,2,1},{0,0,-1}},
 };
 
+void raster_ellipsoid(Canvas& canvas,const Camera& camera,Vector forward,Vector right,Vector up,
+    double focal,const Ellipsoid& shape){
+    const auto radii=shape.radii;
+    if(radii.x<=0 || radii.y<=0 || radii.z<=0)return;
+    if(!std::isfinite(radii.x) || !std::isfinite(radii.y) || !std::isfinite(radii.z))return;
+    // Scale positions and rays into the unit sphere to solve the intersection.
+    const auto to_unit=[&](Vector v){
+        return Vector{v.x/radii.x,v.y/radii.y,v.z/radii.z};
+    };
+    const auto origin=to_unit(camera.position-shape.center);
+    const auto c=dot(origin,origin)-1;
+    if(!std::isfinite(c))return;
+
+    double xmin=canvas.width,xmax=0,ymin=canvas.height,ymax=0;
+    bool clipped=false,visible=false;
+    for(const auto corner:corners){
+        const auto world=shape.center+Vector{corner.x*radii.x,corner.y*radii.y,corner.z*radii.z};
+        const auto offset=world-camera.position;
+        const auto z=dot(offset,forward);
+        if(z<near_plane){clipped=true;continue;}
+        visible=true;
+        const auto x=canvas.width*0.5+focal*dot(offset,right)/z;
+        const auto y=canvas.height*0.5-focal*dot(offset,up)/z;
+        xmin=std::min(xmin,x);
+        xmax=std::max(xmax,x);
+        ymin=std::min(ymin,y);
+        ymax=std::max(ymax,y);
+    }
+    if(!visible)return;
+    const auto x0=clipped ? 0 : static_cast<int>(std::clamp(std::floor(xmin),0.0,double(canvas.width)));
+    const auto x1=clipped ? canvas.width : static_cast<int>(std::clamp(std::ceil(xmax),0.0,double(canvas.width)));
+    const auto y0=clipped ? 0 : static_cast<int>(std::clamp(std::floor(ymin),0.0,double(canvas.height)));
+    const auto y1=clipped ? canvas.height : static_cast<int>(std::clamp(std::ceil(ymax),0.0,double(canvas.height)));
+    for(int y=y0;y<y1;++y){
+        const auto row_ray=forward+up*((canvas.height*0.5-y-0.5)/focal);
+        for(int x=x0;x<x1;++x){
+            const auto ray=to_unit(row_ray+right*((x+0.5-canvas.width*0.5)/focal));
+            const auto a=dot(ray,ray), b=dot(origin,ray);
+            const auto discriminant=b*b-a*c;
+            if(!(a>0) || !(discriminant>=0))continue;
+            const auto root=std::sqrt(discriminant);
+            auto z=(-b-root)/a;
+            if(z<near_plane)z=(-b+root)/a;
+            if(!std::isfinite(z) || z<near_plane)continue;
+            const auto index=static_cast<std::size_t>(y)*canvas.width+x;
+            const auto depth=static_cast<float>(1/z);
+            if(depth<=canvas.depths[index])continue;
+            // Transform the sphere normal back with the inverse scale.
+            const auto normal=to_unit(origin+ray*z);
+            const auto length=std::hypot(normal.x,normal.y,normal.z);
+            if(!(length>0) || !std::isfinite(length))continue;
+            canvas.depths[index]=depth;
+            canvas.pixels[index]=lit_color(shape.argb,normal*(1/length));
+        }
+    }
+}
+
 } // namespace
 
-std::vector<std::uint32_t> render_boxes(int width,int height,const Camera& camera,
-    std::span<const Box> boxes,std::uint32_t background){
+std::vector<std::uint32_t> render_scene(int width,int height,const Camera& camera,
+    std::span<const Box> boxes,std::span<const Ellipsoid> ellipsoids,std::uint32_t background){
     if(width<=0 || height<=0 || width>4096 || height>4096)
         throw std::invalid_argument("Invalid Graph3D viewport size");
     if(!std::isfinite(camera.field_of_view) || camera.field_of_view<=0 || camera.field_of_view>=180)
@@ -151,6 +208,7 @@ std::vector<std::uint32_t> render_boxes(int width,int height,const Camera& camer
             }
         }
     }
+    for(const auto& ellipsoid:ellipsoids)raster_ellipsoid(canvas,camera,forward,right,up,focal,ellipsoid);
     return std::move(canvas.pixels);
 }
 

@@ -97,7 +97,7 @@ QImage QtGraphHost::rendered_scene(int factor,SourceLocation location) const {
         throw Error("E_LIMIT",location,"Graph3D output dimensions exceed 4096 pixels",
             "Размеры изображения Graph3D превышают 4096 пикселей");
     try {
-        const auto pixels=graph3d::render_boxes(width,height,camera_,boxes_,background_3d_);
+        const auto pixels=graph3d::render_scene(width,height,camera_,boxes_,ellipsoids_,background_3d_);
         const QImage view(reinterpret_cast<const uchar*>(pixels.data()),width,height,QImage::Format_ARGB32);
         QImage canvas=view.copy();
         if(canvas.isNull())throw std::bad_alloc{};
@@ -162,6 +162,10 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
     case Kind::box_3d:
         activate_scene(location);
         boxes_.push_back(command.box);
+        return;
+    case Kind::ellipsoid_3d:
+        activate_scene(location);
+        ellipsoids_.push_back(command.ellipsoid);
         return;
     case Kind::hide_guides_3d:
         activate_scene(location);

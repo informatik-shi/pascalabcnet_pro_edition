@@ -132,8 +132,9 @@ std::span<const Signature> signatures() {
         add("$graph3d_set_background",{Type::int64},Type::unit,Function::graph_wpf,"graph3d");
         add("$graph3d_hide_guides",{},Type::unit,Function::graph_wpf,"graph3d");
         add("$graph3d_save",{Type::string},Type::unit,Function::graph_wpf,"graph3d");
-        add("$graph3d_add_box",{Type::real,Type::real,Type::real,Type::real,Type::real,Type::real,Type::int64},
-            Type::unit,Function::graph_wpf,"graph3d");
+        for(const auto name:{"$graph3d_add_box","$graph3d_add_ellipsoid"})
+            add(name,{Type::real,Type::real,Type::real,Type::real,Type::real,Type::real,Type::int64},
+                Type::unit,Function::graph_wpf,"graph3d");
         add("$turtle_init",{},Type::unit,Function::graph_wpf,"turtlewpf");
         for(const auto& command:turtle_calls){
             if(!command.builtin.starts_with("$turtle_") || command.name=="turnright")continue;

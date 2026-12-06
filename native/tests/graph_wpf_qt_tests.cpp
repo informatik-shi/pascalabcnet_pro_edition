@@ -144,12 +144,17 @@ bool loaded_image(const QTemporaryDir& directory){
     return match;
 }
 
-bool graph3d_image(const QTemporaryDir& directory,bool overlapping,const QByteArray& output){
+bool graph3d_image(const QTemporaryDir& directory,const QString& profile,const QByteArray& output){
+    const bool overlapping=profile=="boxes3d";
+    const bool spheres=profile=="spheres3d";
     if(overlapping && output!="4|5|1|255\n"){
         std::cerr<<"Graph3D camera or background properties differ\n"<<output.constData();
         return false;
     }
-    const QImage image(directory.filePath(overlapping ? "graph3d-boxes.png" : "graph3d-cube.png"));
+    QString filename="graph3d-cube.png";
+    if(overlapping)filename="graph3d-boxes.png";
+    if(spheres)filename="graph3d-spheres.png";
+    const QImage image(directory.filePath(filename));
     if(image.size()!=QSize(640,480)){
         std::cerr<<"Graph3D output has incorrect dimensions\n";
         return false;
@@ -161,7 +166,9 @@ bool graph3d_image(const QTemporaryDir& directory,bool overlapping,const QByteAr
             if(image.pixelColor(x,y)!=white)bounds|=QRect(x,y,1,1);
         }
     }
-    const QRect expected=overlapping ? QRect(189,113,276,270) : QRect(162,90,310,329);
+    QRect expected(162,90,310,329);
+    if(overlapping)expected=QRect(189,113,276,270);
+    if(spheres)expected=QRect(189,109,316,312);
     if(bounds!=expected){
         std::cerr<<"Graph3D silhouette differs\n";
         return false;
@@ -171,9 +178,11 @@ bool graph3d_image(const QTemporaryDir& directory,bool overlapping,const QByteAr
         return std::abs(color.red()-red)<=2 && std::abs(color.green()-green)<=2 &&
             std::abs(color.blue()-blue)<=2;
     };
-    const bool match=overlapping
-        ? sample(250,150,129,26,26) && sample(270,290,11,43,11) && sample(400,260,19,73,18)
-        : sample(285,270,31,46,72) && sample(373,261,53,79,125) && sample(316,160,73,108,172);
+    bool match=sample(285,270,31,46,72) && sample(373,261,53,79,125) && sample(316,160,73,108,172);
+    if(overlapping)
+        match=sample(250,150,129,26,26) && sample(270,290,11,43,11) && sample(400,260,19,73,18);
+    if(spheres)
+        match=sample(230,225,85,72,1) && sample(390,245,27,109,27) && sample(310,350,10,37,10);
     if(!match)std::cerr<<"Graph3D lighting or depth ordering differs\n";
     return match;
 }
@@ -188,9 +197,8 @@ int main(int argc,char** argv){
     const bool polygon=args.size()==4 && args[3]=="polygon";
     const bool window=args.size()==4 && args[3]=="window";
     const bool bitmap=args.size()==4 && args[3]=="bitmap";
-    const bool cube3d=args.size()==4 && args[3]=="cube3d";
-    const bool boxes3d=args.size()==4 && args[3]=="boxes3d";
-    if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !cube3d && !boxes3d)
+    const bool graph3d=args.size()==4 && (args[3]=="cube3d" || args[3]=="boxes3d" || args[3]=="spheres3d");
+    if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d)
         return 1;
     QTemporaryDir directory;
     if(!directory.isValid())return 1;
@@ -217,8 +225,8 @@ int main(int argc,char** argv){
     if(polygon)return polygon_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(window)return window_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(bitmap)return loaded_image(directory) ? 0 : 1;
-    if(cube3d || boxes3d)
-        return graph3d_image(directory,boxes3d,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
+    if(graph3d)
+        return graph3d_image(directory,args[3],runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     const QImage image(directory.filePath("graph-wpf.png"));
     if(image.size()!=QSize(240,160)){
         std::cerr<<"GraphWPF image has incorrect dimensions\n";
