@@ -1,19 +1,19 @@
 uses GraphWPF;
 
 begin
-  Window.SetSize(256,145);
+  Window.SetSize(420,215);
   Window.Clear(Colors.AliceBlue);
 
-  var colors:=new GColor[72,64];
-  for var x:=0 to 71 do
-    for var y:=0 to 63 do
-      colors[x,y]:=RGB(byte(x*255 div 71),byte(y*255 div 63),190);
+  var colors:=new GColor[150,112];
+  for var x:=0 to 149 do
+    for var y:=0 to 111 do
+      colors[x,y]:=RGB(byte(x*255 div 149),byte(y*255 div 111),190);
 
-  DrawPixels(28,45,colors);
-  SetPixels(228,45,72,64,(x,y) ->
-    ARGB(byte(x*255 div 71),100,byte(y*255 div 63),230));
+  DrawPixels(35,46,colors);
+  SetPixels(235,46,150,112,(x,y) ->
+    ARGB(byte(x*255 div 149),100,byte(y*255 div 111),230));
 
-  TextOut(28,20,'Массив цветов');
-  TextOut(228,20,'Функция цвета');
+  TextOut(35,20,'Массив цветов');
+  TextOut(235,20,'Функция цвета');
   Window.Save('graphwpf-pixels.png');
 end.

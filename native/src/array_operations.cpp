@@ -24,10 +24,15 @@ bool array_operation_signature_valid(const Program& program,Type array,Type resu
     if(method==ArrayOperation::graph_pixels){
         if(result!=Type::unit || !compound(array))return false;
         const auto& input=type_info(program,array);
-        if(input.kind!=CompoundKind::array || input.rank!=2 || !compound(input.element))return false;
+        if(!compound(input.element))return false;
         const auto& color=type_info(program,input.element);
-        return color.kind==CompoundKind::record && color.name=="$graphwpf_color" && color.fields.size()==4 &&
-            std::all_of(color.fields.begin(),color.fields.end(),[](const auto& field){return field.type==Type::byte;});
+        if(color.kind!=CompoundKind::record || color.name!="$graphwpf_color" || color.fields.size()!=4 ||
+            !std::all_of(color.fields.begin(),color.fields.end(),[](const auto& field){return field.type==Type::byte;}))
+            return false;
+        if(input.kind==CompoundKind::callable)
+            return input.parameters.size()==2 && std::all_of(input.parameters.begin(),input.parameters.end(),
+                [](const auto& parameter){return parameter.type==Type::integer && !parameter.by_reference;});
+        return input.kind==CompoundKind::array && input.rank==2;
     }
     if(method==ArrayOperation::graph_path){
         if(result!=Type::unit || !compound(array))return false;

@@ -531,6 +531,15 @@ bool graph_wpf_set_pixels_image(const QTemporaryDir& directory,const QByteArray&
     return true;
 }
 
+bool graph_wpf_pixel_budget(const QTemporaryDir& directory){
+    const QImage image(directory.filePath("graphwpf-large-pixels.png"));
+    if(image.size()!=QSize(420,215))return false;
+    return image.pixelColor(35,46)==QColor(0,0,190) &&
+        image.pixelColor(184,157)==QColor(255,255,190) &&
+        image.pixelColor(235,46)==QColor(240,248,255) &&
+        image.pixelColor(384,157)==QColor(100,255,230);
+}
+
 bool plot_wpf_image(const QTemporaryDir& directory,const QByteArray& output){
     if(output!=QStringLiteral("Линейный график|4|4\n").toUtf8()){
         std::cerr<<"PlotWPF title or range differs\n"<<output.constData();
@@ -660,12 +669,13 @@ int main(int argc,char** argv){
     const bool lines=args.size()==4 && args[3]=="lines";
     const bool pixels=args.size()==4 && args[3]=="pixels";
     const bool pixel_cells=args.size()==4 && args[3]=="pixel-cells";
+    const bool pixel_budget=args.size()==4 && args[3]=="pixel-budget";
     const bool plot=args.size()==4 && args[3]=="plot";
     const bool markers=args.size()==4 && args[3]=="markers";
     const bool plot_series=args.size()==4 && args[3]=="plot-series";
     const bool plot_grid=args.size()==4 && args[3]=="plot-grid";
     if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d && !object3d && !cones3d &&
-        !rotations3d && !scale3d && !local_move3d && !camera3d && !triangle3d && !text && !drawtext && !rect && !coordinates && !arrows && !lines && !pixels && !pixel_cells &&
+        !rotations3d && !scale3d && !local_move3d && !camera3d && !triangle3d && !text && !drawtext && !rect && !coordinates && !arrows && !lines && !pixels && !pixel_cells && !pixel_budget &&
         !plot && !markers && !plot_series && !plot_grid)
         return 1;
     QTemporaryDir directory;
@@ -722,6 +732,7 @@ int main(int argc,char** argv){
         return graph_wpf_pixels_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(pixel_cells)
         return graph_wpf_set_pixels_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
+    if(pixel_budget)return graph_wpf_pixel_budget(directory) ? 0 : 1;
     if(plot)
         return plot_wpf_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(markers)

@@ -4369,36 +4369,28 @@ private:
             const auto count=source.arguments.size();
             if((cells ? count!=5 : count!=3 && count!=7) || !source.type_arguments.empty())invalid();
             const auto color=graph_color_type(location);
-            const auto colors=sequence_type(CompoundKind::array,color,2);
-            result->operation_type=colors;
             result->kind=hir::ExprKind::array_operation;
             result->type=Type::unit;
             result->local=static_cast<std::size_t>(ArrayOperation::graph_pixels);
             for(std::size_t n=0;n<2;++n)
                 result->arguments.push_back(convert(expression(*source.arguments[n],Type::real),Type::real));
             if(cells){
-                auto matrix=std::make_unique<hir::Expr>();
-                matrix->kind=hir::ExprKind::generator;matrix->type=colors;matrix->location=location;
-                matrix->local=static_cast<std::size_t>(GeneratorMethod::matrix);
-                for(std::size_t n=2;n<4;++n){
-                    auto dimension=std::make_unique<hir::Expr>();
-                    dimension->kind=hir::ExprKind::call;dimension->location=location;
-                    dimension->arguments.push_back(convert(expression(*source.arguments[n],Type::integer),Type::integer));
-                    dimension->arguments.push_back(graph_literal(Type::integer,std::int32_t{0},location));
-                    bind_builtin(*dimension,"max");
-                    matrix->arguments.push_back(std::move(dimension));
-                }
+                for(std::size_t n=2;n<4;++n)
+                    result->arguments.push_back(convert(expression(*source.arguments[n],Type::integer),Type::integer));
                 const auto callback=function_type(color,{{Type::integer},{Type::integer}},location);
-                matrix->operation_type=callback;
-                matrix->arguments.push_back(convert(expression(*source.arguments[4],callback),callback));
-                result->arguments.push_back(std::move(matrix));
-            }else result->arguments.push_back(convert(expression(*source.arguments[2],colors),colors));
+                result->operation_type=callback;
+                result->arguments.push_back(convert(expression(*source.arguments[4],callback),callback));
+                return result;
+            }
+            const auto colors=sequence_type(CompoundKind::array,color,2);
+            result->operation_type=colors;
+            result->arguments.push_back(convert(expression(*source.arguments[2],colors),colors));
             const bool region=count==7;
             for(std::size_t n=3;n<7;++n)
                 result->arguments.push_back(region ? convert(expression(*source.arguments[n],Type::integer),Type::integer)
                     : graph_literal(Type::integer,std::int32_t{0},location));
             result->arguments.push_back(graph_literal(Type::boolean,region,location));
-            result->arguments.push_back(graph_literal(Type::boolean,cells,location));
+            result->arguments.push_back(graph_literal(Type::boolean,false,location));
             return result;
         }
         if(name=="drawimage" || name=="drawimageunscaled"){

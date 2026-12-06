@@ -864,12 +864,61 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
     return std::int32_t{0};
 }
 
+namespace {
+
+std::uint32_t bitmap_pixel(const Value& value){
+    const auto& color=std::get<std::shared_ptr<Aggregate>>(value);
+    std::uint32_t argb=0;
+    for(const auto& channel:color->items)argb=(argb<<8)|std::get<std::uint8_t>(channel->value);
+    return argb;
+}
+
+template<class Sample>
+void submit_pixel_block(Values& values,const ExecutionOptions& options,GraphCommand command,
+    std::int32_t w,std::int32_t h,SourceLocation location,Sample sample){
+    const auto count=static_cast<std::uint64_t>(w)*static_cast<std::uint64_t>(h);
+    if(count>options.instruction_limit)throw runtime_error(RuntimeError::instruction_limit,location);
+    if(count>values.remaining)throw runtime_error(RuntimeError::allocation_limit,location);
+    const auto width=static_cast<std::size_t>(w);
+    std::vector<std::uint32_t> pixels;
+    if(count>pixels.max_size())throw runtime_error(RuntimeError::allocation_limit,location);
+    try{pixels.resize(static_cast<std::size_t>(count));}
+    catch(const std::bad_alloc&){throw runtime_error(RuntimeError::allocation_limit,location);}
+    values.remaining-=static_cast<std::size_t>(count);
+    std::uint64_t processed=0;
+    // Visit each column in Pascal order, storing the samples in bitmap row order.
+    for(std::int32_t x=0;x<w;++x){
+        for(std::int32_t y=0;y<h;++y){
+            if((processed++&255U)==0 && options.cancelled && options.cancelled())
+                throw runtime_error(RuntimeError::cancelled,location);
+            pixels[static_cast<std::size_t>(y)*width+x]=sample(x,y);
+        }
+    }
+    command.a=w;
+    command.b=h;
+    command.pixels=pixels;
+    options.graph(command,location);
+}
+
+} // namespace
+
 void invoke_graph_pixels(Values& values,std::span<const Value> arguments,const ExecutionOptions& options){
     const auto location=values.location;
     require_graph_host(options,location);
     GraphCommand command{GraphCommand::Kind::pixels};
     command.x=finite_coordinate(std::get<double>(arguments[0]),location);
     command.y=finite_coordinate(std::get<double>(arguments[1]),location);
+    if(arguments.size()==5){
+        const auto w=std::get<std::int32_t>(arguments[2]),h=std::get<std::int32_t>(arguments[3]);
+        if(w<=0 || h<=0)return;
+        const auto& callback=std::get<std::shared_ptr<Aggregate>>(arguments[4]);
+        command.kind=GraphCommand::Kind::pixel_cells;
+        submit_pixel_block(values,options,command,w,h,location,[&](std::int32_t x,std::int32_t y){
+            const std::array<Value,2> actual{x,y};
+            return bitmap_pixel(values.invoke_value(callback,actual));
+        });
+        return;
+    }
     const auto& source=std::get<std::shared_ptr<Aggregate>>(arguments[2]);
     if(!source || source->nil)throw runtime_error(RuntimeError::nil_reference,location);
     const auto left=std::get<std::int32_t>(arguments[3]),top=std::get<std::int32_t>(arguments[4]);
@@ -884,32 +933,12 @@ void invoke_graph_pixels(Values& values,std::span<const Value> arguments,const E
     if(left<0 || top<0 || static_cast<std::uint64_t>(left)+w>source->rows ||
         static_cast<std::uint64_t>(top)+h>source->columns)
         throw runtime_error(RuntimeError::index_bounds,location);
-    const auto width=static_cast<std::size_t>(w),height=static_cast<std::size_t>(h);
-    const auto count=width*height;
-    if(count>options.instruction_limit)throw runtime_error(RuntimeError::instruction_limit,location);
-    if(count>values.remaining)throw runtime_error(RuntimeError::allocation_limit,location);
-    std::vector<std::uint32_t> pixels;
-    try{pixels.reserve(count);}
-    catch(const std::bad_alloc&){throw runtime_error(RuntimeError::allocation_limit,location);}
-    values.remaining-=count;
-    // The Pascal matrix is indexed as [x,y], while the bitmap is row-major.
-    for(std::size_t y=0;y<height;++y){
-        for(std::size_t x=0;x<width;++x){
-            if((pixels.size()&255U)==0 && options.cancelled && options.cancelled())
-                throw runtime_error(RuntimeError::cancelled,location);
-            const auto index=(static_cast<std::size_t>(left)+x)*source->columns+
-                static_cast<std::size_t>(top)+y;
-            const auto& color=std::get<std::shared_ptr<Aggregate>>(source->items[index]->value);
-            std::uint32_t argb=0;
-            for(const auto& channel:color->items)argb=(argb<<8)|std::get<std::uint8_t>(channel->value);
-            pixels.push_back(argb);
-        }
-    }
     if(cells)command.kind=GraphCommand::Kind::pixel_cells;
-    command.a=w;
-    command.b=h;
-    command.pixels=pixels;
-    options.graph(command,location);
+    submit_pixel_block(values,options,command,w,h,location,[&](std::int32_t x,std::int32_t y){
+        const auto index=(static_cast<std::size_t>(left)+x)*source->columns+
+            static_cast<std::size_t>(top)+y;
+        return bitmap_pixel(source->items[index]->value);
+    });
 }
 
 void invoke_graph_path(Values& values,std::span<const Value> arguments,const ExecutionOptions& options,

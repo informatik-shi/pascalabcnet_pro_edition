@@ -2018,6 +2018,8 @@ if(ABC_BUILD_IDE)
             $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph-wpf-pixels-image.pas" pixels)
         add_test(NAME qt_graph_wpf_set_pixels_image COMMAND abc_graph_wpf_qt_tests
             $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph-wpf-set-pixels-image.pas" pixel-cells)
+        add_test(NAME qt_graph_wpf_pixel_budget COMMAND abc_graph_wpf_qt_tests
+            $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph-wpf-pixel-budget.pas" pixel-budget)
         add_test(NAME qt_graph3d_cube_image COMMAND abc_graph_wpf_qt_tests
             $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph3d-cube-image.pas" cube3d)
         add_test(NAME qt_graph3d_boxes_image COMMAND abc_graph_wpf_qt_tests
@@ -2050,6 +2052,7 @@ if(ABC_BUILD_IDE)
             qt_graph_wpf_arc_image qt_graph_wpf_point_image qt_graph_wpf_polygon_image
             qt_graph_wpf_window_image qt_graph_wpf_image_load qt_graph_wpf_text_image qt_graph_wpf_drawtext_image
             qt_graph_wpf_rect_image qt_graph_wpf_coordinates_image qt_graph_wpf_arrows_image qt_graph_wpf_lines_image qt_graph_wpf_pixels_image qt_graph_wpf_set_pixels_image
+            qt_graph_wpf_pixel_budget
             qt_graph3d_cube_image
             qt_graph3d_boxes_image qt_graph3d_spheres_image qt_graph3d_object_images qt_graph3d_cones_image
             qt_graph3d_rotations_image
