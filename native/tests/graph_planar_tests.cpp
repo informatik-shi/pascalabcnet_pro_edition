@@ -32,7 +32,12 @@ int main(){
             "var f:(Vector,Point)->real:=Vector.CrossProduct",
             "Vect(1,2).GetHashCode(1)",
             "var f:Point->boolean:=Vect(1,2).Equals",
-            "var f:(Vector,Vector)->integer:=Vector.Equals"}){
+            "var f:(Vector,Vector)->integer:=Vector.Equals",
+            "Point.Add(Pnt(1,2),Pnt(3,4))",
+            "Point.Subtract(Vect(1,2),Pnt(3,4))",
+            "var p:=Pnt(1,2);p.Offset(1)",
+            "var p:=Pnt(1,2);var f:(integer,integer)->():=p.Offset",
+            "var f:(integer,integer)->Point:=Pnt"}){
             try{(void)abc::compile("uses GraphWPF;begin "+std::string(body)+";end.");
                 std::cerr<<"Accepted unsupported original vector form: "<<body<<'\n';return 1;
             }catch(const abc::Error& failure){

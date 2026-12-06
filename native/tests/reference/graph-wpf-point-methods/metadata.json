@@ -1,0 +1,7 @@
+{
+  "compiler_sha256": "6971DFEC8892A3D5651990FF4B826192282E08BA54ED07A73530EDB0E0572020",
+  "library_sha256": "A0C98077575D25BAC0F66F4715BA2348D833A4DE5FC82D8EDA526EC3866028A7",
+  "positive_rows": 20,
+  "scope": "Point.Offset and Add/Subtract; typed/inferred Pnt functions; receiver storage and argument order",
+  "limitations": "General inferred class fields, complete metadata, parsing and matrix operations remain pending"
+}

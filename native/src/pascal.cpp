@@ -3457,6 +3457,29 @@ private:
         const bool vector=graph_vector_type_ && owner==*graph_vector_type_;
         if(!point && !vector)return {};
         const auto name=source.token.text;
+        if(point && name=="offset"){
+            if(!graph_point_offset_){
+                const auto first=module_.locals.size();
+                graph_point_offset_=add_graph_point_offset(module_,owner,receiver.location);
+                class_methods_[owner]["offset"]=*graph_point_offset_;
+                class_method_overloads_[owner]["offset"].push_back(*graph_point_offset_);
+                for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+            }
+            if(!source.type_arguments.empty())throw Error("E_TYPE",receiver.location,
+                "Point.Offset is not generic","Point.Offset не является обобщённым методом");
+            if(receiver.left->kind==hir::ExprKind::local && constant_parameters_.contains(receiver.left->local)
+                && !callable_type(expected) && source.arguments.size()==2){
+                auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;
+                result->location=receiver.location;result->type=Type::unit;result->local=*graph_point_offset_;
+                result->arguments.push_back(std::move(receiver.left));
+                for(const auto& argument:source.arguments)result->arguments.push_back(convert(expression(*argument,Type::real),Type::real));
+                return result;
+            }
+            if(source.kind==SyntaxExprKind::field && !callable_type(expected))
+                expected=graph_inferred_callable(Type::unit,{{Type::real,false,false},{Type::real,false,false}},receiver.location);
+            auto result=std::make_unique<hir::Expr>();result->location=receiver.location;
+            result->left=std::move(receiver.left);return class_member(std::move(result),source,expected);
+        }
         if(name=="equals" || name=="gethashcode"){
             if(!source.type_arguments.empty())throw Error("E_TYPE",receiver.location,
                 "Point and Vector identity methods are not generic","Методы сравнения Point и Vector не являются обобщёнными");
@@ -3524,9 +3547,16 @@ private:
     std::unique_ptr<hir::Expr> graph_vector_static_operation(std::string_view name,
         std::unique_ptr<hir::Expr> left,std::unique_ptr<hir::Expr> right,SourceLocation at){
         const bool pair=name=="crossproduct" || name=="determinant" || name=="anglebetween";
-        const auto invalid=[&]{throw Error("E_TYPE",at,"Wrong GraphWPF Vector static signature",
-            "Неподходящая сигнатура статического метода Vector GraphWPF");};
+        const auto invalid=[&]{throw Error("E_TYPE",at,"Wrong GraphWPF Point/Vector static signature",
+            "Неподходящая сигнатура статического метода Point/Vector GraphWPF");};
         const auto vector=graph_vector_type(at);
+        if(name=="point.add" || name=="point.subtract"){
+            const auto point=graph_point_type(at);
+            if(left->type!=point || (right->type!=vector && (name!="point.subtract" || right->type!=point)))invalid();
+            hir::Expr binary;binary.location=at;binary.left=std::move(left);binary.right=std::move(right);
+            binary.operation=name=="point.add" ? "+" : "-";
+            auto result=graph_planar_binary(binary);if(!result)invalid();return result;
+        }
         if(pair){
             if(left->type!=vector || right->type!=vector)invalid();
             left=cache_argument(std::move(left));right=cache_argument(std::move(right));
@@ -3724,6 +3754,41 @@ private:
         }else shapes.resize(1);
         if(shapes.size()!=1)throw Error("E_TYPE",at,"Vector method requires an unambiguous callable type",
             "Для метода Vector нужен однозначный тип функции");
+        return graph_routine_value(graph_vector_static_routine(name,shapes.front(),at),at,expected);
+    }
+
+    std::unique_ptr<hir::Expr> bind_graph_point_static(const SyntaxExpr& source,Type expected){
+        if(!imported_units_.contains("graphwpf") || !source.left
+            || (source.kind!=SyntaxExprKind::field && source.kind!=SyntaxExprKind::member_call)
+            || (source.token.text!="add" && source.token.text!="subtract"))return {};
+        const auto& target=*source.left;bool matches=target.kind==SyntaxExprKind::field && graph_owner(target,"point");
+        if(target.kind==SyntaxExprKind::name && !lookup(target.token)){
+            if(const auto alias=aliases_.find(target.token.text);alias!=aliases_.end())
+                matches=graph_point_type_ && alias->second==*graph_point_type_;
+            else matches=target.token.text=="point" && !routine_names_.contains("point");
+        }
+        if(!matches)return {};
+        const auto at=source.token.location;const auto name="point."+source.token.text;
+        if(!source.type_arguments.empty())throw Error("E_TYPE",at,
+            "Point static methods are not generic","Статические методы Point не являются обобщёнными");
+        if(source.kind==SyntaxExprKind::member_call){
+            if(source.arguments.size()!=2)throw Error("E_TYPE",at,
+                "A Point static method requires two arguments","Статический метод Point требует два аргумента");
+            auto left=expression(*source.arguments[0]),right=expression(*source.arguments[1]);
+            return graph_vector_static_operation(name,std::move(left),std::move(right),at);
+        }
+        const auto point=graph_point_type(at),vector=graph_vector_type(at);
+        std::vector<GraphStaticShape> shapes{{point,vector,point}};
+        if(source.token.text=="subtract")shapes.push_back({point,point,vector});
+        if(callable_type(expected)){
+            const auto signature=info(expected,at);
+            std::erase_if(shapes,[&](const auto& shape){return signature.parameters.size()!=2 || signature.element!=shape.result
+                || signature.parameters[0].type!=shape.left || signature.parameters[1].type!=shape.right
+                || signature.parameters[0].by_reference || signature.parameters[1].by_reference
+                || signature.parameters[0].variadic || signature.parameters[1].variadic;});
+        }else shapes.resize(1);
+        if(shapes.size()!=1)throw Error("E_TYPE",at,"Point method does not match the callable type",
+            "Метод Point не соответствует типу функции");
         return graph_routine_value(graph_vector_static_routine(name,shapes.front(),at),at,expected);
     }
 
@@ -4466,6 +4531,7 @@ private:
         }
         const auto& name=source.token.text;
         if(auto equals=bind_graph_planar_static_equals(source,expected))return equals;
+        if(auto point=bind_graph_point_static(source,expected))return point;
         if(auto vector=bind_graph_vector_static(source,expected))return vector;
         const bool member=source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call;
         const bool global=source.kind==SyntaxExprKind::call && !metrics_shadowed(source.token);
@@ -4492,19 +4558,20 @@ private:
                 throw Error("E_NAME",location,"Unknown GraphWPF text option","Неизвестный параметр текста GraphWPF");
             }
         }
-        if((global || qualified) && name=="pnt")return make_graph_point(source);
-        bool factory_value=source.kind==SyntaxExprKind::name && name=="vect" &&
+        bool factory_value=source.kind==SyntaxExprKind::name && (name=="vect" || name=="pnt") &&
             !lookup(source.token) && !aliases_.contains(name);
         if(factory_value)for(auto owner=current_owner_;compound(owner);owner=class_parent(module_.types,owner)){
             if(!declared_member(owner,name))continue;
             if(binding_field_initializer_ && owner==current_owner_ && class_methods_.contains(owner) && class_methods_.at(owner).contains(name))continue;
             factory_value=false;break;
         }
-        if((global || qualified || factory_value) && name=="vect"){
-            if(!source.type_arguments.empty())throw Error("E_TYPE",location,"Vect is not generic","Vect не является обобщённой функцией");
-            if(source.kind==SyntaxExprKind::call || source.kind==SyntaxExprKind::member_call)return make_graph_vector(source);
-            const auto vector=graph_vector_type(location);
-            const auto factory=graph_helper(graph_vector_factory_,vector,add_graph_vector_factory,location);
+        if((global || qualified || factory_value) && (name=="vect" || name=="pnt")){
+            if(!source.type_arguments.empty())throw Error("E_TYPE",location,"Point/vector factories are not generic",
+                "Функции создания точки и вектора не являются обобщёнными");
+            if(source.kind==SyntaxExprKind::call || source.kind==SyntaxExprKind::member_call)
+                return name=="pnt" ? make_graph_point(source) : make_graph_vector(source);
+            const auto factory=name=="pnt" ? graph_helper(graph_point_factory_,graph_point_type(location),add_graph_point_factory,location)
+                : graph_helper(graph_vector_factory_,graph_vector_type(location),add_graph_vector_factory,location);
             std::vector<std::size_t> candidates{factory};
             if(factory_value)if(const auto found=global_overloads_.find(name);found!=global_overloads_.end()){
                 for(const auto id:found->second){
@@ -4514,8 +4581,8 @@ private:
                 }
             }
             if(callable_type(expected))std::erase_if(candidates,[&](auto id){return !callable_matches(info(expected,location),module_.routines[id].signature);});
-            if(candidates.size()!=1)throw Error("E_TYPE",location,"Vect requires an unambiguous callable type",
-                "Для Vect нужен однозначный тип функции");
+            if(candidates.size()!=1)throw Error("E_TYPE",location,"Point/vector factory requires an unambiguous callable type",
+                "Для функции создания точки или вектора нужен однозначный тип подпрограммы");
             return graph_routine_value(candidates.front(),location,expected);
         }
         if((global || qualified) && name=="rect")return make_graph_rect(source);
@@ -17052,6 +17119,7 @@ private:
     std::optional<std::size_t> graph_color_factory_,graph_color_packer_,graph_point_factory_;
     std::optional<std::size_t> graph_vector_factory_;
     std::optional<std::size_t> graph_point_add_assign_;
+    std::optional<std::size_t> graph_point_offset_;
     std::optional<std::array<std::size_t,2>> graph_vector_mutators_;
     std::map<std::tuple<std::string,Type,Type,Type>,std::size_t> graph_vector_static_routines_;
     std::array<std::optional<Type>,4> plot_chart_types_;

@@ -1,0 +1,10 @@
+factory_signature.pas: Compile errors:
+[1,53] factory_signature.pas: Incompatible types: 'System.Windows.Point' and 'Func<integer,integer,System.Windows.Point>'
+offset_count.pas: Compile errors:
+[1,39] offset_count.pas: Wrong number of procedure parameters
+offset_signature.pas: Compile errors:
+[1,68] offset_signature.pas: Incompatible types: 'procedure(offsetX: real;offsetY: real)' and 'Action<integer,integer>'
+wrong_add.pas: Compile errors:
+[1,40] wrong_add.pas: Incompatible types: 'System.Windows.Point' and 'System.Windows.Vector'
+wrong_subtract.pas: Compile errors:
+[1,27] wrong_subtract.pas: No overloaded function Subtract with same arguments
