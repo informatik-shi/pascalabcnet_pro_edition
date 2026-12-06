@@ -107,7 +107,7 @@ std::span<const Signature> signatures() {
         add("evalstr",{Type::string},Type::string,Function::eval_string,"utils");
         add("showmessage",{Type::string},Type::unit,Function::show_message,"utils");
         add("showmessage",{Type::string,Type::string},Type::unit,Function::show_message,"utils");
-        for(const auto name:{"$graph_line","$graph_rectangle","$graph_ellipse"})
+        for(const auto name:{"$graph_line","$graph_arrow","$graph_rectangle","$graph_ellipse"})
             add(name,{Type::real,Type::real,Type::real,Type::real,Type::int64,Type::integer},
                 Type::unit,Function::graph_wpf,"graphwpf");
         for(const auto name:{"$graph_arc","$graph_sector"})

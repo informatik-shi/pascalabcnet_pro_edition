@@ -4,6 +4,7 @@
 #include "runtime_values.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -28,6 +29,32 @@ void set_pen(GraphCommand& command,const GraphState& state,SourceLocation locati
     command.width=state.width;
     command.stroke_argb=state.pen;
     command.round_cap=state.round_cap;
+}
+
+void draw_arrow(const ExecutionOptions& options,const GraphState& state,
+    const GraphCommand& shaft,SourceLocation location){
+    const auto dx=finite_coordinate(shaft.a-shaft.x,location);
+    const auto dy=finite_coordinate(shaft.b-shaft.y,location);
+    const auto length=finite_coordinate(std::hypot(dx,dy),location);
+    if(length==0)return;
+    const auto ux=dx/length,uy=dy/length;
+    const auto along=finite_coordinate(state.arrow_size_along/state.coordinates.scale,location);
+    const auto across=finite_coordinate(state.arrow_size_across/state.coordinates.scale,location);
+    const auto back_x=shaft.a-ux*along,back_y=shaft.b-uy*along;
+    const auto side_x=uy*across,side_y=-ux*across;
+    const std::array<GraphPoint,3> points{{
+        {shaft.a,shaft.b},
+        {finite_coordinate(back_x+side_x,location),finite_coordinate(back_y+side_y,location)},
+        {finite_coordinate(back_x-side_x,location),finite_coordinate(back_y-side_y,location)}
+    }};
+    auto head=shaft;
+    head.kind=GraphCommand::Kind::polygon;
+    head.vertices=points;
+    head.fill=true;
+    // In GraphWPF the fill is black even when the stroke uses an explicit color.
+    head.argb=head.fill_argb=0xff000000;
+    options.graph(shaft,location);
+    options.graph(head,location);
 }
 
 void require_graph_host(const ExecutionOptions& options,SourceLocation location){
@@ -641,6 +668,13 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
     if(name=="$graph_canvas_width")return state.canvas_width;
     if(name=="$graph_canvas_height")return state.canvas_height;
     if(name=="$graph_canvas_caption")return state.caption;
+    if(name=="$graph_arrow_size_along")return state.arrow_size_along;
+    if(name=="$graph_arrow_size_across")return state.arrow_size_across;
+    if(name=="$graph_set_arrow_size_along" || name=="$graph_set_arrow_size_across"){
+        auto& size=name=="$graph_set_arrow_size_along" ? state.arrow_size_along : state.arrow_size_across;
+        size=finite_coordinate(std::get<double>(arguments[0]),location);
+        return std::int32_t{0};
+    }
     if(name=="$graph_pen_x")return state.x;
     if(name=="$graph_pen_y")return state.y;
     if(name=="$graph_pen_width")return state.width;
@@ -776,8 +810,9 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
         command.x=coordinate(0);
         command.y=coordinate(1);
         const bool angular=name=="$graph_arc" || name=="$graph_sector";
+        const bool arrow=name=="$graph_arrow";
         command.kind=angular ? (name=="$graph_arc" ? Kind::arc : Kind::sector)
-            : name=="$graph_line" ? Kind::line
+            : name=="$graph_line" || arrow ? Kind::line
             : name=="$graph_rectangle" ? Kind::rectangle : Kind::ellipse;
         command.a=coordinate(2);
         if(angular){
@@ -812,7 +847,10 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
         const auto argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[color_index]));
         const auto flags=std::get<std::int32_t>(arguments[color_index+1]);
         set_shape_style(command,state,argb,flags,location);
-
+        if(arrow){
+            draw_arrow(options,state,command,location);
+            return std::int32_t{0};
+        }
     }
     options.graph(command,location);
     return std::int32_t{0};
@@ -825,28 +863,55 @@ void invoke_graph_path(Values& values,std::span<const Value> arguments,const Exe
     const auto& input=std::get<std::shared_ptr<Aggregate>>(arguments[0]);
     if(!input || input->nil)throw runtime_error(RuntimeError::nil_reference,location);
     const auto count=input->items.size();
-    if(!count)throw runtime_error(RuntimeError::index_bounds,location);
-    if(count>options.instruction_limit)throw runtime_error(RuntimeError::instruction_limit,location);
-    if(count>values.remaining)throw runtime_error(RuntimeError::allocation_limit,location);
+    const auto flags=std::get<std::int32_t>(arguments[2]);
+    const auto element=type_info(values.program,input->type).element;
+    const bool segments=type_info(values.program,element).kind==CompoundKind::tuple;
+    if(!count){
+        if(segments)return;
+        throw runtime_error(RuntimeError::index_bounds,location);
+    }
+    const auto point_count=segments ? count*2 : count;
+    if(point_count>options.instruction_limit)throw runtime_error(RuntimeError::instruction_limit,location);
+    if(point_count>values.remaining)throw runtime_error(RuntimeError::allocation_limit,location);
 
     std::vector<GraphPoint> vertices;
-    try { vertices.reserve(count); }
+    try { vertices.reserve(point_count); }
     catch(const std::bad_alloc&) { throw runtime_error(RuntimeError::allocation_limit,location); }
-    values.remaining-=count;
+    values.remaining-=point_count;
+    const auto append=[&](const Value& input_point){
+        const auto& point=std::get<std::shared_ptr<Aggregate>>(input_point);
+        vertices.push_back({finite_coordinate(std::get<double>(point->items[0]->value),location),
+                            finite_coordinate(std::get<double>(point->items[1]->value),location)});
+    };
     for(std::size_t n=0;n<count;++n){
         if((n&255U)==0 && options.cancelled && options.cancelled())
             throw runtime_error(RuntimeError::cancelled,location);
-        const auto& point=std::get<std::shared_ptr<Aggregate>>(input->items[n]->value);
-        vertices.push_back({finite_coordinate(std::get<double>(point->items[0]->value),location),
-                            finite_coordinate(std::get<double>(point->items[1]->value),location)});
+        const auto& item=input->items[n]->value;
+        if(segments){
+            const auto& pair=std::get<std::shared_ptr<Aggregate>>(item);
+            append(pair->items[0]->value);
+            append(pair->items[1]->value);
+        }else append(item);
     }
 
     const auto color=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[1]));
-    const auto flags=std::get<std::int32_t>(arguments[2]);
-    GraphCommand command{(flags&8)!=0 ? GraphCommand::Kind::polygon : GraphCommand::Kind::polyline};
+    using Kind=GraphCommand::Kind;
+    GraphCommand command{segments ? Kind::line : (flags&8)!=0 ? Kind::polygon : Kind::polyline};
     set_shape_style(command,state,color,flags,location);
-    command.vertices=vertices;
-    options.graph(command,location);
+    if(segments){
+        for(std::size_t n=0;n<vertices.size();n+=2){
+            if((n&511U)==0 && options.cancelled && options.cancelled())
+                throw runtime_error(RuntimeError::cancelled,location);
+            command.x=vertices[n].x;
+            command.y=vertices[n].y;
+            command.a=vertices[n+1].x;
+            command.b=vertices[n+1].y;
+            options.graph(command,location);
+        }
+    }else{
+        command.vertices=vertices;
+        options.graph(command,location);
+    }
 }
 
 Value invoke_plot_series(Values& values,std::span<const Value> arguments,const ExecutionOptions& options,

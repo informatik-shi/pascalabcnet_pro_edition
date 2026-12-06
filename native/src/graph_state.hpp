@@ -30,6 +30,7 @@ struct GraphState {
     double x=0;
     double y=0;
     double width=1;
+    double arrow_size_along=8, arrow_size_across=3.2;
     std::uint32_t pen=0xff000000;
     std::uint32_t brush=0xffffffff;
     bool round_cap=false;

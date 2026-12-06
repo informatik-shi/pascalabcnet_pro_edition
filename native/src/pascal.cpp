@@ -4295,7 +4295,9 @@ private:
         if(const auto flags=graph_path_flags(name)){
             const auto count=source.arguments.size();
             if((count!=1 && count!=2) || !source.type_arguments.empty())invalid();
-            const auto points=sequence_type(CompoundKind::array,graph_point_type(location));
+            const auto point=graph_point_type(location);
+            const auto element=name=="lines" ? tuple_type({point,point},location) : point;
+            const auto points=sequence_type(CompoundKind::array,element);
             result->operation_type=points;
             result->kind=hir::ExprKind::array_operation;
             result->type=Type::unit;
@@ -4313,7 +4315,7 @@ private:
         if(!count || count>dimensions+1 || !source.type_arguments.empty())invalid();
         auto first=expression(*source.arguments.front(),Type::real);
         const bool point=graph_point_type_ && first->type==*graph_point_type_;
-        const bool line=shape->primitive=="$graph_line";
+        const bool line=shape->primitive=="$graph_line" || shape->primitive=="$graph_arrow";
         if(point && (shape->primitive=="$graph_rectangle" || shape->primitive=="$graph_sector"))invalid();
         const auto arguments=point ? (line ? 2U : dimensions-1) : dimensions;
         if(count<arguments || count>arguments+1)invalid();
@@ -7661,6 +7663,7 @@ private:
                 return field.second->kind=="object" || aliases_.contains(field.second->kind) || find_type(field.second->kind).has_value()
                     || (imported_units_.contains("sf") && sf_plain_alias(field.second->kind))
                     || (imported_units_.contains("linearalgebraml") && (field.second->kind=="vector" || field.second->kind=="matrix"))
+                    || (imported_units_.contains("graphwpf") && (field.second->kind=="point" || field.second->kind=="gpoint"))
                     || (field.second->kind=="tinifile" && imported_units_.contains("inifile"));
             });
             if(!all_types)return resolve_enumeration(syntax);

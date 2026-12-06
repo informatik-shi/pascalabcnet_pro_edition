@@ -14,6 +14,7 @@ struct GraphShape {
 
 inline std::optional<GraphShape> graph_shape(std::string_view name){
     if(name=="line")return GraphShape{"$graph_line",1};
+    if(name=="arrow")return GraphShape{"$graph_arrow",1};
     if(name=="arc")return GraphShape{"$graph_arc",1,false,true};
     if(name=="sector" || name=="pie")return GraphShape{"$graph_sector",3,false,true};
     if(name=="drawsector")return GraphShape{"$graph_sector",1,false,true};
@@ -36,7 +37,7 @@ inline std::optional<GraphShape> graph_shape(std::string_view name){
 }
 
 inline std::optional<std::int32_t> graph_path_flags(std::string_view name){
-    if(name=="polyline")return 1;
+    if(name=="polyline" || name=="lines")return 1;
     if(name=="polygon")return 1|2|8;
     if(name=="drawpolygon")return 1|8;
     if(name=="fillpolygon")return 2|8;

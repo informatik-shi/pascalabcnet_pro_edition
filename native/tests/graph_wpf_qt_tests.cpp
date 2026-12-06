@@ -457,6 +457,39 @@ bool graph_wpf_coordinates_image(const QTemporaryDir& directory,const QByteArray
     return graph_wpf_text_bounds(math,labels);
 }
 
+bool graph_wpf_arrows_image(const QTemporaryDir& directory,const QByteArray& output){
+    if(output!="8|3.2\n2|16|7\n"){
+        std::cerr<<"GraphWPF arrow sizes or point evaluation differ\n"<<output.constData();
+        return false;
+    }
+    const QImage standard(directory.filePath("graph-wpf-arrows.png"));
+    const QImage math(directory.filePath("graph-wpf-arrows-math.png"));
+    if(standard.size()!=QSize(320,200) || math.size()!=standard.size())return false;
+    if(standard.pixelColor(75,40)!=QColor(34,139,34) ||
+        standard.pixelColor(124,40).value()>8 || standard.pixelColor(90,100)!=QColor(220,20,60) ||
+        standard.pixelColor(139,100)!=Qt::black || standard.pixelColor(136,97)!=Qt::black ||
+        standard.pixelColor(55,159)!=Qt::white || math.pixelColor(100,140)!=QColor(100,149,237) ||
+        math.pixelColor(229,140)!=Qt::black || math.pixelColor(229,133)!=Qt::white ||
+        math.pixelColor(200,60)!=Qt::white){
+        std::cerr<<"GraphWPF arrow shaft or tip color and position differ\n";
+        return false;
+    }
+    return true;
+}
+
+bool graph_wpf_lines_image(const QTemporaryDir& directory){
+    const QImage image(directory.filePath("graph-wpf-lines.png"));
+    if(image.size()!=QSize(320,200))return false;
+    const QColor green(34,139,34),crimson(220,20,60);
+    if(image.pixelColor(80,30)!=green || image.pixelColor(80,75)!=green ||
+        image.pixelColor(80,52)!=Qt::white || image.pixelColor(240,110)!=crimson ||
+        image.pixelColor(240,160)!=crimson || image.pixelColor(240,135)!=Qt::white){
+        std::cerr<<"GraphWPF Lines segment positions or colors differ\n";
+        return false;
+    }
+    return true;
+}
+
 bool plot_wpf_image(const QTemporaryDir& directory,const QByteArray& output){
     if(output!=QStringLiteral("Линейный график|4|4\n").toUtf8()){
         std::cerr<<"PlotWPF title or range differs\n"<<output.constData();
@@ -582,12 +615,14 @@ int main(int argc,char** argv){
     const bool drawtext=args.size()==4 && args[3]=="drawtext";
     const bool rect=args.size()==4 && args[3]=="rect";
     const bool coordinates=args.size()==4 && args[3]=="coordinates";
+    const bool arrows=args.size()==4 && args[3]=="arrows";
+    const bool lines=args.size()==4 && args[3]=="lines";
     const bool plot=args.size()==4 && args[3]=="plot";
     const bool markers=args.size()==4 && args[3]=="markers";
     const bool plot_series=args.size()==4 && args[3]=="plot-series";
     const bool plot_grid=args.size()==4 && args[3]=="plot-grid";
     if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d && !object3d && !cones3d &&
-        !rotations3d && !scale3d && !local_move3d && !camera3d && !triangle3d && !text && !drawtext && !rect && !coordinates &&
+        !rotations3d && !scale3d && !local_move3d && !camera3d && !triangle3d && !text && !drawtext && !rect && !coordinates && !arrows && !lines &&
         !plot && !markers && !plot_series && !plot_grid)
         return 1;
     QTemporaryDir directory;
@@ -637,6 +672,9 @@ int main(int argc,char** argv){
         return graph_wpf_rect_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(coordinates)
         return graph_wpf_coordinates_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
+    if(arrows)
+        return graph_wpf_arrows_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
+    if(lines)return graph_wpf_lines_image(directory) ? 0 : 1;
     if(plot)
         return plot_wpf_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(markers)
