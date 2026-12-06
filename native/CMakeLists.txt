@@ -525,6 +525,18 @@ if(BUILD_TESTING)
         target_compile_options(abc_graph_wpf_tests PRIVATE /utf-8)
     endif()
     add_test(NAME graph_wpf_commands COMMAND abc_graph_wpf_tests)
+    add_executable(abc_graph_planar_tests tests/graph_planar_tests.cpp)
+    target_link_libraries(abc_graph_planar_tests PRIVATE abc_core)
+    if(MSVC)
+        target_compile_options(abc_graph_planar_tests PRIVATE /utf-8)
+    endif()
+    add_test(NAME graph_wpf_vector_types COMMAND abc_graph_planar_tests)
+    foreach(profile vector vector-scope point-assign vector-order)
+        string(REPLACE "-" "_" test_name "${profile}")
+        add_test(NAME graph_wpf_${test_name}_compatibility COMMAND ${CMAKE_COMMAND}
+            "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+            -DABC_FIXTURE_NAME=graph-wpf-${profile}-compat -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdlib.cmake")
+    endforeach()
     add_test(NAME graph3d_spatial_compatibility COMMAND ${CMAKE_COMMAND}
         "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
         -DABC_FIXTURE_NAME=graph3d-spatial-compat -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdlib.cmake")

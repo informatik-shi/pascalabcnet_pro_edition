@@ -1,0 +1,15 @@
+unary_minus|1|Compile errors: [1,46] unary_minus.pas: Operator '-' cannot be applied to type 'System.Windows.Vector'
+vector_add_assign|1|Compile errors: [1,38] vector_add_assign.pas: Operator '+=' can not be applied to type 'System.Windows.Vector' 
+vector_subtract_assign|1|Compile errors: [1,38] vector_subtract_assign.pas: Operator '-=' can not be applied to type 'System.Windows.Vector' 
+vector_multiply_assign|1|Compile errors: [1,38] vector_multiply_assign.pas: Operator '*=' can not be applied to types 'System.Windows.Vector' and 'real'
+vector_divide_assign|1|Compile errors: [1,38] vector_divide_assign.pas: Operator '/=' can not be applied to types 'System.Windows.Vector' and 'real'
+point_subtract_assign|1|Compile errors: [1,37] point_subtract_assign.pas: Operator '-=' can not be applied to types 'System.Windows.Point' and 'System.Windows.Vector'
+ml_then_graph|0|OK
+graph_then_ml|1|Compile errors: [1,51] graph_then_ml.pas: Incompatible types: 'System.Windows.Vector' and 'Vector'
+zero_constructor|1|Compile errors: [1,32] zero_constructor.pas: Invalid number of parameters
+bad_factory_arity|1|Compile errors: [1,28] bad_factory_arity.pas: Wrong number of function parameters
+bad_norm_arity|1|Compile errors: [1,38] bad_norm_arity.pas: Wrong number of function parameters
+private_norm|1|Compile errors: [1,37] private_norm.pas: Undefined name reference 'Norm'
+private_ortog|1|Compile errors: [1,37] private_ortog.pas: Undefined name reference 'Ortog'
+point_plus_point|1|Compile errors: [1,28] point_plus_point.pas: No overloaded function op_Addition with same arguments
+ambiguous_factory|1|Compile errors: [1,65] ambiguous_factory.pas: Several functions Vect can be called

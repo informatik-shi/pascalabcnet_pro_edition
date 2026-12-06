@@ -376,6 +376,25 @@ std::size_t add_graph_point_factory(hir::Module& module, Type point, SourceLocat
     return add_graph_record_factory(module,point,at,"pnt",{{Type::real,"x"},{Type::real,"y"}});
 }
 
+std::size_t add_graph_vector_factory(hir::Module& module,Type vector,SourceLocation at){
+    return add_graph_record_factory(module,vector,at,"vect",{{Type::real,"x"},{Type::real,"y"}});
+}
+
+std::size_t add_graph_point_add_assign(hir::Module& module,Type point,Type vector,SourceLocation at){
+    if(module.routines.size()>=256 || module.locals.size()+2>4096)
+        throw Error("E_LIMIT",at,"GraphWPF point helper limit exceeded",
+            "Превышен лимит помощников для точек GraphWPF");
+    NativeClassBuilder b{module,at,point,Type::invalid,Type::invalid,0,0};b.prefix="graphwpf";
+    auto routine=b.routine("point.add_assign",Type::unit,{{point,"p"},{vector,"v"}},false);
+    routine.signature.parameters[0].by_reference=true;
+    for(std::size_t axis=0;axis<2;++axis){
+        const auto field=[&](std::size_t parameter){auto value=b.node(hir::ExprKind::field,Type::real);
+            value->left=b.read(routine.signature.parameters[parameter].local);value->local=axis;return value;};
+        routine.body.statements.push_back(b.assign(field(0),b.binary("+",field(0),field(1),Type::real)));
+    }
+    return b.add(std::move(routine));
+}
+
 std::size_t add_graph_spatial_factory(hir::Module& module, Type type, SourceLocation at) {
     const auto& shape=module.types[static_cast<std::size_t>(type)-64];
     return add_graph_record_factory(module,type,at,shape.name,

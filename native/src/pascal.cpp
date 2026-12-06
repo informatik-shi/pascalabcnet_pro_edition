@@ -368,6 +368,7 @@ struct SyntaxStmt {
     std::vector<std::shared_ptr<SyntaxRoutine>> method_definitions;
     std::set<std::string> imported_units;
     bool turtle_precedes_graph=false;
+    bool graph_vector_preferred=false;
     bool collections_imported = false;
     bool declares_control = false, descending = false;
     Token assignment_operator{};
@@ -433,6 +434,8 @@ public:
                 if (module.text == "collections") root.collections_imported = true;
                 if(module.text=="turtlewpf" || module.text=="graphwpf")
                     root.turtle_precedes_graph=module.text=="turtlewpf";
+                if(module.text=="graphwpf" || module.text=="linearalgebraml")
+                    root.graph_vector_preferred=module.text=="graphwpf";
                 root.imported_units.insert(module.text);
             } while (accept(","));
             expect(";");
@@ -1629,6 +1632,7 @@ public:
         collections_imported_ = source.collections_imported;
         turtle_precedes_graph_=source.turtle_precedes_graph;
         imported_units_=source.imported_units; imported_units_.insert("pabcsystem");imported_units_.insert("pabcextensions");
+        graph_vector_preferred_=source.graph_vector_preferred;
         if(imported_units_.contains("plotwpf"))imported_units_.insert("graphwpf");
         if(imported_units_.contains("clientserver")) {
             module_.client_server=ClientServerGlobals{module_.locals.size(),module_.locals.size()+1};
@@ -1977,7 +1981,8 @@ private:
             const auto occupied=[&](std::string_view candidate){return aliases_.contains(std::string(candidate)) || lookup(Token{TokenKind::name,std::string(candidate),value.token.location})
                 || std::any_of(owner.fields.begin(),owner.fields.end(),[&](const auto& field){return field.first.text==candidate;})
                 || (syntax_root_ && std::any_of(syntax_root_->routines.begin(),syntax_root_->routines.end(),[&](const auto& method){return method->owner.empty() && method->name.text==candidate && method->name.location.offset<value.token.location.offset;}));};
-            const bool imported=value.kind==SyntaxExprKind::call && !occupied(name);
+            const bool imported=value.kind==SyntaxExprKind::call && !occupied(name) &&
+                (name!="vector" || !prefer_graph_vector());
             const bool qualified=value.kind==SyntaxExprKind::member_call && value.left && value.left->kind==SyntaxExprKind::name && value.left->token.text=="linearalgebraml" && !occupied("linearalgebraml");
             if(imported || qualified)return name=="vector" ? vector_type(value.token.location) : matrix_type(value.token.location);
         }
@@ -3008,7 +3013,7 @@ private:
         if(value.kind==SyntaxExprKind::type_reference){const auto owner=resolve_type(*value.constructed);return native(owner) ? owner : Type::invalid;}
         if(value.kind==SyntaxExprKind::name && !lookup(value.token) && !routine_names_.contains(value.token.text)){
             if(const auto alias=aliases_.find(value.token.text);alias!=aliases_.end())return native(alias->second) ? alias->second : Type::invalid;
-            if(imported_units_.contains("linearalgebraml")){if(value.token.text=="vector")return vector_type(value.token.location);if(value.token.text=="matrix")return matrix_type(value.token.location);}
+            if(imported_units_.contains("linearalgebraml")){if(value.token.text=="vector" && !prefer_graph_vector())return vector_type(value.token.location);if(value.token.text=="matrix")return matrix_type(value.token.location);}
         }
         if(value.kind==SyntaxExprKind::field && (value.token.text=="vector" || value.token.text=="matrix") && value.left && value.left->kind==SyntaxExprKind::name && value.left->token.text=="linearalgebraml" && !lookup(value.left->token) && !aliases_.contains(value.left->token.text) && imported_units_.contains("linearalgebraml"))return value.token.text=="vector" ? vector_type(value.token.location) : matrix_type(value.token.location);
         return Type::invalid;
@@ -3027,7 +3032,8 @@ private:
             return false;
         };
         const auto owner=[&]{return value.token.text=="vector" ? vector_type(value.token.location) : matrix_type(value.token.location);};
-        if(value.kind==SyntaxExprKind::call && !shadowed(value.token) && imported_units_.contains("linearalgebraml"))return owner();
+        if(value.kind==SyntaxExprKind::call && !shadowed(value.token) && imported_units_.contains("linearalgebraml") &&
+            (value.token.text!="vector" || !prefer_graph_vector()))return owner();
         if(value.kind==SyntaxExprKind::member_call && value.left && value.left->kind==SyntaxExprKind::name
             && value.left->token.text=="linearalgebraml" && !shadowed(value.left->token) && imported_units_.contains("linearalgebraml"))return owner();
         return Type::invalid;
@@ -3358,6 +3364,123 @@ private:
             coordinate->local=n;
             call.arguments.push_back(std::move(coordinate));
         }
+    }
+
+    Type graph_vector_type(SourceLocation location){
+        if(!graph_vector_type_){
+            if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+            graph_vector_type_=static_cast<Type>(64+module_.types.size());
+            TypeInfo shape{"$graphwpf_vector",CompoundKind::record,Type::invalid,
+                {{"x",Type::real},{"y",Type::real}}};
+            shape.display_name="System.Windows.Vector";
+            module_.types.push_back(std::move(shape));
+        }
+        return *graph_vector_type_;
+    }
+
+    bool prefer_graph_vector()const{
+        return imported_units_.contains("graphwpf") &&
+            (!imported_units_.contains("linearalgebraml") || graph_vector_preferred_);
+    }
+
+    std::unique_ptr<hir::Expr> graph_vector_call(std::vector<std::unique_ptr<hir::Expr>> coordinates,SourceLocation location){
+        auto value=std::make_unique<hir::Expr>();
+        value->kind=hir::ExprKind::user_call;value->type=graph_vector_type(location);value->location=location;
+        value->local=graph_helper(graph_vector_factory_,value->type,add_graph_vector_factory,location);
+        value->arguments=std::move(coordinates);
+        return value;
+    }
+
+    std::unique_ptr<hir::Expr> make_graph_vector(const SyntaxExpr& source){
+        const auto location=source.token.location;
+        if(source.arguments.size()!=2 || !source.type_arguments.empty())
+            throw Error("E_TYPE",location,"A GraphWPF vector requires two coordinates",
+                "Вектор GraphWPF требует две координаты");
+        std::vector<std::unique_ptr<hir::Expr>> coordinates;
+        for(const auto& argument:source.arguments)
+            coordinates.push_back(convert(expression(*argument,Type::real),Type::real));
+        return graph_vector_call(std::move(coordinates),location);
+    }
+
+    std::unique_ptr<hir::Expr> graph_planar_scalar(std::string operation,
+        std::unique_ptr<hir::Expr> left,std::unique_ptr<hir::Expr> right,Type type,SourceLocation location){
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::binary;
+        result->operation=std::move(operation);result->type=type;result->location=location;
+        result->left=std::move(left);result->right=std::move(right);return result;
+    }
+
+    std::unique_ptr<hir::Expr> graph_planar_negate(std::unique_ptr<hir::Expr> value,SourceLocation location){
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::unary;
+        result->operation="-";result->type=Type::real;result->location=location;
+        result->left=std::move(value);return result;
+    }
+
+    std::unique_ptr<hir::Expr> graph_planar_binary(hir::Expr& source){
+        const auto is_point=[&](Type type){return graph_point_type_ && type==*graph_point_type_;};
+        const auto is_vector=[&](Type type){return graph_vector_type_ && type==*graph_vector_type_;};
+        const auto lp=is_point(source.left->type),rp=is_point(source.right->type);
+        const auto lv=is_vector(source.left->type),rv=is_vector(source.right->type);
+        const auto op=source.operation;
+        const bool point=(lp && rv && (op=="+" || op=="-")) || (lv && rp && op=="+");
+        const bool vector=(lv && rv && (op=="+" || op=="-")) || (lp && rp && op=="-");
+        const bool scale_right=lv && can_widen(source.right->type,Type::real) && (op=="*" || op=="/");
+        const bool scale_left=rv && can_widen(source.left->type,Type::real) && op=="*";
+        const bool product=lv && rv && op=="*";
+        const bool equality=((lp && rp) || (lv && rv)) && (op=="=" || op=="<>");
+        if(!point && !vector && !scale_right && !scale_left && !product && !equality)return {};
+        const auto location=source.location;
+        if(scale_left)source.left=convert(std::move(source.left),Type::real);
+        if(scale_right)source.right=convert(std::move(source.right),Type::real);
+        auto left=cache_argument(std::move(source.left));
+        auto right=cache_argument(std::move(source.right));
+        if(scale_right && op=="/")right=cache_argument(graph_planar_scalar("/",
+            graph_literal(Type::real,1.0,location),std::move(right),Type::real,location));
+        const auto left_slot=left->local,right_slot=right->local;
+        std::vector<std::unique_ptr<hir::Expr>> coordinates;
+        for(std::size_t axis=0;axis<2;++axis){
+            auto a=axis==0 ? std::move(left) : cached_read(left_slot,location);
+            auto b=axis==0 ? std::move(right) : cached_read(right_slot,location);
+            if(!scale_left)a=graph_spatial_component(std::move(a),axis,location);
+            if(!scale_right)b=graph_spatial_component(std::move(b),axis,location);
+            coordinates.push_back(graph_planar_scalar(product || scale_left || scale_right ? "*" : op,
+                std::move(a),std::move(b),equality ? Type::boolean : Type::real,location));
+        }
+        if(product || equality)return graph_planar_scalar(product ? "+" : op=="=" ? "and" : "or",
+            std::move(coordinates[0]),std::move(coordinates[1]),equality ? Type::boolean : Type::real,location);
+        return point ? graph_point_call(std::move(coordinates),location) : graph_vector_call(std::move(coordinates),location);
+    }
+
+    std::unique_ptr<hir::Expr> graph_planar_member(hir::Expr& receiver,const SyntaxExpr& source){
+        if(!graph_vector_type_ || receiver.left->type!=*graph_vector_type_)return {};
+        const auto name=source.token.text;
+        if(name!="length" && name!="lengthsquared" && name!="norm" && name!="ortog")return {};
+        const auto location=receiver.location;
+        if(!source.arguments.empty() || !source.type_arguments.empty())throw Error("E_TYPE",location,
+            "This vector operation takes no arguments","Эта операция с вектором не принимает аргументов");
+        auto value=cache_argument(std::move(receiver.left));const auto slot=value->local;
+        if(name=="ortog"){
+            std::vector<std::unique_ptr<hir::Expr>> coordinates;
+            coordinates.push_back(graph_spatial_component(std::move(value),1,location));
+            coordinates.push_back(graph_planar_negate(graph_spatial_component(cached_read(slot,location),0,location),location));
+            return graph_vector_call(std::move(coordinates),location);
+        }
+        auto x=graph_spatial_component(std::move(value),0,location);
+        auto xx=graph_spatial_component(cached_read(slot,location),0,location);
+        auto y=graph_spatial_component(cached_read(slot,location),1,location);
+        auto yy=graph_spatial_component(cached_read(slot,location),1,location);
+        auto length=graph_planar_scalar("+",graph_planar_scalar("*",std::move(x),std::move(xx),Type::real,location),
+            graph_planar_scalar("*",std::move(y),std::move(yy),Type::real,location),Type::real,location);
+        if(name=="lengthsquared")return length;
+        auto root=std::make_unique<hir::Expr>();root->kind=hir::ExprKind::call;root->location=location;
+        root->arguments.push_back(std::move(length));bind_builtin(*root,"sqrt","pabcsystem");
+        if(name=="length")return root;
+        // GraphWPF.Norm is Self/Self.Length; Windows Vector division scales by a reciprocal.
+        auto reciprocal=cache_argument(graph_planar_scalar("/",graph_literal(Type::real,1.0,location),std::move(root),Type::real,location));
+        const auto reciprocal_slot=reciprocal->local;
+        std::vector<std::unique_ptr<hir::Expr>> coordinates;
+        coordinates.push_back(graph_planar_scalar("*",std::move(reciprocal),graph_spatial_component(cached_read(slot,location),0,location),Type::real,location));
+        coordinates.push_back(graph_planar_scalar("*",cached_read(reciprocal_slot,location),graph_spatial_component(cached_read(slot,location),1,location),Type::real,location));
+        return graph_vector_call(std::move(coordinates),location);
     }
 
     enum class SpatialType { point, vector, size };
@@ -4124,6 +4247,7 @@ private:
             }
         }
         if((global || qualified) && name=="pnt")return make_graph_point(source);
+        if((global || qualified) && name=="vect")return make_graph_vector(source);
         if((global || qualified) && name=="rect")return make_graph_rect(source);
         if((global || qualified) && (name=="rgb" || name=="argb")){
             const bool rgb=name=="rgb";
@@ -7713,6 +7837,9 @@ private:
         if(syntax.named && (syntax.kind=="point" || syntax.kind=="gpoint")
             && (syntax.unit=="graphwpf" || (syntax.unit.empty() && !aliases_.contains(syntax.kind)))
             && imported_units_.contains("graphwpf"))return graph_point_type(syntax.token.location);
+        if(syntax.named && syntax.kind=="vector" && imported_units_.contains("graphwpf") &&
+            (syntax.unit=="graphwpf" || (syntax.unit.empty() && !aliases_.contains(syntax.kind) &&
+                prefer_graph_vector())))return graph_vector_type(syntax.token.location);
         if(syntax.named && syntax.kind=="grect" && (syntax.unit=="graphwpf" || syntax.unit.empty()) &&
             imported_units_.contains("graphwpf"))return plot_rect_type(syntax.token.location);
         if(syntax.named && (syntax.kind=="color" || syntax.kind=="gcolor") && (syntax.unit.empty() || syntax.unit=="graphwpf") && imported_units_.contains("graphwpf"))return graph_color_type(syntax.token.location);
@@ -9200,6 +9327,8 @@ private:
             }
             if(!source.array_construction && graph_point_type_ && type==*graph_point_type_ && !source.arguments.empty())
                 return make_graph_point(source);
+            if(!source.array_construction && graph_vector_type_ && type==*graph_vector_type_)
+                return make_graph_vector(source);
             if(!source.array_construction && plot_rect_type_ && type==*plot_rect_type_ &&
                 imported_units_.contains("graphwpf") && !source.arguments.empty())return make_graph_rect(source);
             if(!source.array_construction && compound(type) && info(type,result->location).kind==CompoundKind::tuple){
@@ -10844,6 +10973,7 @@ private:
             if (auto sql=bind_sql_member(*result,source)) return sql;
             if (auto complex=bind_complex_member(*result,source)) return complex;
             if (auto spatial=graph_spatial_member(*result,source)) return spatial;
+            if (auto planar=graph_planar_member(*result,source)) return planar;
             if (auto rectangle=graph_rect_member(*result,source)) return rectangle;
             if (auto builder=bind_string_builder_member(*result,source)) return builder;
             if(bind_encoding_member(*result,source))break;
@@ -11637,7 +11767,13 @@ private:
             if (!routine_names_.contains(source.token.text) && bind_sequence_predicate(*result,source)) break;
             if (!routine_names_.contains(source.token.text) && bind_sequence_transform(*result,source)) break;
             if (auto routine = routine_names_.find(source.token.text); routine != routine_names_.end()) {
-                const auto& overloads=global_overloads_.at(source.token.text);
+                auto overloads=global_overloads_.at(source.token.text);
+                std::optional<std::size_t> graph_factory;
+                if(source.token.text=="vect" && imported_units_.contains("graphwpf") && source.type_arguments.empty()){
+                    const auto vector=graph_vector_type(result->location);
+                    graph_factory=graph_helper(graph_vector_factory_,vector,add_graph_vector_factory,result->location);
+                    overloads.push_back(*graph_factory);
+                }
                 const auto id=overloads.size()>1 ? choose_global_overload(overloads,source,result->arguments) : routine->second;
                 const auto signature=module_.routines[id].signature;
                 if(overloads.size()==1){
@@ -11647,6 +11783,11 @@ private:
                             context=info(signature.parameters.back().type,result->location).element;
                         result->arguments.push_back(expression(*source.arguments[n],context));
                     }
+                }
+                if(graph_factory && id==*graph_factory){
+                    result->kind=hir::ExprKind::user_call;result->local=id;result->type=signature.result;
+                    for(auto& argument:result->arguments)argument=convert_callable_argument(std::move(argument),Type::real,true);
+                    return result;
                 }
                 add_default_arguments(*result,id);
                 result->kind = hir::ExprKind::user_call; result->local = id; result->type = signature.result;
@@ -12126,6 +12267,7 @@ private:
             if (is_calendar(left)||is_calendar(right)) return bind_calendar_binary(*result);
             if (is_complex(left)||is_complex(right)) return bind_complex_binary(*result,is_complex(left)?left:right);
             if(imported_units_.contains("graph3d"))if(auto spatial=graph_spatial_binary(*result))return spatial;
+            if(imported_units_.contains("graphwpf"))if(auto planar=graph_planar_binary(*result))return planar;
             if (op=="**") {
                 if (left!=Type::big_integer) result->left=convert(std::move(result->left),Type::real);
                 result->kind=hir::ExprKind::call;
@@ -13232,6 +13374,18 @@ private:
             const auto method=list ? (right->type==type || right->type==Type::nil ? CompoundMethod::list_range : CompoundMethod::list_add) : CompoundMethod::endpoint_add;
             hir::Stmt result;result.kind=hir::StmtKind::call;result.location=location;
             result.expression=compound_expression(type,method,std::move(target),std::move(right),location);return result;
+        }
+        if(graph_point_type_ && type==*graph_point_type_ && op=="+" && imported_units_.contains("graphwpf")){
+            if(!lvalue(*target))throw Error("E_TYPE",location,"Point += requires a writable variable",
+                "Для Point += нужна изменяемая переменная");
+            const auto vector=graph_vector_type(location);
+            auto right=convert(initial ? std::move(initial) : expression(*source.expression,vector),vector);
+            auto call=std::make_unique<hir::Expr>();call->kind=hir::ExprKind::user_call;
+            call->type=Type::unit;call->location=location;
+            call->local=graph_helper(graph_point_add_assign_,type,[vector](hir::Module& module,Type point,SourceLocation at){
+                return add_graph_point_add_assign(module,point,vector,at);},location);
+            call->arguments.push_back(std::move(target));call->arguments.push_back(std::move(right));
+            hir::Stmt result;result.kind=hir::StmtKind::call;result.location=location;result.expression=std::move(call);return result;
         }
         if(!numeric(type) && !is_complex(type))throw Error("E_TYPE",location,"Compound arithmetic requires a numeric target");
         if(!lvalue(*target))throw Error("E_TYPE",location,"Assignment target must be assignable");
@@ -16611,7 +16765,8 @@ private:
     std::map<std::string,std::size_t> metrics_regression_routines_;
     std::optional<Type> vector_type_;
     std::optional<Type> matrix_type_;
-    std::optional<Type> graph_color_type_,graph_point_type_;
+    std::optional<Type> graph_color_type_,graph_point_type_,graph_vector_type_;
+    bool graph_vector_preferred_=false;
     std::optional<std::size_t> graph_random_point_,graph_random_points_;
     std::array<std::optional<Type>,2> graph_text_enums_{};
     std::array<std::optional<Type>,3> graph_spatial_types_{};
@@ -16625,6 +16780,8 @@ private:
     bool graph_triangle_binding_ready_=false;
     std::array<bool,2> graph_cone_binding_ready_{};
     std::optional<std::size_t> graph_color_factory_,graph_color_packer_,graph_point_factory_;
+    std::optional<std::size_t> graph_vector_factory_;
+    std::optional<std::size_t> graph_point_add_assign_;
     std::array<std::optional<Type>,4> plot_chart_types_;
     std::optional<Type> plot_rect_type_,plot_marker_type_,plot_grid_type_;
     std::optional<std::size_t> plot_rect_factory_,graph_rect_factory_;
