@@ -218,9 +218,74 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
 } // namespace
 
 static std::size_t plot_index(std::int64_t id,const GraphState& state,SourceLocation location){
-    if(id<=0 || static_cast<std::uint64_t>(id)>state.plot_charts)
+    if(id<=0 || static_cast<std::uint64_t>(id)>state.plots.size())
         throw Error("E_RANGE",location,"Invalid PlotWPF chart","Недопустимый график PlotWPF");
     return static_cast<std::size_t>(id-1);
+}
+
+static std::size_t plot_series_index(const Value& index,std::size_t count,SourceLocation location){
+    const auto value=std::get<std::int32_t>(index);
+    if(value<0 || static_cast<std::size_t>(value)>=count){
+        const auto ordinal=std::to_string(value),series=std::to_string(count);
+        throw Error("E_BOUNDS",location,"PlotWPF series index "+ordinal+" is outside a chart with "+series+" series",
+            "Индекс ряда "+ordinal+" выходит за границы графика PlotWPF. Количество рядов "+series);
+    }
+    return static_cast<std::size_t>(value);
+}
+
+static GraphMarker plot_marker(const Value& value,SourceLocation location){
+    const auto ordinal=std::get<std::int32_t>(value);
+    if(ordinal<0 || ordinal>4)
+        throw Error("E_RANGE",location,"Invalid PlotWPF marker type","Недопустимый тип маркера PlotWPF");
+    return static_cast<GraphMarker>(ordinal+1);
+}
+
+static Value plot_attributes(std::string_view name,std::span<const Value> arguments,const ExecutionOptions& options,
+    GraphState& state,SourceLocation location){
+    using Kind=GraphCommand::Kind;
+    const auto chart=plot_index(std::get<std::int64_t>(arguments[0]),state,location);
+    if(name=="$plot_title" || name=="$plot_range"){
+        const bool title=name=="$plot_title";
+        GraphCommand command{title ? Kind::plot_title : Kind::plot_range};
+        command.chart_index=chart;
+        if(title)command.text=string_text(arguments[1]);
+        else{
+            command.x=finite_coordinate(std::get<double>(arguments[1]),location);
+            command.y=finite_coordinate(std::get<double>(arguments[2]),location);
+            command.a=finite_coordinate(std::get<double>(arguments[3]),location);
+            command.b=finite_coordinate(std::get<double>(arguments[4]),location);
+            if(command.a<=0 || command.b<=0 || !std::isfinite(command.x+command.a) ||
+                !std::isfinite(command.y+command.b))
+                throw Error("E_RANGE",location,"Invalid PlotWPF rectangle","Недопустимый диапазон PlotWPF");
+        }
+        options.graph(command,location);
+        return std::int32_t{0};
+    }
+
+    const auto index=plot_series_index(arguments[1],state.plots[chart].size(),location);
+    auto& series=state.plots[chart][index];
+    if(name=="$plot_series_ref")return std::int32_t{0};
+    if(name=="$plot_series_color")return static_cast<std::int64_t>(series.argb);
+    GraphCommand command{Kind::plot_color};
+    command.chart_index=chart;
+    command.series_index=index;
+    if(name=="$plot_set_color"){
+        command.argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[2]));
+        options.graph(command,location);
+        series.argb=command.argb;
+    }else if(name=="$plot_set_thickness"){
+        command.kind=Kind::plot_thickness;
+        command.width=finite_coordinate(std::get<double>(arguments[2]),location);
+        if(command.width<0)
+            throw Error("E_RANGE",location,"Invalid PlotWPF thickness","Недопустимая толщина линии PlotWPF");
+        options.graph(command,location);
+    }else if(name=="$plot_set_marker" && series.marker!=GraphMarker::none){
+        command.kind=Kind::plot_marker;
+        command.marker=plot_marker(arguments[2],location);
+        options.graph(command,location);
+        series.marker=command.marker;
+    }
+    return std::int32_t{0};
 }
 
 Value invoke_graph_command(std::string_view name,std::span<const Value> arguments,
@@ -246,23 +311,7 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
     if(name.starts_with("$graph3d_"))return invoke_graph_scene(name,arguments,options,state,location);
     require_graph_host(options,location);
 
-    if(name=="$plot_title" || name=="$plot_range"){
-        const bool title=name=="$plot_title";
-        GraphCommand command{title ? GraphCommand::Kind::plot_title : GraphCommand::Kind::plot_range};
-        command.chart_index=plot_index(std::get<std::int64_t>(arguments[0]),state,location);
-        if(title)command.text=string_text(arguments[1]);
-        else{
-            command.x=finite_coordinate(std::get<double>(arguments[1]),location);
-            command.y=finite_coordinate(std::get<double>(arguments[2]),location);
-            command.a=finite_coordinate(std::get<double>(arguments[3]),location);
-            command.b=finite_coordinate(std::get<double>(arguments[4]),location);
-            if(command.a<=0 || command.b<=0 || !std::isfinite(command.x+command.a) ||
-                !std::isfinite(command.y+command.b))
-                throw Error("E_RANGE",location,"Invalid PlotWPF rectangle","Недопустимый диапазон PlotWPF");
-        }
-        options.graph(command,location);
-        return std::int32_t{0};
-    }
+    if(name.starts_with("$plot_"))return plot_attributes(name,arguments,options,state,location);
 
     if(name.starts_with("$turtle_")){
         invoke_turtle(name,arguments,options,state,location);
@@ -422,7 +471,7 @@ void invoke_graph_path(Values& values,std::span<const Value> arguments,const Exe
 }
 
 Value invoke_plot_series(Values& values,std::span<const Value> arguments,const ExecutionOptions& options,
-    GraphState& state,bool markers){
+    GraphState& state,ArrayOperation method){
     const auto location=values.location;
     require_graph_host(options,location);
     const auto& x=std::get<std::shared_ptr<Aggregate>>(arguments[0]);
@@ -432,18 +481,20 @@ Value invoke_plot_series(Values& values,std::span<const Value> arguments,const E
     if(count>options.instruction_limit)throw runtime_error(RuntimeError::instruction_limit,location);
     if(count>values.remaining)throw runtime_error(RuntimeError::allocation_limit,location);
     const auto id=std::get<std::int64_t>(arguments[2]);
+    const bool changing=method==ArrayOperation::plot_change;
+    const bool markers=method==ArrayOperation::plot_markers;
+    const bool creating=!changing && id==0;
     using Kind=GraphCommand::Kind;
-    const auto operation=markers ? Kind::plot_markers : Kind::plot_line;
-    GraphCommand command{id==0 ? Kind::plot_create : operation};
-    command.chart_index=id==0 ? state.plot_charts : plot_index(id,state,location);
-    command.argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[3]));
+    const auto operation=changing ? Kind::plot_change : markers ? Kind::plot_markers : Kind::plot_line;
+    GraphCommand command{creating ? Kind::plot_create : operation};
+    command.chart_index=creating ? state.plots.size() : plot_index(id,state,location);
+    if(changing)command.series_index=plot_series_index(arguments[3],state.plots[command.chart_index].size(),location);
+    else command.argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[3]));
     command.width=1.4;
     if(markers){
-        const auto shape=std::get<std::int32_t>(arguments[4]);
         const auto size=finite_coordinate(std::get<double>(arguments[5]),location);
-        if(shape<0 || shape>4 || size<0)
-            throw Error("E_RANGE",location,"Invalid PlotWPF marker type or size","Недопустимый тип или размер маркера PlotWPF");
-        command.marker=static_cast<GraphMarker>(shape+1);
+        if(size<0)throw Error("E_RANGE",location,"Invalid PlotWPF marker size","Недопустимый размер маркера PlotWPF");
+        command.marker=plot_marker(arguments[4],location);
         command.marker_size=size;
     }
     std::vector<GraphPoint> vertices;
@@ -456,9 +507,21 @@ Value invoke_plot_series(Values& values,std::span<const Value> arguments,const E
                             finite_coordinate(std::get<double>(y->items[n]->value),location)});
     }
     command.vertices=vertices;
-    options.graph(command,location);
+    const PlotSeriesState series{command.argb,command.marker};
+    if(creating){
+        state.plots.push_back({series});
+        try { options.graph(command,location); }
+        catch(...) { state.plots.pop_back(); throw; }
+    }else if(changing)options.graph(command,location);
+    else{
+        auto& current=state.plots[command.chart_index];
+        current.push_back(series);
+        try { options.graph(command,location); }
+        catch(...) { current.pop_back(); throw; }
+    }
     values.remaining-=count;
-    if(id==0)return static_cast<std::int64_t>(++state.plot_charts);
+    if(changing)return std::int32_t{0};
+    if(creating)return static_cast<std::int64_t>(state.plots.size());
     return id;
 }
 

@@ -249,6 +249,44 @@ end.
         output.str()=="402|Функции|0|0|2|4\n";
 }
 
+bool plot_wpf_series_updates(){
+    const auto program=abc::compile(R"(
+uses PlotWPF;
+begin
+  var chart:=new MarkerGraphWPF(Arr(1.0),Arr(2.0),MarkerType.Box);
+  var a:=chart.Graph[0];
+  var b:=chart.Graph[0];
+  a.ChangeData(0,2,x -> x*x);
+  a.Color:=Colors.ForestGreen;
+  a.Thickness:=3;
+  a.MarkerType:=MarkerType.Diamond;
+  Writeln(b.Color.G,'|',b.Color.R);
+end.
+)");
+    using Kind=abc::GraphCommand::Kind;
+    std::vector<Kind> operations;
+    bool correct=true;
+    abc::ExecutionOptions options;
+    options.graph=[&](const abc::GraphCommand& command,abc::SourceLocation){
+        operations.push_back(command.kind);
+        correct &= command.chart_index==0 && command.series_index==0;
+        if(command.kind==Kind::plot_change){
+            const auto& points=command.vertices;
+            correct &= points.size()==201;
+            if(!points.empty())correct &= points.front().x==0 && points.front().y==0 &&
+                std::abs(points.back().x-2)<1e-12 && std::abs(points.back().y-4)<1e-12;
+        }
+        if(command.kind==Kind::plot_color)correct &= command.argb==0xff228b22U;
+        if(command.kind==Kind::plot_thickness)correct &= command.width==3;
+        if(command.kind==Kind::plot_marker)correct &= command.marker==abc::GraphMarker::diamond;
+    };
+    std::istringstream input;
+    std::ostringstream output;
+    return abc::execute(program,input,output,options)==0 && correct &&
+        operations==std::vector{Kind::plot_create,Kind::plot_change,Kind::plot_color,Kind::plot_thickness,Kind::plot_marker} &&
+        output.str()=="139|34\n";
+}
+
 bool rejects_invalid_paths(){
     const std::pair<std::string_view,std::string_view> fixtures[]{
         {"uses GraphWPF;\nvar points: array of Point;\nbegin\nPolygon(points);\nend.","E_NIL"},
@@ -271,12 +309,29 @@ bool rejects_invalid_paths(){
     return true;
 }
 
+bool rejects_invalid_plot_series(){
+    const auto program=abc::compile("uses PlotWPF;\nbegin\n  var chart:=new LineGraphWPF(Arr(1.0),Arr(2.0));\n"
+        "  var row:=chart.Graph[1];\n  Writeln(row.Color.R);\nend.");
+    std::istringstream input;
+    std::ostringstream output;
+    abc::ExecutionOptions options;
+    options.graph=[](const abc::GraphCommand&,abc::SourceLocation){};
+    try {
+        abc::execute(program,input,output,options);
+    }catch(const abc::Error& failure){
+        return failure.code=="E_BOUNDS" && failure.location.line==4 &&
+            failure.russian.find("PlotWPF")!=std::string::npos;
+    }
+    return false;
+}
+
 } // namespace
 
 int main(){
     try {
         if(run_graph() && reset_turtle_state() && reset_window_state() && graph3d_scene_commands()
-            && plot_wpf_series() && reports_missing_host() && rejects_invalid_paths())return 0;
+            && plot_wpf_series() && plot_wpf_series_updates() && reports_missing_host() && rejects_invalid_paths()
+            && rejects_invalid_plot_series())return 0;
         std::cerr<<"GraphWPF command, color or diagnostic differs\n";
     } catch(const abc::Error& e){
         std::cerr<<abc::format_diagnostic(e,"GraphWPF fixture");

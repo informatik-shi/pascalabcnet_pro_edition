@@ -236,6 +236,13 @@ bool plot_wpf_image(const QTemporaryDir& directory,const QByteArray& output){
     return match;
 }
 
+bool plot_color_near(const QImage& image,int cx,int cy,QColor expected){
+    for(int y=cy-6;y<=cy+6;++y)
+        for(int x=cx-6;x<=cx+6;++x)
+            if(image.pixelColor(x,y)==expected)return true;
+    return false;
+}
+
 bool plot_wpf_markers(const QTemporaryDir& directory,const QByteArray& output){
     if(output!=QStringLiteral("Маркеры|3\n").toUtf8()){
         std::cerr<<"PlotWPF marker enum or chart alias differs\n"<<output.constData();
@@ -246,16 +253,30 @@ bool plot_wpf_markers(const QTemporaryDir& directory,const QByteArray& output){
         std::cerr<<"PlotWPF marker image has incorrect dimensions\n";
         return false;
     }
-    const auto contains=[&](int cx,int cy,QColor expected){
-        for(int y=cy-6;y<=cy+6;++y)
-            for(int x=cx-6;x<=cx+6;++x)
-                if(image.pixelColor(x,y)==expected)return true;
-        return false;
-    };
-    const bool match=contains(137,221,Qt::red) && contains(137,94,Qt::blue) &&
-        contains(137,158,QColor(0,128,0)) && contains(248,94,QColor(128,0,128)) &&
-        contains(360,221,QColor(255,165,0));
+    const bool match=plot_color_near(image,137,221,Qt::red) && plot_color_near(image,137,94,Qt::blue) &&
+        plot_color_near(image,137,158,QColor(0,128,0)) && plot_color_near(image,248,94,QColor(128,0,128)) &&
+        plot_color_near(image,360,221,QColor(255,165,0));
     if(!match)std::cerr<<"PlotWPF marker colors or positions differ\n";
+    return match;
+}
+
+bool plot_wpf_series_images(const QTemporaryDir& directory,const QByteArray& output){
+    if(output!="255|255\n139|128\n"){
+        std::cerr<<"PlotWPF indexed series colors differ\n"<<output.constData();
+        return false;
+    }
+    const QImage before(directory.filePath("plot-series-before.png"));
+    const QImage after(directory.filePath("plot-series-after.png"));
+    if(before.size()!=QSize(480,320) || after.size()!=before.size()){
+        std::cerr<<"PlotWPF series image has incorrect dimensions\n";
+        return false;
+    }
+    const QColor green(34,139,34),purple(128,0,128);
+    const bool match=plot_color_near(before,80,253,Qt::red) && plot_color_near(before,137,221,Qt::blue) &&
+        plot_color_near(after,80,65,green) && plot_color_near(after,400,245,green) &&
+        plot_color_near(after,137,158,purple) && plot_color_near(after,360,158,purple) &&
+        !plot_color_near(after,137,221,Qt::blue);
+    if(!match)std::cerr<<"PlotWPF updated line or markers differ\n";
     return match;
 }
 
@@ -273,7 +294,9 @@ int main(int argc,char** argv){
     const bool object3d=args.size()==4 && args[3]=="object3d";
     const bool plot=args.size()==4 && args[3]=="plot";
     const bool markers=args.size()==4 && args[3]=="markers";
-    if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d && !object3d && !plot && !markers)
+    const bool plot_series=args.size()==4 && args[3]=="plot-series";
+    if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d && !object3d &&
+        !plot && !markers && !plot_series)
         return 1;
     QTemporaryDir directory;
     if(!directory.isValid())return 1;
@@ -306,6 +329,8 @@ int main(int argc,char** argv){
         return plot_wpf_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(markers)
         return plot_wpf_markers(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
+    if(plot_series)
+        return plot_wpf_series_images(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(graph3d)
         return graph3d_image(directory,args[3],runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     const QImage image(directory.filePath("graph-wpf.png"));

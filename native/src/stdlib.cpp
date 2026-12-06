@@ -142,6 +142,11 @@ std::span<const Signature> signatures() {
         add("$graph3d_show_solid",{Type::int64,Type::boolean},Type::unit,Function::graph_wpf,"graph3d");
         add("$plot_title",{Type::int64,Type::string},Type::unit,Function::graph_wpf,"plotwpf");
         add("$plot_range",{Type::int64,Type::real,Type::real,Type::real,Type::real},Type::unit,Function::graph_wpf,"plotwpf");
+        add("$plot_series_ref",{Type::int64,Type::integer},Type::unit,Function::graph_wpf,"plotwpf");
+        add("$plot_series_color",{Type::int64,Type::integer},Type::int64,Function::graph_wpf,"plotwpf");
+        add("$plot_set_color",{Type::int64,Type::integer,Type::int64},Type::unit,Function::graph_wpf,"plotwpf");
+        add("$plot_set_thickness",{Type::int64,Type::integer,Type::real},Type::unit,Function::graph_wpf,"plotwpf");
+        add("$plot_set_marker",{Type::int64,Type::integer,Type::integer},Type::unit,Function::graph_wpf,"plotwpf");
         add("$turtle_init",{},Type::unit,Function::graph_wpf,"turtlewpf");
         for(const auto& command:turtle_calls){
             if(!command.builtin.starts_with("$turtle_") || command.name=="turnright")continue;

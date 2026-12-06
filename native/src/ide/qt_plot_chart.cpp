@@ -56,14 +56,14 @@ QString axis_label(double value){
     return QString::number(value,'g',8);
 }
 
-void draw_marker(QPainter& painter,GraphMarker marker,QPointF center,double size,QColor color){
+void draw_marker(QPainter& painter,const PlotSeries& series,QPointF center,QColor color){
+    const auto size=series.marker_size,outline=series.thickness;
     if(size<=0)return;
-    constexpr double outline=1.4;
     const auto radius=std::max(0.0,(size-outline)/2);
     const QPointF horizontal(radius,0),vertical(0,radius);
-    painter.setPen(QPen(Qt::black,outline));
+    painter.setPen(outline>0 ? QPen(Qt::black,outline) : QPen(Qt::NoPen));
     painter.setBrush(color);
-    switch(marker){
+    switch(series.marker){
     case GraphMarker::circle:
         painter.drawEllipse(center,radius,radius);
         break;
@@ -83,8 +83,9 @@ void draw_marker(QPainter& painter,GraphMarker marker,QPointF center,double size
         break;
     }
     case GraphMarker::cross:{
+        if(outline<=0)break;
         const QPointF x_arm(size/2,0),y_arm(0,size/2);
-        painter.setPen(QPen(color,1));
+        painter.setPen(QPen(color,std::max(1.0,outline/1.4)));
         painter.drawLine(center-x_arm,center+x_arm);
         painter.drawLine(center-y_arm,center+y_arm);
         break;
@@ -163,9 +164,10 @@ void draw_plot_chart(QPainter& painter,const QRectF& area,const PlotChart& chart
         if(series.marker!=GraphMarker::none){
             painter.setRenderHint(QPainter::Antialiasing,series.marker!=GraphMarker::cross);
             for(const auto point:series.points)
-                draw_marker(painter,series.marker,QPointF(x_at(point.x),y_at(point.y)),series.marker_size,color);
+                draw_marker(painter,series,QPointF(x_at(point.x),y_at(point.y)),color);
             continue;
         }
+        if(series.thickness<=0)continue;
         painter.setRenderHint(QPainter::Antialiasing);
         QPainterPath path;
         path.moveTo(x_at(series.points.front().x),y_at(series.points.front().y));

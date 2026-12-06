@@ -57,8 +57,8 @@ std::size_t add_plot_rect_factory(hir::Module& module,Type rectangle,SourceLocat
 
 PlotChartBinding make_plot_chart_binding(hir::Module& module,const PlotLibraryTypes& types,
     std::size_t pack_color,SourceLocation at){
-    const auto [owner,line,marker,rectangle,color,marker_type,reals,real_array,function]=types;
-    if(module.routines.size()+24>256 || module.locals.size()+97>4096)
+    const auto [owner,line,marker,series,rectangle,color,marker_type,reals,real_array,function]=types;
+    if(module.routines.size()+32>256 || module.locals.size()+120>4096)
         throw Error("E_LIMIT",at,"PlotWPF chart member limit exceeded");
     NativeClassBuilder builder{module,at,owner,Type::int64,Type::invalid,0,0};
     builder.prefix="plotwpf.line_graph";
@@ -81,6 +81,32 @@ PlotChartBinding make_plot_chart_binding(hir::Module& module,const PlotLibraryTy
         value->arguments.push_back(builder.read(slot));
         return value;
     };
+    const auto marker_ordinal=[&](std::size_t slot){
+        auto value=builder.node(hir::ExprKind::enum_call,Type::integer);
+        value->operation_type=marker_type;
+        value->local=static_cast<std::size_t>(EnumMethod::ordinal);
+        value->arguments.push_back(builder.read(slot));
+        return value;
+    };
+    const auto append_coordinates=[&](hir::RoutineBody& routine,hir::Expr& data,bool sampled){
+        const auto first=routine.signature.parameters[1].local,second=routine.signature.parameters[2].local;
+        auto x=builder.read(first),y=builder.read(second);
+        if(sampled){
+            auto partition=builder.node(hir::ExprKind::sequence_partition,reals);
+            partition->arguments.push_back(std::move(x));
+            partition->arguments.push_back(std::move(y));
+            partition->arguments.push_back(builder.integer(200));
+            const auto points=builder.local(routine,reals,"$points");
+            routine.body.statements.push_back(builder.assign(builder.read(points),std::move(partition)));
+            x=builder.read(points);
+            y=builder.node(hir::ExprKind::sequence_transform,reals);
+            y->left=builder.read(points);
+            y->right=builder.read(routine.signature.parameters[3].local);
+            y->operation="select";
+        }
+        data.arguments.push_back(snapshot(std::move(x)));
+        data.arguments.push_back(snapshot(std::move(y)));
+    };
     const auto complete_series=[&](hir::RoutineBody routine,NativeExpr plot,bool constructor,
         std::vector<std::size_t>& results){
         const auto self=routine.signature.parameters[0].local;
@@ -101,26 +127,10 @@ PlotChartBinding make_plot_chart_binding(hir::Module& module,const PlotLibraryTy
                 auto routine=builder.routine(constructor ? "create" : "addlinegraph",Type::unit,std::move(parameters));
                 routine.signature.constructor=constructor;
                 const auto self=routine.signature.parameters[0].local;
-                const auto first=routine.signature.parameters[1].local,second=routine.signature.parameters[2].local;
-                auto x=builder.read(first),y=builder.read(second);
-                if(sampled){
-                    auto partition=builder.node(hir::ExprKind::sequence_partition,reals);
-                    partition->arguments.push_back(std::move(x));
-                    partition->arguments.push_back(std::move(y));
-                    partition->arguments.push_back(builder.integer(200));
-                    const auto points=builder.local(routine,reals,"$points");
-                    routine.body.statements.push_back(builder.assign(builder.read(points),std::move(partition)));
-                    x=builder.read(points);
-                    y=builder.node(hir::ExprKind::sequence_transform,reals);
-                    y->left=builder.read(points);
-                    y->right=builder.read(routine.signature.parameters[3].local);
-                    y->operation="select";
-                }
                 auto plot=builder.node(hir::ExprKind::array_operation,Type::int64);
                 plot->operation_type=real_array;
                 plot->local=static_cast<std::size_t>(ArrayOperation::plot_line);
-                plot->arguments.push_back(snapshot(std::move(x)));
-                plot->arguments.push_back(snapshot(std::move(y)));
+                append_coordinates(routine,*plot,sampled);
                 plot->arguments.push_back(constructor ? builder.literal(Type::int64,std::int64_t{0}) : builder.data(self));
                 plot->arguments.push_back(specified_color ? packed_color(routine.signature.parameters.back().local)
                     : builder.literal(Type::int64,std::int64_t{0xffff0000}));
@@ -152,14 +162,7 @@ PlotChartBinding make_plot_chart_binding(hir::Module& module,const PlotLibraryTy
             std::size_t next=3;
             plot->arguments.push_back(mask&use_color ? packed_color(args[next++].local)
                 : builder.literal(Type::int64,std::int64_t{0xff00ffff}));
-            auto shape=builder.integer(0);
-            if(mask&use_shape){
-                shape=builder.node(hir::ExprKind::enum_call,Type::integer);
-                shape->operation_type=marker_type;
-                shape->local=static_cast<std::size_t>(EnumMethod::ordinal);
-                shape->arguments.push_back(builder.read(args[next++].local));
-            }
-            plot->arguments.push_back(std::move(shape));
+            plot->arguments.push_back(mask&use_shape ? marker_ordinal(args[next++].local) : builder.integer(0));
             plot->arguments.push_back(mask&use_size ? builder.read(args[next].local) : builder.literal(Type::real,10.0));
             complete_series(std::move(routine),std::move(plot),constructor,
                 constructor ? binding.marker_constructors : binding.marker_methods);
@@ -185,6 +188,87 @@ PlotChartBinding make_plot_chart_binding(hir::Module& module,const PlotLibraryTy
     };
     add_property("title","Title",Type::string,1);
     add_property("plotrect","PlotRect",rectangle,2);
+
+    builder.owner=series;
+    builder.prefix="plotwpf.chart_series";
+    auto constructor=builder.routine("create",Type::unit,{{Type::int64,"chart"},{Type::integer,"index"}});
+    constructor.signature.constructor=true;
+    constructor.signature.access=MemberAccess::private_member;
+    const auto self=constructor.signature.parameters[0].local;
+    const auto chart=constructor.signature.parameters[1].local,index=constructor.signature.parameters[2].local;
+    std::vector<NativeExpr> validate;
+    validate.push_back(builder.read(chart));
+    validate.push_back(builder.read(index));
+    constructor.body.statements.push_back(builder.call(builder.builtin("$plot_series_ref",std::move(validate))));
+    constructor.body.statements.push_back(builder.assign(builder.data(self),builder.read(chart)));
+    constructor.body.statements.push_back(builder.assign(member(self,Type::integer,1),builder.read(index)));
+    const auto series_constructor=builder.add(std::move(constructor));
+
+    builder.owner=owner;
+    builder.prefix="plotwpf.base_graph";
+    auto getter=builder.routine("graph.get",series,{{Type::integer,"i"}});
+    auto wrapper=builder.node(hir::ExprKind::class_construct,series);
+    wrapper->local=series_constructor;
+    wrapper->arguments.push_back(builder.data(getter.signature.parameters[0].local));
+    wrapper->arguments.push_back(builder.read(getter.signature.parameters[1].local));
+    getter.body.statements.push_back(builder.returned(std::move(wrapper)));
+    const auto graph=builder.add(std::move(getter));
+    binding.properties.push_back({owner,"graph",series,graph,{},{Type::integer},MemberAccess::public_member,false,"Graph"});
+
+    builder.owner=series;
+    builder.prefix="plotwpf.chart_series";
+    for(bool sampled:{false,true}){
+        auto parameters=sampled
+            ? std::vector<std::pair<Type,std::string>>{{Type::real,"a"},{Type::real,"b"},{function,"f"}}
+            : std::vector<std::pair<Type,std::string>>{{reals,"xx"},{reals,"yy"}};
+        auto routine=builder.routine("changedata",Type::unit,std::move(parameters));
+        const auto self=routine.signature.parameters[0].local;
+        auto update=builder.node(hir::ExprKind::array_operation,Type::unit);
+        update->operation_type=real_array;
+        update->local=static_cast<std::size_t>(ArrayOperation::plot_change);
+        append_coordinates(routine,*update,sampled);
+        update->arguments.push_back(builder.data(self));
+        update->arguments.push_back(member(self,Type::integer,1));
+        routine.body.statements.push_back(builder.call(std::move(update)));
+        binding.change_methods.push_back(builder.add(std::move(routine)));
+    }
+
+    auto color_getter=builder.routine("color.get",color,{});
+    const auto target=color_getter.signature.parameters[0].local,record=color_getter.signature.result_local;
+    const auto packed=builder.local(color_getter,Type::int64,"$argb");
+    const auto series_ref=[&](std::size_t object){
+        std::vector<NativeExpr> args;
+        args.push_back(builder.data(object));
+        args.push_back(member(object,Type::integer,1));
+        return args;
+    };
+    color_getter.body.statements.push_back(builder.assign(builder.read(packed),
+        builder.builtin("$plot_series_color",series_ref(target))));
+    for(std::size_t channel=0;channel<4;++channel){
+        std::vector<NativeExpr> args;
+        args.push_back(builder.read(packed));
+        args.push_back(builder.integer(static_cast<std::int32_t>(channel)));
+        color_getter.body.statements.push_back(builder.assign(member(record,Type::byte,channel),
+            builder.builtin("$graph_color_channel",std::move(args))));
+    }
+    color_getter.body.statements.push_back(builder.returned(builder.read(record)));
+    const auto read_color=builder.add(std::move(color_getter));
+
+    const auto series_property=[&](std::string name,std::string display,Type type,std::string_view builtin,
+        std::optional<std::size_t> read={}){
+        auto setter=builder.routine(name+".set",Type::unit,{{type,"value"}});
+        auto args=series_ref(setter.signature.parameters[0].local);
+        const auto slot=setter.signature.parameters[1].local;
+        if(type==color)args.push_back(packed_color(slot));
+        else if(type==marker_type)args.push_back(marker_ordinal(slot));
+        else args.push_back(builder.read(slot));
+        setter.body.statements.push_back(builder.call(builder.builtin(builtin,std::move(args))));
+        const auto write=builder.add(std::move(setter));
+        binding.properties.push_back({series,std::move(name),type,read,write,{},MemberAccess::public_member,false,std::move(display)});
+    };
+    series_property("color","Color",color,"$plot_set_color",read_color);
+    series_property("thickness","Thickness",Type::real,"$plot_set_thickness");
+    series_property("markertype","MarkerType",marker_type,"$plot_set_marker");
     return binding;
 }
 

@@ -195,6 +195,19 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
         plots_.at(command.chart_index).series.push_back({{command.vertices.begin(),command.vertices.end()},command.argb,
             command.width,command.marker,command.marker_size});
         return;
+    case Kind::plot_change:
+        plots_.at(command.chart_index).series.at(command.series_index).points.assign(
+            command.vertices.begin(),command.vertices.end());
+        return;
+    case Kind::plot_color:
+        plots_.at(command.chart_index).series.at(command.series_index).argb=command.argb;
+        return;
+    case Kind::plot_thickness:
+        plots_.at(command.chart_index).series.at(command.series_index).thickness=command.width;
+        return;
+    case Kind::plot_marker:
+        plots_.at(command.chart_index).series.at(command.series_index).marker=command.marker;
+        return;
     case Kind::plot_title:
         plots_.at(command.chart_index).title=QStringView(command.text).toString();
         return;

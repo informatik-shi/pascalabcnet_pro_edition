@@ -3148,15 +3148,15 @@ private:
         return *plot_rect_type_;
     }
 
-    enum class PlotClass { base,line,marker };
+    enum class PlotClass { base,line,marker,series };
 
     Type plot_chart_type(PlotClass kind,SourceLocation location){
         if(!plot_chart_types_[0]){
             const auto rectangle=plot_rect_type(location);
             if(module_.types.size()+plot_chart_types_.size()>1024)
                 throw Error("E_LIMIT",location,"Type limit exceeded");
-            constexpr std::string_view keys[]{"$plot_base_chart","$plot_line_chart","$plot_marker_chart"};
-            constexpr std::string_view names[]{"BaseGraphWPF","LineGraphWPF","MarkerGraphWPF"};
+            constexpr std::string_view keys[]{"$plot_base_chart","$plot_line_chart","$plot_marker_chart","$plot_chart_series"};
+            constexpr std::string_view names[]{"BaseGraphWPF","LineGraphWPF","MarkerGraphWPF","ChartGr"};
             for(std::size_t n=0;n<plot_chart_types_.size();++n){
                 plot_chart_types_[n]=static_cast<Type>(64+module_.types.size());
                 TypeInfo shape{std::string(keys[n]),CompoundKind::object_class,Type::invalid,
@@ -3165,7 +3165,10 @@ private:
                      {"$rect",rectangle,false,MemberAccess::private_member}}};
                 shape.display_name="PlotWPF."+std::string(names[n]);
                 shape.abstract_class=n==0;
-                if(n)shape.key=*plot_chart_types_[0];
+                if(n==static_cast<std::size_t>(PlotClass::series)){
+                    shape.fields={{"$chart",Type::int64,false,MemberAccess::private_member},
+                        {"$index",Type::integer,false,MemberAccess::private_member}};
+                }else if(n)shape.key=*plot_chart_types_[0];
                 module_.types.push_back(std::move(shape));
             }
         }
@@ -3190,13 +3193,14 @@ private:
     void prepare_plot_chart_binding(SourceLocation location){
         if(!source_signatures_ready_ || plot_chart_binding_ready_)return;
         const auto base=*plot_chart_types_[0],line=*plot_chart_types_[1],marker=*plot_chart_types_[2];
+        const auto series=*plot_chart_types_[3];
         const auto rectangle=plot_rect_type(location),color=graph_color_type(location),marker_type=plot_marker_type(location);
         const auto reals=sequence_type(CompoundKind::sequence,Type::real);
         const auto array=sequence_type(CompoundKind::array,Type::real);
         const auto function=function_type(Type::real,{{Type::real,false,false}},location);
         const auto packer=graph_helper(graph_color_packer_,color,add_graph_color_packer,location);
         const auto first=module_.locals.size();
-        const PlotLibraryTypes types{base,line,marker,rectangle,color,marker_type,reals,array,function};
+        const PlotLibraryTypes types{base,line,marker,series,rectangle,color,marker_type,reals,array,function};
         auto binding=make_plot_chart_binding(module_,types,packer,location);
         class_constructors_[line]=binding.line_constructors.front();
         class_constructor_overloads_[line]=std::move(binding.line_constructors);
@@ -3206,8 +3210,10 @@ private:
         class_method_overloads_[base]["addlinegraph"]=std::move(binding.line_methods);
         class_methods_[base]["addmarkergraph"]=binding.marker_methods.front();
         class_method_overloads_[base]["addmarkergraph"]=std::move(binding.marker_methods);
+        class_methods_[series]["changedata"]=binding.change_methods.front();
+        class_method_overloads_[series]["changedata"]=std::move(binding.change_methods);
         for(auto& property:binding.properties){
-            class_properties_[base][property.name]={
+            class_properties_[property.owner][property.name]={
                 property.type,property.getter,property.setter,property.indices,property.default_indexer};
             module_.instance_properties.push_back(std::move(property));
         }
@@ -7203,6 +7209,7 @@ private:
             if(syntax.kind=="basegraphwpf")return plot_chart_type(PlotClass::base,syntax.token.location);
             if(syntax.kind=="linegraphwpf")return plot_chart_type(PlotClass::line,syntax.token.location);
             if(syntax.kind=="markergraphwpf")return plot_chart_type(PlotClass::marker,syntax.token.location);
+            if(syntax.kind=="chartgr")return plot_chart_type(PlotClass::series,syntax.token.location);
             if(syntax.kind=="markertype" || syntax.kind=="markertyp")return plot_marker_type(syntax.token.location);
             if(syntax.kind=="grect")return plot_rect_type(syntax.token.location);
         }
@@ -16112,7 +16119,7 @@ private:
     std::array<std::optional<Type>,4> graph_solid_types_{};
     std::array<std::optional<std::size_t>,4> graph_solid_factories_{};
     std::optional<std::size_t> graph_color_factory_,graph_color_packer_,graph_point_factory_;
-    std::array<std::optional<Type>,3> plot_chart_types_;
+    std::array<std::optional<Type>,4> plot_chart_types_;
     std::optional<Type> plot_rect_type_,plot_marker_type_;
     std::optional<std::size_t> plot_rect_factory_;
     bool plot_chart_binding_ready_=false;

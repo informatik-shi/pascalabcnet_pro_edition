@@ -15,6 +15,11 @@ struct TurtleState {
     bool visible=true;
 };
 
+struct PlotSeriesState {
+    std::uint32_t argb=0;
+    GraphMarker marker=GraphMarker::none;
+};
+
 // Each Pascal execution owns its pen position and drawing style.
 struct GraphState {
     double x=0;
@@ -30,7 +35,7 @@ struct GraphState {
     GraphCamera camera;
     std::uint32_t background_3d=0xffffffff;
     std::vector<GraphSolid3D> solids;
-    std::size_t plot_charts=0;
+    std::vector<std::vector<PlotSeriesState>> plots;
 };
 
 } // namespace abc

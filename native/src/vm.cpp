@@ -456,8 +456,10 @@ static std::int32_t execute_impl(const Program& program, std::istream& input, st
             const auto count=array_operation_parameters(program,instruction.type,method).size(); std::vector<Value> arguments(count);
             for (auto i=count;i>0;--i) arguments[i-1]=pop();
             if(method==ArrayOperation::graph_path)invoke_graph_path(values,arguments,options,services.graph);
-            else if(method==ArrayOperation::plot_line || method==ArrayOperation::plot_markers)
-                stack.push_back(invoke_plot_series(values,arguments,options,services.graph,method==ArrayOperation::plot_markers));
+            else if(method==ArrayOperation::plot_line || method==ArrayOperation::plot_markers || method==ArrayOperation::plot_change){
+                auto result=invoke_plot_series(values,arguments,options,services.graph,method);
+                if(method!=ArrayOperation::plot_change)stack.push_back(std::move(result));
+            }
             else stack.push_back(array_operation(values,instruction.type,static_cast<Type>(instruction.operand>>8),method,arguments,options));
             break;
         }

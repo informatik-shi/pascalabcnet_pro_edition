@@ -67,8 +67,10 @@ TurtleWPF рисует след черепахи на том же холсте. 
 линии. Пример `examples/plot-wpf-functions.pas` показывает синус и косинус.
 `MarkerGraphWPF` и `AddMarkerGraph` рисуют круг, квадрат, треугольник,
 ромб и крест. Маркеры и линии можно совместить в одном окне, как в
-`examples/plot-wpf-markers.pas`. Сетка панелей `GridWPF` и редактирование
-рядов через `Graph[i]` остаются в работе.
+`examples/plot-wpf-markers.pas`. Через `Graph[i]` доступны `ChangeData`,
+`Color`, `Thickness` и `MarkerType`. Пример `examples/plot-wpf-update.pas`
+заменяет данные и меняет цвет и толщину линии. Сетка панелей `GridWPF` и
+интерактивное управление остаются в работе.
 
 Нативные CLI и Qt-редактор сохраняют UTF-8-журналы в
 `%LOCALAPPDATA%\ABC-Native\logs`; при недоступности каталога — во временной

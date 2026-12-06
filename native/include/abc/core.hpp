@@ -191,7 +191,7 @@ enum class MatrixBuild { flat_values, jagged_values, rows_arrays, columns_arrays
 enum class CollectionOperation { fill_value, fill_function, transform, convert_all, for_each, replace };
 enum class ArrayOperation { fill_array, fill_matrix, transpose, size, equal_array, equal_matrix, index, index_from, index_range, last, last_from, last_range,
     ml_encode_labels,ml_encode_labels_classes,ml_encode_labels_int,ml_transform_labels,ml_transform_labels_int,
-    ml_decode_labels,ml_unique_labels,graph_path,plot_line,plot_markers };
+    ml_decode_labels,ml_unique_labels,graph_path,plot_line,plot_markers,plot_change };
 enum class MatrixMethod { row, column, row_sequence, column_sequence, rows, columns, row_sequences, column_sequences, swap_rows, swap_columns, set_row, set_column, slice_indices, slice_range };
 struct MatrixLineState {
     Value current=std::int32_t{0};
