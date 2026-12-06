@@ -29,7 +29,10 @@ int main(){
             "var v:=Vect(1,2);v.Negate(1)",
             "var f:(Vector,integer)->Vector:=Vector.Multiply",
             "var f:(integer,integer)->Vector:=Vect",
-            "var f:(Vector,Point)->real:=Vector.CrossProduct"}){
+            "var f:(Vector,Point)->real:=Vector.CrossProduct",
+            "Vect(1,2).GetHashCode(1)",
+            "var f:Point->boolean:=Vect(1,2).Equals",
+            "var f:(Vector,Vector)->integer:=Vector.Equals"}){
             try{(void)abc::compile("uses GraphWPF;begin "+std::string(body)+";end.");
                 std::cerr<<"Accepted unsupported original vector form: "<<body<<'\n';return 1;
             }catch(const abc::Error& failure){

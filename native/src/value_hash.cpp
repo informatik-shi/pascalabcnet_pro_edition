@@ -13,6 +13,7 @@
 #include "decimal.hpp"
 #include "interfaces.hpp"
 #include "record_value.hpp"
+#include "graph_planar.hpp"
 #include <cmath>
 #include <bit>
 #include <type_traits>
@@ -92,7 +93,7 @@ bool value_equal(ValueHashWork& work,const Value& a,const Value& b,bool dispatch
             if(sql_binary_record(shape))return compare_sql_binaries(Value{left},Value{y})==0;
             // RealRange overrides object equality using its IEEE comparison operator.
             if(real_interval_type(shape))return std::get<double>(left->items[0]->value)==std::get<double>(y->items[0]->value)&&std::get<double>(left->items[1]->value)==std::get<double>(y->items[1]->value);
-            if(bitwise_primitive_record(work.values.program.types,shape)){
+            if(!graph_planar_record(shape) && bitwise_primitive_record(work.values.program.types,shape)){
                 for(std::size_t i=0;i<left->items.size();++i){
                     work.step();const auto& first=left->items[i]->value;const auto& second=y->items[i]->value;
                     if(shape.fields[i].type==Type::single){
@@ -157,6 +158,7 @@ std::size_t value_hash(ValueHashWork& work,const Value& value){
             if(shape.name==country_attribute_name)return static_cast<std::uint32_t>(std::get<std::int32_t>(v->items[0]->value));
             if(shape.name==optional_attribute_name)return static_cast<std::uint32_t>(value_hash(work,Value{ReflectedType{v->type}}));
             if(complex_number_type(shape))return static_cast<std::uint32_t>(complex_hash_code(value));
+            if(graph_planar_record(shape))return graph_planar_hash(*v);
             if(kind==CompoundKind::record || kind==CompoundKind::tuple){std::size_t result=0;for(const auto& field:v->items)result=mix(result,value_hash(work,field->value));return result;}
             if(kind==CompoundKind::callable)return callable_hash(work.values.program,*v);
             if(kind==CompoundKind::sequence && v->sequence && (collection_sequence(v->sequence->provider) || v->sequence->provider==SequenceProvider::hash_set || dictionary_provider(v->sequence->provider)))return std::hash<const void*>{}(v->sequence->source.get());

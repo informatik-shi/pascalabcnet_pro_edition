@@ -6,6 +6,7 @@
 #include "big_integer_runtime.hpp"
 #include "calendar.hpp"
 #include "decimal.hpp"
+#include "graph_planar.hpp"
 #include <array>
 #include <bit>
 #include <charconv>
@@ -24,7 +25,7 @@ bool default_equatable(const std::vector<TypeInfo>& types,Type element){
  if(scalar(element))return true;
  if(compound(element) && static_cast<unsigned>(element)-64U<types.size()){
   const auto& shape=types[static_cast<unsigned>(element)-64U];
-  if(decimal_type(shape) || calendar_record(shape) || complex_number_type(shape))return true;
+  if(decimal_type(shape) || calendar_record(shape) || complex_number_type(shape) || graph_planar_record(shape))return true;
  }
  const auto contract=equatable_contract(types,element);return contract!=Type::invalid && interface_compatible(types,element,contract);
 }

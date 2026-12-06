@@ -1,0 +1,8 @@
+generic.pas: Compile errors:
+[1,34] generic.pas: Found '<' but expected ';'
+hash_argument.pas: Compile errors:
+[1,31] hash_argument.pas: Wrong number of function parameters
+wrong_instance.pas: Compile errors:
+[1,53] wrong_instance.pas: Incompatible types: 'boolean' and 'Func<System.Windows.Point,boolean>'
+wrong_result.pas: Compile errors:
+[1,60] wrong_result.pas: Incompatible types: 'boolean' and 'Func<System.Windows.Vector,System.Windows.Vector,integer>'

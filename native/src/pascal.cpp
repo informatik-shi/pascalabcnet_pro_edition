@@ -3452,8 +3452,22 @@ private:
     }
 
     std::unique_ptr<hir::Expr> graph_planar_member(hir::Expr& receiver,const SyntaxExpr& source,Type expected){
-        if(!graph_vector_type_ || receiver.left->type!=*graph_vector_type_)return {};
+        const auto owner=receiver.left->type;
+        const bool point=graph_point_type_ && owner==*graph_point_type_;
+        const bool vector=graph_vector_type_ && owner==*graph_vector_type_;
+        if(!point && !vector)return {};
         const auto name=source.token.text;
+        if(name=="equals" || name=="gethashcode"){
+            if(!source.type_arguments.empty())throw Error("E_TYPE",receiver.location,
+                "Point and Vector identity methods are not generic","Методы сравнения Point и Vector не являются обобщёнными");
+            if(name=="equals" && source.kind==SyntaxExprKind::field && !callable_type(expected))
+                expected=graph_inferred_callable(Type::boolean,{{owner,false,false}},receiver.location);
+            prepare_graph_planar_identity(owner,receiver.location);
+            auto result=std::make_unique<hir::Expr>();result->location=receiver.location;
+            result->left=std::move(receiver.left);
+            return class_member(std::move(result),source,expected);
+        }
+        if(!vector)return {};
         if(name=="negate" || name=="normalize"){
             if(!graph_vector_mutators_){
                 const auto first=module_.locals.size();
@@ -3541,14 +3555,46 @@ private:
 
     struct GraphStaticShape {Type left,right,result;};
 
+    void prepare_graph_planar_identity(Type owner,SourceLocation at){
+        if(class_methods_.contains(owner) && class_methods_.at(owner).contains("equals"))return;
+        const auto object=object_type(at);
+        if(module_.routines.size()+3>256 || module_.locals.size()+8>4096)
+            throw Error("E_LIMIT",at,"GraphWPF identity helper limit exceeded","Превышен лимит помощников сравнения GraphWPF");
+        const auto first=module_.locals.size();
+        NativeClassBuilder b{module_,at,owner,Type::invalid,Type::invalid,0,0};b.prefix="graphwpf.planar";
+        for(unsigned n=0;n<3;++n){
+            const auto payload=n==1 ? object : owner;
+            const auto comparer=comparison_type(CompoundKind::equality_comparer,payload);
+            const auto contract=comparison_type(CompoundKind::equality_comparer_interface,payload);
+            const auto name=n==2 ? "gethashcode" : "equals";
+            auto routine=b.routine(name,n==2 ? Type::integer : Type::boolean,
+                n==2 ? std::vector<std::pair<Type,std::string>>{} : std::vector<std::pair<Type,std::string>>{{payload,"other"}});
+            routine.signature.parameters[0].by_reference=true;
+            auto policy=b.node(hir::ExprKind::comparer_create,comparer);
+            auto call=b.node(hir::ExprKind::interface_call,routine.signature.result);
+            call->operation_type=contract;call->local=n==2 ? 1 : 0;call->left=convert(std::move(policy),contract);
+            for(const auto& parameter:routine.signature.parameters)call->arguments.push_back(convert(b.read(parameter.local),payload));
+            routine.body.statements.push_back(b.returned(std::move(call)));
+            const auto id=b.add(std::move(routine));
+            if(n!=1)class_methods_[owner][name]=id;
+            class_method_overloads_[owner][name].push_back(id);
+        }
+        for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+    }
+
+    Type graph_inferred_callable(Type result,std::vector<CallableParameter> parameters,SourceLocation at){
+        const auto type=function_type(result,std::move(parameters),at,"$delegate:$graphwpf_"+std::to_string(at.offset));
+        module_.types[static_cast<unsigned>(type)-64U].display_name="$delegate"+std::to_string(at.offset);
+        return type;
+    }
+
     std::unique_ptr<hir::Expr> graph_routine_value(std::size_t id,SourceLocation at,Type expected){
         if(!callable_type(expected)){
             const auto signature=module_.routines[id].signature;
             std::vector<CallableParameter> parameters;
             for(const auto& parameter:signature.parameters)
                 parameters.push_back({parameter.type,parameter.by_reference,parameter.variadic});
-            expected=function_type(signature.result,std::move(parameters),at,"$delegate:$graphwpf_"+std::to_string(at.offset));
-            module_.types[static_cast<unsigned>(expected)-64U].display_name="$delegate"+std::to_string(at.offset);
+            expected=graph_inferred_callable(signature.result,std::move(parameters),at);
         }
         return routine_value(id,at,expected);
     }
@@ -3576,6 +3622,68 @@ private:
         const auto id=b.add(std::move(routine));
         for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
         graph_vector_static_routines_.emplace(key,id);return id;
+    }
+
+    std::unique_ptr<hir::Expr> bind_graph_planar_static_equals(const SyntaxExpr& source,Type expected){
+        if(!imported_units_.contains("graphwpf") || source.token.text!="equals" || !source.left
+            || (source.kind!=SyntaxExprKind::field && source.kind!=SyntaxExprKind::member_call))return {};
+        const auto& target=*source.left;const auto at=source.token.location;
+        Type owner=Type::invalid;
+        if(target.kind==SyntaxExprKind::name && !lookup(target.token)){
+            if(const auto alias=aliases_.find(target.token.text);alias!=aliases_.end()){
+                if((graph_point_type_ && alias->second==*graph_point_type_)
+                    || (graph_vector_type_ && alias->second==*graph_vector_type_))owner=alias->second;
+            }else if(!routine_names_.contains(target.token.text)){
+                if(target.token.text=="point")owner=graph_point_type(at);
+                else if(target.token.text=="vector" && prefer_graph_vector())owner=graph_vector_type(at);
+            }
+        }else if(target.kind==SyntaxExprKind::field){
+            if(graph_owner(target,"point"))owner=graph_point_type(at);
+            else if(graph_owner(target,"vector"))owner=graph_vector_type(at);
+        }
+        if(owner==Type::invalid)return {};
+        if(!source.type_arguments.empty())throw Error("E_TYPE",at,
+            "Point and Vector Equals methods are not generic","Методы Equals Point и Vector не являются обобщёнными");
+        const auto object=object_type(at);Type parameter=owner;
+        std::vector<std::unique_ptr<hir::Expr>> arguments;
+        if(source.kind==SyntaxExprKind::field && callable_type(expected)){
+            const auto signature=info(expected,at);
+            if(signature.element!=Type::boolean || signature.parameters.size()!=2
+                || signature.parameters[0].by_reference || signature.parameters[1].by_reference
+                || signature.parameters[0].variadic || signature.parameters[1].variadic
+                || signature.parameters[0].type!=signature.parameters[1].type
+                || (signature.parameters[0].type!=owner && signature.parameters[0].type!=object))
+                throw Error("E_TYPE",at,"Equals does not match the callable type","Equals не соответствует типу функции");
+            parameter=signature.parameters[0].type;
+        }else if(source.kind==SyntaxExprKind::member_call){
+            if(source.arguments.size()!=2)throw Error("E_TYPE",at,
+                "Static Equals requires two arguments","Статический Equals требует два аргумента");
+            for(const auto& argument:source.arguments)arguments.push_back(expression(*argument));
+            if(arguments[0]->type!=owner || arguments[1]->type!=owner)parameter=object;
+        }
+        const auto object_routine=object_static_equals_routine(at);
+        auto id=object_routine;
+        if(parameter==owner){
+            const auto key=std::tuple{std::string("equals"),owner,owner,Type::boolean};
+            if(const auto found=graph_vector_static_routines_.find(key);found!=graph_vector_static_routines_.end())id=found->second;
+            else{
+                if(module_.routines.size()>=256 || module_.locals.size()+3>4096)
+                    throw Error("E_LIMIT",at,"GraphWPF Equals helper limit exceeded","Превышен лимит помощников Equals GraphWPF");
+                const auto first=module_.locals.size();
+                NativeClassBuilder b{module_,at,owner,Type::invalid,Type::invalid,0,0};b.prefix="graphwpf.planar";
+                auto routine=b.routine("equals",Type::boolean,{{owner,"left"},{owner,"right"}},false);
+                auto call=b.node(hir::ExprKind::user_call,Type::boolean);call->local=object_routine;
+                for(const auto& parameter:routine.signature.parameters)call->arguments.push_back(convert(b.read(parameter.local),object));
+                routine.body.statements.push_back(b.returned(std::move(call)));
+                id=b.add(std::move(routine));graph_vector_static_routines_.emplace(key,id);
+                for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+            }
+        }
+        if(source.kind==SyntaxExprKind::field)return graph_routine_value(id,at,expected);
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;
+        result->type=Type::boolean;result->location=at;result->local=id;
+        for(auto& argument:arguments)result->arguments.push_back(convert(std::move(argument),parameter));
+        return result;
     }
 
     std::unique_ptr<hir::Expr> bind_graph_vector_static(const SyntaxExpr& source,Type expected){
@@ -4357,6 +4465,7 @@ private:
             return graph_center_value(location);
         }
         const auto& name=source.token.text;
+        if(auto equals=bind_graph_planar_static_equals(source,expected))return equals;
         if(auto vector=bind_graph_vector_static(source,expected))return vector;
         const bool member=source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call;
         const bool global=source.kind==SyntaxExprKind::call && !metrics_shadowed(source.token);
