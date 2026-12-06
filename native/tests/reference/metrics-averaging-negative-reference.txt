@@ -1,0 +1,8 @@
+Rejected: Metrics.Precision(one,two,42)
+Rejected: Metrics.Precision(one,two,Rows)
+Rejected: Metrics.Precision(one,two,avMacro,1)
+Rejected: Metrics.Recall(one,two,nil)
+Rejected: Metrics.F1&<integer>(one,two,avMacro)
+Rejected: var saved:(array of integer,array of integer,MatrixNormalization)->real:=Metrics.Precision
+Rejected: var saved:(array of integer,array of integer,Averaging)->integer:=Metrics.Recall
+Rejected: var saved:(array of integer,integer,Averaging)->real:=Metrics.F1

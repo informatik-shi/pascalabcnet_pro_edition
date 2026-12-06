@@ -3158,15 +3158,19 @@ private:
         if(!source.type_arguments.empty())throw Error("E_TYPE",location,"Metrics methods have no generic type arguments","Метрики не принимают аргументы generic-типов");
         if(metrics_regression_routines_.empty()){
             const auto vector=vector_type(location),reals=sequence_type(CompoundKind::array,Type::real);const auto first=module_.locals.size();
-            const MetricsLibraryTypes types{vector,reals,sequence_type(CompoundKind::array,Type::integer),tuple_type({vector,vector},location),class_constructor_overloads_.at(vector)[0]};
+            const auto integers=sequence_type(CompoundKind::array,Type::integer),class_matrix=sequence_type(CompoundKind::array,Type::integer,2);
+            const MetricsLibraryTypes types{vector,reals,integers,tuple_type({vector,vector},location),class_constructor_overloads_.at(vector)[0],class_matrix,metrics_enum_type("averaging",location),tuple_type({class_matrix,integers},location)};
             metrics_regression_routines_=make_metrics_regression_binding(module_,types,location);
             for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
         }
-        const auto id=metrics_regression_routines_.at(source.token.text);const auto signature=module_.routines[id].signature;
+        auto key=source.token.text;
+        const bool overloaded=key=="precision" || key=="recall" || key=="f1";
+        if(overloaded && ((source.kind==SyntaxExprKind::member_call && source.arguments.size()==3) || (source.kind==SyntaxExprKind::field && callable_type(expected) && info(expected,location).parameters.size()==3)))key+=".averaging";
+        const auto id=metrics_regression_routines_.at(key);const auto signature=module_.routines[id].signature;
         if(source.kind==SyntaxExprKind::field)return routine_value(id,location,expected);
-        if(source.arguments.size()!=2)throw Error("E_TYPE",location,"Metrics method requires two arguments","Метрике нужны два аргумента");
+        if(source.arguments.size()!=signature.parameters.size())throw Error("E_TYPE",location,overloaded ? "Metrics method requires two or three arguments" : "Metrics method requires two arguments",overloaded ? "Метрике нужны два или три аргумента" : "Метрике нужны два аргумента");
         auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=signature.result;result->local=id;result->location=location;
-        for(std::size_t n=0;n<2;++n)result->arguments.push_back(convert(expression(*source.arguments[n],signature.parameters[n].type),signature.parameters[n].type));
+        for(std::size_t n=0;n<source.arguments.size();++n)result->arguments.push_back(convert(expression(*source.arguments[n],signature.parameters[n].type),signature.parameters[n].type));
         return result;
     }
     std::unique_ptr<hir::Expr> bind_sf_lifecycle(const SyntaxExpr& source,Type expected){

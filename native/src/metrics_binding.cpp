@@ -1,12 +1,13 @@
 #include "metrics_binding.hpp"
+#include "metrics_multiclass_binding.hpp"
 #include "native_class_builder.hpp"
 #include "sorting.hpp"
 
 namespace abc {
 bool is_metrics_regression_name(std::string_view name){return name=="mse" || name=="rmse" || name=="mae" || name=="mape" || name=="r2" || name=="medianae" || name=="logloss" || name=="roc" || name=="auc" || name=="accuracy" || name=="precision" || name=="recall" || name=="f1" || name=="specificity" || name=="balancedaccuracy";}
 std::map<std::string,std::size_t> make_metrics_regression_binding(hir::Module& module,MetricsLibraryTypes types,SourceLocation at){
-    const auto [vector,reals,indices,roc_result,vector_constructor]=types;
-    if(module.routines.size()+16>256 || module.locals.size()+280>4096)
+    const auto vector=types.vector,reals=types.reals,indices=types.indices,roc_result=types.roc_result;const auto vector_constructor=types.vector_constructor;
+    if(module.routines.size()+21>256 || module.locals.size()+410>4096)
         throw Error("E_LIMIT",at,"Metrics helper limit exceeded","Превышен лимит помощников Metrics");
     NativeClassBuilder b{module,at,vector,reals,Type::invalid,0,0};b.prefix="metrics";
     using Expr=NativeExpr;using Statements=std::vector<hir::Stmt>;
@@ -266,6 +267,7 @@ std::map<std::string,std::size_t> make_metrics_regression_binding(hir::Module& m
         else routine.body.statements.push_back(b.returned(b.read(name=="precision" ? p : name=="recall" ? r : s)));
         result[name]=b.add(std::move(routine));
     }
+    auto averaged=make_metrics_multiclass_binding(module,types,at);result.insert(averaged.begin(),averaged.end());
     return result;
 }
 }

@@ -1,0 +1,16 @@
+precision-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент yTrue равен nil
+recall-pred-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент yPred равен nil
+f1-length|MLDimensionException|Размерности не совпадают: 0 и 1
+precision-empty|ArgumentException|Пустой набор данных для ConfusionMatrix
+recall-empty|ArgumentException|Пустой набор данных для ConfusionMatrix
+invalid-mode-empty|ArgumentException|Пустой набор данных для ConfusionMatrix
+precision-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument yTrue is null
+recall-pred-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument yPred is null
+f1-length|MLDimensionException|Dimension mismatch: 0 and 1
+precision-empty|ArgumentException|Empty dataset for ConfusionMatrix
+recall-empty|ArgumentException|Empty dataset for ConfusionMatrix
+invalid-mode-empty|ArgumentException|Empty dataset for ConfusionMatrix

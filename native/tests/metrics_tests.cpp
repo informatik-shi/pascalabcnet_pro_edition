@@ -227,6 +227,36 @@ int main(){
     error([]{(void)abc::compile("uses MetricsABC;type AvgAlias=Averaging;begin Writeln(High(AvgAlias));end.");},"E_TYPE");
     check(run("uses MetricsABC;begin Writeln(Averaging&<NoSuchType>(0));end.")=="avMacro\n","Metrics enum casts must retain the source intrinsic that ignores explicit generic syntax");
     check(run("uses MetricsABC;type CountAlias=integer;begin Writeln(CountAlias(9.7),'|',CountAlias(Ord(avWeighted)));end.")=="9|2\n","Scalar alias casts must keep user type names that shadow library enums");
+    for(const auto& expected:std::initializer_list<Failure>{
+        {"Metrics.Precision(nil,nil,avMacro)","E_ARGUMENT","Argument yTrue is null","Аргумент yTrue равен nil"},
+        {"Metrics.Recall(one,nil,avMicro)","E_ARGUMENT","Argument yPred is null","Аргумент yPred равен nil"},
+        {"Metrics.F1(empty,one,avWeighted)","E_ML_DIMENSION","Dimension mismatch: 0 and 1","Размерности не совпадают: 0 и 1"},
+        {"Metrics.Precision(empty,empty,avMacro)","E_ARGUMENT","Empty dataset for ConfusionMatrix","Пустой набор данных для ConfusionMatrix"},
+        {"Metrics.Recall(empty,empty,avMicro)","E_ARGUMENT","Empty dataset for ConfusionMatrix","Пустой набор данных для ConfusionMatrix"},
+        {"Metrics.F1(empty,empty,Averaging(42))","E_ARGUMENT","Empty dataset for ConfusionMatrix","Пустой набор данных для ConfusionMatrix"}}){
+        try{run(classification+expected.call+";end.");check(false,"Expected an averaging metric failure");}
+        catch(const abc::Error& failure){check(failure.code==expected.code && std::string(failure.what())==expected.english && failure.russian==expected.russian,"Averaging metrics must construct and validate confusion data before mode dispatch");}
+    }
+    for(const auto statement:{"Metrics.Precision(one,two,42)","Metrics.Precision(one,two,Rows)","Metrics.Precision(one,two,avMacro,1)","Metrics.Recall(one,two,nil)","Metrics.F1&<integer>(one,two,avMacro)","var saved:(array of integer,array of integer,MatrixNormalization)->real:=Metrics.Precision","var saved:(array of integer,array of integer,Averaging)->integer:=Metrics.Recall","var saved:(array of integer,integer,Averaging)->real:=Metrics.F1"})
+        error([&]{(void)abc::compile(classification+statement+";end.");},"E_TYPE");
+    for(const auto method:{"Precision","Recall","F1"}){
+        const auto evaluated=abc::compile("uses MetricsABC;function First:array of integer;begin Write('A');Result:=nil;end;function Second:array of integer;begin Write('B');Result:=nil;end;function Third:Averaging;begin Write('C');Result:=avMacro;end;begin Metrics."+std::string(method)+"(First(),Second(),Third());end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(evaluated,input,output);},"E_ARGUMENT");check(output.str()=="ABC","Averaging metrics must evaluate all three arguments before validation");
+        try{run("uses MetricsABC;\nbegin\nvar saved:(array of integer,array of integer,Averaging)->real:=Metrics."+std::string(method)+";\nsaved(new integer[0],new integer[0],avMacro);\nend.");check(false,"Expected a saved averaging metric failure");}
+        catch(const abc::Error& failure){check(failure.location.line==4 && failure.code=="E_ARGUMENT" && std::string(failure.what())=="Empty dataset for ConfusionMatrix","Saved averaging metrics must retain their external invocation source site");}
+        const auto program=abc::compile("uses MetricsABC;begin var a:=new integer[2000];var b:=new integer[2000];a[0]:=1;b[0]:=1;Write('R');Metrics."+std::string(method)+"(a,b,avMacro);end.");
+        for(bool cancelled:{false,true}){
+            abc::ExecutionOptions options;options.instruction_limit=cancelled ? 10000000 : 1000;
+            std::istringstream source;std::ostringstream destination;std::size_t polls=0;
+            if(cancelled)options.cancelled=[&]{return destination.str()=="R" && ++polls>=80;};
+            error([&]{abc::execute(program,source,destination,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(destination.str()=="R","Averaging metrics must honor instruction limits and cancellation");
+        }
+    }
+    {
+        const auto program=abc::compile("uses MetricsABC;begin var a:=new integer[40];var b:=new integer[40];for var i:=0 to 39 do begin a[i]:=i;b[i]:=i;end;Write('R');Metrics.Precision(a,b,Averaging(42));end.");
+        abc::ExecutionOptions options;options.allocation_limit=250;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str()=="R","Averaging metrics must account for the class matrix even with an unknown mode");
+    }
     if(!failures)std::cout<<"Metrics static calls, validations, call sites and resources checked\n";
     return failures ? 1 : 0;
 }
