@@ -1,0 +1,2 @@
+RowCount : exit 0 : OK
+Length : exit 1 : Compile errors: [1,96] matrix-operator-nil-Length-probe.pas: The type 'Matrix' does not contain a definition for 'Length'

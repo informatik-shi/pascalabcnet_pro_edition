@@ -1,0 +1,9 @@
+MLDimensionException|Несоответствие размеров матриц: 2x2 и 1x2
+MLDimensionException|Несоответствие размеров матриц: 2x2 и 1x2
+MLDimensionException|Несоответствие размеров при умножении матриц: 2x2 * 1x3
+MLDimensionException|Несоответствие размеров при умножении матрицы на вектор: 2x2 * 3
+MLDimensionException|Matrix size mismatch: 2x2 vs 1x2
+MLDimensionException|Matrix size mismatch: 2x2 vs 1x2
+MLDimensionException|Matrix multiply size mismatch: 2x2 * 1x3
+MLDimensionException|Matrix-vector size mismatch: 2x2 * 3
+NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.

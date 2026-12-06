@@ -2901,7 +2901,7 @@ private:
         if(!source_signatures_ready_ || matrix_binding_ready_)return;matrix_binding_ready_=true;
         const auto vector=vector_type(location),reals=sequence_type(CompoundKind::array,Type::real),vectors=sequence_type(CompoundKind::array,vector),matrix=sequence_type(CompoundKind::array,Type::real,2);
         const MatrixLibraryTypes types{matrix,reals,vector,vectors,sequence_type(CompoundKind::array,reals),sequence_type(CompoundKind::array,sequence_type(CompoundKind::array,Type::integer)),class_constructor_overloads_.at(vector)[0]};
-        const auto first=module_.locals.size();auto binding=make_matrix_binding(module_,*matrix_type_,types,location);const auto owner=binding.owner;matrix_conversions_=std::move(binding.conversions);
+        const auto first=module_.locals.size();auto binding=make_matrix_binding(module_,*matrix_type_,types,location);const auto owner=binding.owner;matrix_conversions_=std::move(binding.conversions);matrix_operators_=std::move(binding.operators);
         for(auto n=first;n<module_.locals.size();++n)if(!module_.locals[n].global)lambda_locals_.insert(n);
         class_constructors_[owner]=binding.constructors[0];class_constructor_overloads_[owner]=binding.constructors;
         for(const auto& [name,id]:binding.methods){class_methods_[owner][name]=id;class_method_overloads_[owner][name].push_back(id);}
@@ -6436,6 +6436,35 @@ private:
         const auto& shape=info(type,location);
         return shape.element==Type::integer && (shape.kind==CompoundKind::new_set
             || (shape.kind==CompoundKind::array && shape.rank==1));
+    }
+    bool is_native_matrix(Type type)const{return compound(type) && info(type,{}).name==matrix_class_name;}
+    std::unique_ptr<hir::Expr> matrix_operator(const std::string& operation,std::unique_ptr<hir::Expr> left,std::unique_ptr<hir::Expr> right,SourceLocation location){
+        const auto owner=*matrix_type_,vector=vector_type(location);
+        // The source resolves an untyped nil RHS to Matrix, rather than
+        // its Vector overload; the result type remains known statically.
+        if(operation=="*" && right->type==Type::nil)right=convert(std::move(right),owner);
+        if(!source_signatures_ready_){
+            const auto accepts=[&](Type a,Type b){return overload_conversion(left->type,a) && overload_conversion(right->type,b);};
+            Type result=Type::invalid;
+            if((operation=="+" || operation=="-" || operation=="+=" || operation=="-=" || operation=="*") && accepts(owner,owner))result=owner;
+            else if(operation=="*" && accepts(owner,vector))result=vector;
+            else if((operation=="*" || operation=="*=") && (accepts(owner,Type::integer) || accepts(owner,Type::real)))result=owner;
+            else if(operation=="*" && (left->type==Type::integer || left->type==Type::real) && accepts(left->type,owner))result=owner;
+            if(result!=Type::invalid){auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::default_value;value->type=result;value->location=location;return value;}
+        }else{
+            prepare_matrix_binding(location);
+            if(const auto found=matrix_operators_.find(operation);found!=matrix_operators_.end())for(const auto id:found->second){
+                const auto signature=module_.routines[id].signature;const auto a=signature.parameters[0].type,b=signature.parameters[1].type;
+                // Scalar-left overloads are extension receivers. Their first
+                // argument must match exactly; ordinary RHS integers retain
+                // the source unchecked argument narrowing to Int32.
+                if((a==Type::integer || a==Type::real) && left->type!=a)continue;
+                if(!overload_conversion(left->type,a) || !overload_conversion(right->type,b))continue;
+                auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=signature.result;result->location=location;result->local=id;
+                result->arguments.push_back(convert_callable_argument(std::move(left),a,true));result->arguments.push_back(convert_callable_argument(std::move(right),b,true));return result;
+            }
+        }
+        throw Error("E_TYPE",location,"Unsupported Matrix operator operands","Недопустимые операнды оператора Matrix");
     }
     bool matrix_array_conversion(Type from,Type to)const{
         if(!compound(from) || !compound(to) || info(to,{}).name!=matrix_class_name)return false;
@@ -10409,6 +10438,8 @@ private:
             auto left = result->left->type;
             auto right = result->right->type;
             const auto& op = result->operation;
+            if((op=="+" || op=="-" || op=="*" || op=="/") && (is_native_matrix(left) || is_native_matrix(right)) && !string_type(left) && !string_type(right))
+                return matrix_operator(op,std::move(result->left),std::move(result->right),result->location);
             if((op=="+" || op=="-" || op=="*" || op=="/") && (is_native_vector(left) || is_native_vector(right)))
                 return vector_operator(op,std::move(result->left),std::move(result->right),result->location);
             if(imported_units_.contains("sf") && op=="-" && left==Type::character && right==Type::character){
@@ -11456,11 +11487,11 @@ private:
         }
         if(callable_type(type))throw Error("E_UNSUPPORTED",location,"Multicast compound operators are not ported yet");
         if(target->kind==hir::ExprKind::property_access && !target->getter)throw Error("E_TYPE",location,"Property is write-only");
-        if(is_native_vector(type) && !compound_property(*target)){
-            if(!lvalue(*target))throw Error("E_TYPE",location,"Vector compound operator requires a writable target","Составной оператор Vector требует доступную для записи переменную");
+        if((is_native_vector(type) || is_native_matrix(type)) && !compound_property(*target)){
+            if(!lvalue(*target))throw Error("E_TYPE",location,"Compound operator requires a writable target","Составной оператор требует доступную для записи переменную");
             auto right=initial ? std::move(initial) : expression(*source.expression);
             hir::Stmt statement;statement.kind=hir::StmtKind::call;statement.location=location;
-            statement.expression=vector_operator(source.assignment_operator.text,std::move(target),std::move(right),location);return statement;
+            statement.expression=is_native_matrix(type) ? matrix_operator(source.assignment_operator.text,std::move(target),std::move(right),location) : vector_operator(source.assignment_operator.text,std::move(target),std::move(right),location);return statement;
         }
         if(compound_property(*target)) {
             auto value=std::make_unique<hir::Expr>();value->kind=hir::ExprKind::binary;value->operation=op;value->location=location;
@@ -14886,6 +14917,7 @@ private:
     bool matrix_binding_ready_=false;
     bool binding_field_initializer_=false;
     std::map<Type,std::size_t> matrix_conversions_;
+    std::map<std::string,std::vector<std::size_t>> matrix_operators_;
     std::map<std::string,std::vector<std::size_t>> vector_operators_;
     bool source_signatures_ready_=false,vector_binding_ready_=false;
     std::map<TextOutput,std::size_t> console_params_routines_;

@@ -387,6 +387,9 @@ std::span<const Signature> signatures() {
         add("$matrix_rows_match",{Type::integer,Type::integer},Type::unit,Function::matrix_rows_match);
         add("$matrix_axis_index",{Type::integer,Type::integer,Type::boolean},Type::unit,Function::matrix_axis_index);
         add("$matrix_row_slice_range",{Type::integer,Type::integer,Type::integer},Type::unit,Function::matrix_row_slice_range);
+        add("$matrix_same_size",{Type::integer,Type::integer,Type::integer,Type::integer},Type::unit,Function::matrix_dimensions);
+        add("$matrix_product_size",{Type::integer,Type::integer,Type::integer,Type::integer},Type::unit,Function::matrix_dimensions);
+        add("$matrix_vector_size",{Type::integer,Type::integer,Type::integer},Type::unit,Function::matrix_dimensions);
         return entries;
     }();
     return catalog;
@@ -487,6 +490,13 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::matrix_dimensions){
+        const auto ar=std::get<std::int32_t>(arguments[0]),ac=std::get<std::int32_t>(arguments[1]),br=std::get<std::int32_t>(arguments[2]);
+        const auto a=std::to_string(ar)+"x"+std::to_string(ac);const bool vector=signature.name=="$matrix_vector_size",product=signature.name=="$matrix_product_size";
+        if(vector){if(ac!=br)throw Error("E_ML_DIMENSION",location,"Matrix-vector size mismatch: "+a+" * "+std::to_string(br),"Несоответствие размеров при умножении матрицы на вектор: "+a+" * "+std::to_string(br));}
+        else{const auto bc=std::get<std::int32_t>(arguments[3]);if(product ? ac!=br : ar!=br || ac!=bc){const auto b=std::to_string(br)+"x"+std::to_string(bc);throw Error("E_ML_DIMENSION",location,std::string(product ? "Matrix multiply size mismatch: " : "Matrix size mismatch: ")+a+(product ? " * " : " vs ")+b,std::string(product ? "Несоответствие размеров при умножении матриц: " : "Несоответствие размеров матриц: ")+a+(product ? " * " : " и ")+b);}}
+        return std::int32_t{0};
+    }
     if(function==Function::matrix_axis_index){
         const auto index=std::get<std::int32_t>(arguments[0]),length=std::get<std::int32_t>(arguments[1]);const bool column=std::get<bool>(arguments[2]);
         if(index<0 || index>=length){const auto details=std::to_string(index)+" out of range [0.."+std::to_string(length)+")";throw Error("E_RANGE",location,std::string(column ? "Column index " : "Row index ")+details,std::string(column ? "Индекс столбца " : "Индекс строки ")+std::to_string(index)+" вне диапазона [0.."+std::to_string(length)+")");}

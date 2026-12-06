@@ -1,0 +1,9 @@
+var result:=a+1 : Compile errors: [1,63] matrix-operator-negative-reference.pas: Operator '+' can not be applied to types 'Matrix' and 'integer'
+var result:=a-1 : Compile errors: [1,63] matrix-operator-negative-reference.pas: Operator '-' can not be applied to types 'Matrix' and 'integer'
+var result:=a/2 : Compile errors: [1,63] matrix-operator-negative-reference.pas: Incompatible types: 'Matrix' and 'real'
+var result:=2/a : Compile errors: [1,65] matrix-operator-negative-reference.pas: Incompatible types: 'Matrix' and 'real'
+a*=a : Compile errors: [1,54] matrix-operator-negative-reference.pas: Incompatible types: 'Matrix' and 'real'
+a+=1 : Compile errors: [1,54] matrix-operator-negative-reference.pas: Incompatible types: 'integer' and 'Matrix'
+a-=1 : Compile errors: [1,54] matrix-operator-negative-reference.pas: Incompatible types: 'integer' and 'Matrix'
+a.Transpose(1) : Compile errors: [1,53] matrix-operator-negative-reference.pas: Wrong number of function parameters
+var result:='prefix'+a : Compile errors: [1,63] matrix-operator-negative-reference.pas: Operator '+' can not be applied to types 'string' and 'Matrix'

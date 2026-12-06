@@ -607,6 +607,29 @@ int main(){
     error([]{(void)abc::compile("uses SF;begin var callback:()->integer:=SF.__InitModule__;end.");},"E_TYPE");
     error([]{(void)abc::compile("begin EncodeLabels(Arr('aa'));end.");},"E_NAME");
     error([]{(void)abc::compile("begin IntsToLabels(Arr(1));end.");},"E_NAME");
+    for(const auto expression:{"a+b","a-b","a*c","a*vectorValue"})
+        error([&]{run("uses LinearAlgebraML;begin var a:=new Matrix(2,2);var b:=new Matrix(1,2);var c:=new Matrix(1,3);var vectorValue:=new Vector(3);var result:="+std::string(expression)+";end.");},"E_ML_DIMENSION");
+    for(const auto statement:{"a+=b","a-=b"})error([&]{run("uses LinearAlgebraML;begin var a:=new Matrix(2,2);var b:=new Matrix(1,2);"+std::string(statement)+";end.");},"E_ML_DIMENSION");
+    for(const auto expression:{"a*nil","missing+a","missing-a","missing*a","a*missing","missing*2","2*missing"})
+        error([&]{run("uses LinearAlgebraML;begin var a:=new Matrix(1,1);var missing:Matrix;var result:="+std::string(expression)+";end.");},"E_NIL");
+    error([]{run("uses LinearAlgebraML;begin var missing:Matrix;missing.Transpose;end.");},"E_NIL");
+    for(const auto kind:{"byte","shortint","word","smallint","longword","int64","uint64","single"})
+        error([&]{(void)abc::compile("uses LinearAlgebraML;begin var a:=new Matrix(1,1);var value:"+std::string(kind)+":=2;var result:=value*a;end.");},"E_TYPE");
+    for(const auto statement:{"var result:=a+1","var result:=a-1","var result:=a/2","var result:=2/a","a*=a","a+=1","a-=1","a.Transpose(1)","var result:='prefix'+a"})
+        error([&]{(void)abc::compile("uses LinearAlgebraML;begin var a:=new Matrix(1,1);"+std::string(statement)+";end.");},"E_TYPE");
+    error([]{(void)abc::compile("uses LinearAlgebraML;begin var a:=new real[1,1];var v:=new Vector(1);var result:=a*v;end.");},"E_TYPE");
+    {
+        const auto program=abc::compile("uses LinearAlgebraML;begin var a:=new Matrix(1,1);var result:=a*nil;if False then Writeln(result.RowCount);end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_NIL");check(output.str().empty(),"Matrix * nil must have statically known Matrix result and fail before output");
+    }
+    for(const auto statement:{"a.Transpose","var result:=a+a","var result:=a*a","var result:=a*vectorValue","var result:=a*2","a+=a","a*=2"})for(bool cancelled:{false,true}){
+        const auto program=abc::compile("uses LinearAlgebraML;begin var a:=new Matrix(20,20);var vectorValue:=new Vector(20);Write('R');"+std::string(statement)+";end.");
+        abc::ExecutionOptions options;options.instruction_limit=cancelled ? 10000 : 400;std::istringstream input;std::ostringstream output;std::size_t polls=0;
+        if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=80;};
+        error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","Matrix arithmetic must retain limits inside native typed element loops");
+    }
+    try{run("uses LinearAlgebraML;begin\nvar a:=new Matrix(2,2);\nvar b:=new Matrix(1,2);\nvar result:=a+b;end.");check(false,"Expected Matrix dimension failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_ML_DIMENSION" && failure.location.line==4 && std::string(failure.what())=="Matrix size mismatch: 2x2 vs 1x2" && failure.russian=="Несоответствие размеров матриц: 2x2 и 1x2","Matrix arithmetic must preserve exact bilingual dimension messages and external call sites");}
     for(const auto call:{"RowToArray(-1)","Row(2)","Col(3)","GetRow(-1)","GetCol(3)"})
         error([&]{run("uses LinearAlgebraML;begin var value:=new Matrix(2,3);value."+std::string(call)+";end.");},"E_RANGE");
     for(const auto call:{"RowToArray(0)","Row(0)","Col(0)","GetRow(0)","GetCol(0)","Head(0)","RowSlice(-1,0)","RowSlice(0,-1)","RowSlice(0,0)"})
