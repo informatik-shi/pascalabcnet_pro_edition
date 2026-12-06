@@ -1,0 +1,7 @@
+positive-infinity|[0]
+nan-rhs|[NaN]
+infinite-rhs|[∞]
+nan-upper|[0.25,0.22222222222222221]
+nan-upper|[0.20000000000000001,0.19999999999999998]
+nan-upper|[0.31428571428571428,0.25714285714285717]
+tolerance|[2,3]

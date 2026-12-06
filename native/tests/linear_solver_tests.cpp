@@ -140,6 +140,44 @@ int main(){
         }
         check(found,"Expected a statically typed native SolveRidge routine");
     }
+    {
+        const std::string prefix="uses LinearAlgebraML;begin var a:=Matrix.Identity(2);var short:=new Vector(1);var rhs:=new Vector(2);var zero:=new Matrix(2,2);var asym:=Matrix.Identity(2);asym[0,1]:=1;var nan:=Matrix.Identity(2);nan[0,0]:=real.NaN;var infinite:=Matrix.Identity(2);infinite[0,0]:=real.NegativeInfinity;";
+        struct Failure {const char* call;const char* code;const char* english;const char* russian;};
+        for(const auto& expected:std::initializer_list<Failure>{
+            {"SolveAuto(new Matrix(1,2),short)","E_ARGUMENT","Matrix must be square","Матрица должна быть квадратной"},
+            {"SolveAuto(a,short)","E_ML_DIMENSION","Vector size mismatch: 1 and 2","Несоответствие длины вектора: 1 и 2"},
+            {"SolveAuto(asym,short)","E_ML_DIMENSION","Vector size mismatch: 1 and 2","Несоответствие длины вектора: 1 и 2"},
+            {"SolveAuto(zero,rhs)","E_ML","Matrix is singular","Матрица вырождена"},
+            {"SolveAuto(nan,rhs)","E_ML","Matrix is singular","Матрица вырождена"},
+            {"SolveAuto(infinite,rhs)","E_ML","Matrix is singular","Матрица вырождена"}}){
+            try{run(prefix+expected.call+";end.");check(false,"Expected a source SolveAuto failure");}
+            catch(const abc::Error& failure){check(failure.code==expected.code && std::string(failure.what())==expected.english && failure.russian==expected.russian,"SolveAuto must retain validation errors and report the LU failure after an SPD fallback");}
+        }
+        error([&]{run(prefix+"SolveAuto(nil,rhs);end.");},"E_NIL");
+        error([&]{run(prefix+"SolveAuto(a,nil);end.");},"E_NIL");
+        for(const auto statement:{"SolveAuto()","SolveAuto(a)","SolveAuto(a,rhs,1)","SolveAuto(rhs,a)","SolveAuto&<integer>(a,rhs)","var saved:Vector->Vector:=SolveAuto","var saved:(Vector,Matrix)->Vector:=SolveAuto"})
+            error([&]{(void)abc::compile(prefix+statement+";end.");},"E_TYPE");
+        error([]{(void)abc::compile("begin SolveAuto(nil,nil);end.");},"E_NAME");
+    }
+    {
+        const auto program=abc::compile("uses LinearAlgebraML;function First:Matrix;begin Write('A');Result:=new Matrix(1,2);end;function Second:Vector;begin Write('B');Result:=new Vector(1);end;begin SolveAuto(First(),Second());end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");check(output.str()=="AB","SolveAuto must evaluate both arguments before choosing a solver");
+    }
+    try{run("uses LinearAlgebraML;\nbegin\nvar saved:(Matrix,Vector)->Vector:=SolveAuto;\nsaved(new Matrix(1,1),new Vector(1));\nend.");check(false,"Expected a saved SolveAuto LU failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_ML" && failure.location.line==4,"Saved SolveAuto must report its external invocation source site after LU fallback");}
+    try{run("uses LinearAlgebraML;\nbegin\nvar saved:(Matrix,Vector)->Vector:=SolveSPD;\nsaved(new Matrix(1,1),new Vector(1));\nend.");check(false,"Expected a saved SolveSPD failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_ML_NOT_SPD" && failure.location.line==4,"SolveSPD must retain its external failure site when the private Cholesky attempt returns nil");}
+    {
+        const auto program=abc::compile("uses LinearAlgebraML;begin var a:=Matrix.Identity(20);var b:=new Vector(20);Write('R');SolveAuto(a,b);end.");
+        for(bool cancelled:{false,true}){
+            abc::ExecutionOptions options;options.instruction_limit=cancelled ? 100000 : 1000;
+            std::istringstream input;std::ostringstream output;std::size_t polls=0;
+            if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=80;};
+            error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","SolveAuto must propagate instruction limits and cancellation without solver fallback");
+        }
+        abc::ExecutionOptions options;options.allocation_limit=700;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str()=="R","SolveAuto must propagate its Cholesky allocation failure");
+    }
     if(!failures)std::cout<<"Linear solver validation, call sites and resources checked\n";
     return failures ? 1 : 0;
 }

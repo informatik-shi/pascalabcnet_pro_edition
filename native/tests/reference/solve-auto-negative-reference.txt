@@ -1,0 +1,8 @@
+Rejected: SolveAuto()
+Rejected: SolveAuto(a)
+Rejected: SolveAuto(a,b,1)
+Rejected: SolveAuto(b,a)
+Rejected: SolveAuto&<integer>(a,b)
+Rejected: var saved:Vector->Vector:=SolveAuto
+Rejected: var saved:(Vector,Matrix)->Vector:=SolveAuto
+Rejected: Cholesky(a)

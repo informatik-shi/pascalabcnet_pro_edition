@@ -2,9 +2,9 @@
 #include "native_class_builder.hpp"
 
 namespace abc {
-bool is_linear_solver_name(std::string_view name){return name=="solve" || name=="solvespd" || name=="solveridge";}
+bool is_linear_solver_name(std::string_view name){return name=="solve" || name=="solvespd" || name=="solveridge" || name=="solveauto";}
 std::map<std::string,std::size_t> make_linear_solver_binding(hir::Module& module,LinearSolverTypes types,SourceLocation at){
-    if(module.routines.size()+6>256 || module.locals.size()+100>4096)
+    if(module.routines.size()+7>256 || module.locals.size()+125>4096)
         throw Error("E_LIMIT",at,"Linear solver helper limit exceeded","Превышен лимит помощников решателя линейных систем");
     NativeClassBuilder b{module,at,types.matrix,types.matrix_data,Type::invalid,0,0};b.prefix="linearalgebraml";
     using Expr=NativeExpr;using Statements=std::vector<hir::Stmt>;
@@ -24,7 +24,9 @@ std::map<std::string,std::size_t> make_linear_solver_binding(hir::Module& module
     const auto call=[&](std::size_t id,Type output,auto... items){auto out=b.node(hir::ExprKind::user_call,output);out->local=id;out->arguments=args(std::move(items)...);return out;};
     const auto allocate_vector=[&](Expr length){auto out=b.node(hir::ExprKind::class_construct,types.vector);out->local=types.vector_constructor;out->arguments=args(std::move(length));return out;};
 
-    auto cholesky=b.routine("cholesky",types.matrix,{{types.matrix,"A"}},false);
+    // A nil result represents the source's private MLNotSPD failure. Other
+    // runtime failures propagate; callers choose diagnosis or LU fallback.
+    auto cholesky=b.routine("cholesky.attempt",types.matrix,{{types.matrix,"A"}},false);
     const auto a=cholesky.signature.parameters[0].local,n=b.local(cholesky,Type::integer),l=b.local(cholesky,types.matrix);
     const auto i=b.local(cholesky,Type::integer),j=b.local(cholesky,Type::integer),k=b.local(cholesky,Type::integer),sum=b.local(cholesky,Type::real);
     cholesky.body.statements.push_back(b.call(b.builtin("$matrix_cholesky_square",args(dimension(a,0),dimension(a,1)))));
@@ -32,7 +34,7 @@ std::map<std::string,std::size_t> make_linear_solver_binding(hir::Module& module
     auto matrix=b.node(hir::ExprKind::class_construct,types.matrix);matrix->local=types.matrix_constructor;matrix->arguments=args(b.read(n),b.read(n));
     cholesky.body.statements.push_back(b.assign(b.read(l),std::move(matrix)));
     auto products=loop(k,b.integer(0),b.read(j),list(b.assign(b.read(sum),subtract(b.read(sum),multiply(cell(l,b.read(i),b.read(k)),cell(l,b.read(j),b.read(k)))))));
-    auto cholesky_diagonal=list(when(b.binary("<=",b.read(sum),number(0),Type::boolean),list(b.call(b.builtin("$matrix_cholesky_not_spd")))),
+    auto cholesky_diagonal=list(when(b.binary("<=",b.read(sum),number(0),Type::boolean),list(b.returned(b.node(hir::ExprKind::default_value,types.matrix)))),
         b.assign(cell(l,b.read(i),b.read(j)),b.builtin("sqrt",args(b.read(sum)))));
     hir::Stmt pivot=when(b.binary("=",b.read(i),b.read(j),Type::boolean),std::move(cholesky_diagonal));
     pivot.alternative=std::make_unique<hir::Stmt>(b.assign(cell(l,b.read(i),b.read(j)),divide(b.read(sum),cell(l,b.read(j),b.read(j)))));
@@ -67,6 +69,7 @@ std::map<std::string,std::size_t> make_linear_solver_binding(hir::Module& module
     solve.body.statements.push_back(b.call(b.builtin("$matrix_solver_lengths",args(b.length(vector_data(rhs)),dimension(input,0)))));
     solve.body.statements.push_back(when(b.binary("=",call(types.is_symmetric,Type::boolean,b.read(input),number(1e-12)),b.literal(Type::boolean,false),Type::boolean),list(b.call(b.builtin("$matrix_solver_not_spd")))));
     solve.body.statements.push_back(b.assign(b.read(factor),call(cholesky_id,types.matrix,b.read(input))));
+    solve.body.statements.push_back(when(b.binary("=",b.read(factor),b.node(hir::ExprKind::default_value,types.matrix),Type::boolean),list(b.call(b.builtin("$matrix_cholesky_not_spd")))));
     solve.body.statements.push_back(b.assign(b.read(intermediate),call(lower_id,types.vector,b.read(factor),b.read(rhs))));
     solve.body.statements.push_back(b.returned(call(upper_id,types.vector,call(types.transpose,types.matrix,b.read(factor)),b.read(intermediate))));
     std::size_t solve_id;
@@ -138,6 +141,18 @@ std::map<std::string,std::size_t> make_linear_solver_binding(hir::Module& module
     auto rhs_terms=loop(term,b.integer(0),b.read(rows),list(b.assign(b.read(total),add(b.read(total),multiply(cell(source,b.read(term),b.read(row)),vector_cell(target,b.read(term)))))));
     ridge.body.statements.push_back(loop(row,b.integer(0),b.read(columns),list(b.assign(b.read(total),number(0)),std::move(rhs_terms),b.assign(vector_cell(projected,b.read(row)),b.read(total)))));
     ridge.body.statements.push_back(b.returned(call(spd_id,types.vector,b.read(normal),b.read(projected))));
-    return {{"solvespd",spd_id},{"solve",solve_id},{"solveridge",b.add(std::move(ridge))}};
+    const auto ridge_id=b.add(std::move(ridge));
+    auto automatic=b.routine("solveauto",types.vector,{{types.matrix,"A"},{types.vector,"b"}},false);
+    const auto auto_input=automatic.signature.parameters[0].local,auto_rhs=automatic.signature.parameters[1].local;
+    const auto auto_factor=b.local(automatic,types.matrix),auto_intermediate=b.local(automatic,types.vector);
+    automatic.body.statements.push_back(b.call(b.builtin("$matrix_square",args(dimension(auto_input,0),dimension(auto_input,1)))));
+    automatic.body.statements.push_back(b.call(b.builtin("$matrix_solver_lengths",args(b.length(vector_data(auto_rhs)),dimension(auto_input,0)))));
+    auto fallback=[&]{return b.returned(call(solve_id,types.vector,b.read(auto_input),b.read(auto_rhs)));};
+    automatic.body.statements.push_back(when(b.binary("=",call(types.is_symmetric,Type::boolean,b.read(auto_input),number(1e-12)),b.literal(Type::boolean,false),Type::boolean),list(fallback())));
+    automatic.body.statements.push_back(b.assign(b.read(auto_factor),call(cholesky_id,types.matrix,b.read(auto_input))));
+    automatic.body.statements.push_back(when(b.binary("=",b.read(auto_factor),b.node(hir::ExprKind::default_value,types.matrix),Type::boolean),list(fallback())));
+    automatic.body.statements.push_back(b.assign(b.read(auto_intermediate),call(lower_id,types.vector,b.read(auto_factor),b.read(auto_rhs))));
+    automatic.body.statements.push_back(b.returned(call(upper_id,types.vector,call(types.transpose,types.matrix,b.read(auto_factor)),b.read(auto_intermediate))));
+    return {{"solvespd",spd_id},{"solve",solve_id},{"solveridge",ridge_id},{"solveauto",b.add(std::move(automatic))}};
 }
 }
