@@ -49,6 +49,12 @@ std::size_t add_graph_point_factory(hir::Module&,Type,SourceLocation);
 std::size_t add_graph_spatial_factory(hir::Module&,Type,SourceLocation);
 std::size_t add_graph_material_factory(hir::Module&,Type,SourceLocation);
 std::size_t add_graph_solid_constructor(hir::Module&,Type,SourceLocation);
+struct GraphObjectBinding {
+    std::vector<std::pair<std::string,std::size_t>> methods;
+    std::vector<PropertyMetadata> properties;
+};
+GraphObjectBinding make_graph_object_binding(hir::Module&,Type owner,Type point,Type vector,SourceLocation);
+PropertyMetadata add_graph_visibility(hir::Module&,Type owner,SourceLocation);
 std::size_t add_graph_color_packer(hir::Module&,Type,SourceLocation);
 
 } // namespace abc

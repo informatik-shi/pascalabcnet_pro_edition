@@ -55,8 +55,11 @@ TurtleWPF рисует след черепахи на том же холсте. 
 материалом. Центр можно задать координатами или значением `Point3D`.
 Камера поддерживает `Position`, `LookDirection` и
 `UpDirection`, а `View3D.Save` сохраняет сцену в PNG. Запустите
-`examples/graph3d-cube.pas` или `examples/graph3d-spheres.pas`, чтобы открыть сцену. Остальные
-примитивы, свойства объектов и интерактивное управление остаются в работе.
+`examples/graph3d-cube.pas` или `examples/graph3d-spheres.pas`, чтобы открыть сцену.
+Фигуры поддерживают `Position`, `Visible` и перемещение через `MoveTo`,
+`MoveBy` и `MoveOn`. В `examples/graph3d-move.pas` показано перемещение
+через ссылку типа `Object3D`. Остальные примитивы, материалы и интерактивное
+управление остаются в работе.
 
 Нативные CLI и Qt-редактор сохраняют UTF-8-журналы в
 `%LOCALAPPDATA%\ABC-Native\logs`; при недоступности каталога — во временной

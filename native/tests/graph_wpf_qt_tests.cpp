@@ -187,6 +187,28 @@ bool graph3d_image(const QTemporaryDir& directory,const QString& profile,const Q
     return match;
 }
 
+bool graph3d_object_images(const QTemporaryDir& directory,const QByteArray& output){
+    if(output!="-0.5|0|1|True\n0|0|0|False\n"){
+        std::cerr<<"Graph3D object aliases or properties differ\n"<<output.constData();
+        return false;
+    }
+    const QImage hidden(directory.filePath("graph3d-object-hidden.png"));
+    const QImage shown(directory.filePath("graph3d-object-shown.png"));
+    if(hidden.size()!=QSize(640,480) || shown.size()!=hidden.size()){
+        std::cerr<<"Graph3D object output has incorrect dimensions\n";
+        return false;
+    }
+    const auto near=[](QColor color,int red,int green,int blue){
+        return std::abs(color.red()-red)<=2 && std::abs(color.green()-green)<=2 &&
+            std::abs(color.blue()-blue)<=2;
+    };
+    const bool match=hidden.pixelColor(310,399)==QColor(Qt::white) &&
+        near(shown.pixelColor(310,399),78,1,1) && near(shown.pixelColor(320,320),77,1,1) &&
+        near(hidden.pixelColor(320,240),119,101,1) && hidden.pixelColor(320,240)==shown.pixelColor(320,240);
+    if(!match)std::cerr<<"Graph3D moved or hidden geometry differs\n";
+    return match;
+}
+
 int main(int argc,char** argv){
     QCoreApplication app(argc,argv);
     const auto args=app.arguments();
@@ -198,7 +220,8 @@ int main(int argc,char** argv){
     const bool window=args.size()==4 && args[3]=="window";
     const bool bitmap=args.size()==4 && args[3]=="bitmap";
     const bool graph3d=args.size()==4 && (args[3]=="cube3d" || args[3]=="boxes3d" || args[3]=="spheres3d");
-    if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d)
+    const bool object3d=args.size()==4 && args[3]=="object3d";
+    if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d && !object3d)
         return 1;
     QTemporaryDir directory;
     if(!directory.isValid())return 1;
@@ -225,6 +248,8 @@ int main(int argc,char** argv){
     if(polygon)return polygon_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(window)return window_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(bitmap)return loaded_image(directory) ? 0 : 1;
+    if(object3d)
+        return graph3d_object_images(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(graph3d)
         return graph3d_image(directory,args[3],runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     const QImage image(directory.filePath("graph-wpf.png"));

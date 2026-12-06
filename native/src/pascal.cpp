@@ -1709,6 +1709,7 @@ public:
             routine_names_.try_emplace(qualified,module_.routines.size());module_.routines.push_back(std::move(body));
         }
         source_signatures_ready_=true;
+        if(graph_object_type_)prepare_graph_object_binding({});
         if(vector_type_)prepare_vector_binding({});
         if(matrix_type_)prepare_matrix_binding({});
         if(confusion_type_)prepare_confusion_binding({});
@@ -3320,16 +3321,61 @@ private:
 
     enum class GraphSolid { cube,box,sphere,ellipsoid };
 
+    void prepare_graph_object_binding(SourceLocation location){
+        if(!source_signatures_ready_)return;
+        const auto register_property=[&](PropertyMetadata property){
+            class_properties_[property.owner][property.name]={
+                property.type,property.getter,property.setter,property.indices,property.default_indexer};
+            module_.instance_properties.push_back(std::move(property));
+        };
+        const auto first=module_.locals.size();
+        if(graph_object_type_ && !graph_object_binding_ready_){
+            const auto point=graph_spatial_type(SpatialType::point,location);
+            const auto vector=graph_spatial_type(SpatialType::vector,location);
+            auto binding=make_graph_object_binding(module_,*graph_object_type_,point,vector,location);
+            for(const auto& [name,id]:binding.methods){
+                class_methods_[*graph_object_type_].try_emplace(name,id);
+                class_method_overloads_[*graph_object_type_][name].push_back(id);
+            }
+            for(auto& property:binding.properties)register_property(std::move(property));
+            graph_object_binding_ready_=true;
+        }
+        if(graph_material_object_type_ && !graph_visibility_ready_){
+            register_property(add_graph_visibility(module_,*graph_material_object_type_,location));
+            graph_visibility_ready_=true;
+        }
+        for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+    }
+
+    Type graph_object3d_type(bool material,SourceLocation location){
+        auto& slot=material ? graph_material_object_type_ : graph_object_type_;
+        if(!slot){
+            const auto base=material ? graph_object3d_type(false,location) : Type::invalid;
+            if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+            slot=static_cast<Type>(64+module_.types.size());
+            TypeInfo shape{material ? "$graph3d_material_object" : "$graph3d_object",
+                CompoundKind::object_class,Type::invalid,{{"$id",Type::int64,false,MemberAccess::private_member}}};
+            shape.display_name=material ? "Graph3D.ObjectWithMaterial3D" : "Graph3D.Object3D";
+            shape.key=base;
+            shape.abstract_class=true;
+            module_.types.push_back(std::move(shape));
+        }
+        prepare_graph_object_binding(location);
+        return *slot;
+    }
+
     Type graph_solid_type(GraphSolid kind,SourceLocation location){
         constexpr std::string_view keys[]{"$graph3d_cube","$graph3d_box","$graph3d_sphere","$graph3d_ellipsoid"};
         constexpr std::string_view names[]{"CubeT","BoxT","SphereT","EllipsoidT"};
         const auto index=static_cast<std::size_t>(kind);
         auto& slot=graph_solid_types_[index];
         if(!slot){
+            const auto base=graph_object3d_type(true,location);
             if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
             slot=static_cast<Type>(64+module_.types.size());
-            TypeInfo shape{std::string(keys[index]),CompoundKind::object_class,Type::invalid,{}};
+            TypeInfo shape{std::string(keys[index]),CompoundKind::object_class,Type::invalid,info(base,location).fields};
             shape.display_name="Graph3D."+std::string(names[index]);
+            shape.key=base;
             module_.types.push_back(std::move(shape));
         }
         return *slot;
@@ -7051,6 +7097,8 @@ private:
             if(syntax.kind=="cubet")return graph_solid_type(GraphSolid::cube,syntax.token.location);
             if(syntax.kind=="spheret")return graph_solid_type(GraphSolid::sphere,syntax.token.location);
             if(syntax.kind=="ellipsoidt")return graph_solid_type(GraphSolid::ellipsoid,syntax.token.location);
+            if(syntax.kind=="object3d")return graph_object3d_type(false,syntax.token.location);
+            if(syntax.kind=="objectwithmaterial3d")return graph_object3d_type(true,syntax.token.location);
             if(syntax.kind=="gmaterial")return graph_material_type(syntax.token.location);
         }
         if(syntax.named && (syntax.kind=="point" || syntax.kind=="gpoint")
@@ -15940,6 +15988,8 @@ private:
     std::array<std::optional<Type>,3> graph_spatial_types_{};
     std::array<std::optional<std::size_t>,3> graph_spatial_factories_{};
     std::optional<Type> graph_material_type_;
+    std::optional<Type> graph_object_type_,graph_material_object_type_;
+    bool graph_object_binding_ready_=false,graph_visibility_ready_=false;
     std::optional<std::size_t> graph_material_factory_;
     std::array<std::optional<Type>,4> graph_solid_types_{};
     std::array<std::optional<std::size_t>,4> graph_solid_factories_{};

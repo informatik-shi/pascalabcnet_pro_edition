@@ -3,6 +3,7 @@
 #include "abc/graph_command.hpp"
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace abc {
 
@@ -28,6 +29,7 @@ struct GraphState {
     std::u16string caption=u"Графика WPF";
     GraphCamera camera;
     std::uint32_t background_3d=0xffffffff;
+    std::vector<GraphSolid3D> solids;
 };
 
 } // namespace abc

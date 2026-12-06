@@ -114,8 +114,8 @@ constexpr Face faces[]{
 };
 
 void raster_ellipsoid(Canvas& canvas,const Camera& camera,Vector forward,Vector right,Vector up,
-    double focal,const Ellipsoid& shape){
-    const auto radii=shape.radii;
+    double focal,const GraphSolid3D& shape){
+    const auto radii=shape.dimensions;
     if(radii.x<=0 || radii.y<=0 || radii.z<=0)return;
     if(!std::isfinite(radii.x) || !std::isfinite(radii.y) || !std::isfinite(radii.z))return;
     // Scale positions and rays into the unit sphere to solve the intersection.
@@ -173,7 +173,7 @@ void raster_ellipsoid(Canvas& canvas,const Camera& camera,Vector forward,Vector 
 } // namespace
 
 std::vector<std::uint32_t> render_scene(int width,int height,const Camera& camera,
-    std::span<const Box> boxes,std::span<const Ellipsoid> ellipsoids,std::uint32_t background){
+    std::span<const GraphSolid3D> solids,std::uint32_t background){
     if(width<=0 || height<=0 || width>4096 || height>4096)
         throw std::invalid_argument("Invalid Graph3D viewport size");
     if(!std::isfinite(camera.field_of_view) || camera.field_of_view<=0 || camera.field_of_view>=180)
@@ -187,18 +187,24 @@ std::vector<std::uint32_t> render_scene(int width,int height,const Camera& camer
     const auto project=[&](Vector p){
         return Projection{width*0.5+focal*p.x/p.z,height*0.5-focal*p.y/p.z,1/p.z};
     };
-    for(const auto& box:boxes){
+    for(const auto& solid:solids){
+        if(!solid.visible)continue;
+        if(solid.kind==GraphSolid3D::Kind::ellipsoid){
+            raster_ellipsoid(canvas,camera,forward,right,up,focal,solid);
+            continue;
+        }
         std::array<Vector,8> world{},view{};
+        const auto dimensions=solid.dimensions;
         for(std::size_t i=0;i<corners.size();++i){
             const auto p=corners[i];
-            world[i]=box.center+Vector{p.x*box.size.x/2,p.y*box.size.y/2,p.z*box.size.z/2};
+            world[i]=solid.center+Vector{p.x*dimensions.x/2,p.y*dimensions.y/2,p.z*dimensions.z/2};
             const auto offset=world[i]-camera.position;
             view[i]={dot(offset,right),dot(offset,up),dot(offset,forward)};
         }
         for(const auto& face:faces){
             const auto& i=face.index;
             if(dot(face.normal,camera.position-world[i[0]])<=0)continue;
-            const auto color=lit_color(box.argb,face.normal);
+            const auto color=lit_color(solid.argb,face.normal);
             for(const auto& triangle:{std::array{view[i[0]],view[i[1]],view[i[2]]},
                                       std::array{view[i[0]],view[i[2]],view[i[3]]}}){
                 const auto clipped=clip_near(triangle);
@@ -208,7 +214,6 @@ std::vector<std::uint32_t> render_scene(int width,int height,const Camera& camer
             }
         }
     }
-    for(const auto& ellipsoid:ellipsoids)raster_ellipsoid(canvas,camera,forward,right,up,focal,ellipsoid);
     return std::move(canvas.pixels);
 }
 

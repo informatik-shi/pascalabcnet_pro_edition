@@ -165,10 +165,46 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
                 "Размеры фигуры Graph3D должны быть неотрицательными");
         const auto color=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[6]));
         const bool ellipsoid=name=="$graph3d_add_ellipsoid";
+        const auto shape=ellipsoid ? GraphSolid3D::Kind::ellipsoid : GraphSolid3D::Kind::box;
         GraphCommand command{ellipsoid ? Kind::ellipsoid_3d : Kind::box_3d};
         if(ellipsoid)command.ellipsoid={center,size,color};
         else command.box={center,size,color};
+        state.solids.push_back({shape,center,size,color});
+        try { options.graph(command,location); }
+        catch(...) { state.solids.pop_back(); throw; }
+        return static_cast<std::int64_t>(state.solids.size());
+    }else if(name=="$graph3d_solid_position" || name=="$graph3d_solid_visible" ||
+        name=="$graph3d_move_solid" || name=="$graph3d_show_solid"){
+        const auto id=std::get<std::int64_t>(arguments[0]);
+        if(id<=0 || static_cast<std::uint64_t>(id)>state.solids.size())
+            throw Error("E_RANGE",location,"Invalid Graph3D object","Недопустимый объект Graph3D");
+        const auto index=static_cast<std::size_t>(id-1);
+        auto& current=state.solids[index];
+        if(name=="$graph3d_solid_visible")return current.visible;
+        if(name=="$graph3d_solid_position"){
+            switch(std::get<std::int32_t>(arguments[1])){
+            case 0:return current.center.x;
+            case 1:return current.center.y;
+            case 2:return current.center.z;
+            default:throw Error("E_RANGE",location,"Invalid Graph3D axis","Неизвестная ось Graph3D");
+            }
+        }
+        GraphCommand command{Kind::update_solid_3d};
+        command.solid_index=index;
+        command.solid=current;
+        if(name=="$graph3d_show_solid")command.solid.visible=std::get<bool>(arguments[1]);
+        else{
+            auto position=vector(1);
+            if(std::get<bool>(arguments[4])){
+                position={
+                    finite_coordinate(current.center.x+position.x,location),
+                    finite_coordinate(current.center.y+position.y,location),
+                    finite_coordinate(current.center.z+position.z,location)};
+            }
+            command.solid.center=position;
+        }
         options.graph(command,location);
+        current=command.solid;
     }else if(name=="$graph3d_save"){
         GraphCommand command{Kind::save_3d};
         if(const auto filename=std::get_if<std::u16string>(&arguments[0]))command.text=*filename;

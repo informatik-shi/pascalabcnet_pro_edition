@@ -67,7 +67,7 @@ std::size_t add_graph_material_factory(hir::Module& module, Type type, SourceLoc
 std::size_t add_graph_solid_constructor(hir::Module& module, Type type, SourceLocation at) {
     if(module.routines.size()>=256 || module.locals.size()+8>4096)
         throw Error("E_LIMIT",at,"Graph3D solid constructor limit exceeded");
-    NativeClassBuilder builder{module,at,type,Type::invalid,Type::invalid,0,0};
+    NativeClassBuilder builder{module,at,type,Type::int64,Type::invalid,0,0};
     builder.prefix="graph3d";
     auto constructor=builder.routine(module.types[static_cast<std::size_t>(type)-64].name,Type::unit,
         {{Type::real,"x"},{Type::real,"y"},{Type::real,"z"},{Type::real,"length"},
@@ -78,9 +78,82 @@ std::size_t add_graph_solid_constructor(hir::Module& module, Type type, SourceLo
         args.push_back(builder.read(constructor.signature.parameters[n].local));
     const auto& name=module.types[static_cast<std::size_t>(type)-64].name;
     const bool ellipsoid=name=="$graph3d_sphere" || name=="$graph3d_ellipsoid";
-    constructor.body.statements.push_back(builder.call(builder.builtin(
+    constructor.body.statements.push_back(builder.assign(builder.data(constructor.signature.parameters[0].local),builder.builtin(
         ellipsoid ? "$graph3d_add_ellipsoid" : "$graph3d_add_box",std::move(args))));
     return builder.add(std::move(constructor));
+}
+
+GraphObjectBinding make_graph_object_binding(hir::Module& module,Type owner,Type point,Type vector,SourceLocation at){
+    if(module.routines.size()+6>256 || module.locals.size()+20>4096)
+        throw Error("E_LIMIT",at,"Graph3D object member limit exceeded");
+    GraphObjectBinding binding;
+    NativeClassBuilder builder{module,at,owner,Type::int64,Type::invalid,0,0};
+    builder.prefix="graph3d.object";
+    const auto field=[&](std::size_t object,std::size_t axis){
+        auto value=builder.node(hir::ExprKind::field,Type::real);
+        value->left=builder.read(object);
+        value->local=axis;
+        return value;
+    };
+    auto get_position=builder.routine("position.get",point,{});
+    const auto self=get_position.signature.parameters[0].local;
+    const auto result=get_position.signature.result_local;
+    for(std::size_t axis=0;axis<3;++axis){
+        std::vector<NativeExpr> args;
+        args.push_back(builder.data(self));
+        args.push_back(builder.integer(static_cast<std::int32_t>(axis)));
+        get_position.body.statements.push_back(builder.assign(field(result,axis),
+            builder.builtin("$graph3d_solid_position",std::move(args))));
+    }
+    get_position.body.statements.push_back(builder.returned(builder.read(result)));
+    const auto getter=builder.add(std::move(get_position));
+
+    const auto move=[&](std::string name,bool relative,Type position_type,Type result_type){
+        const auto coordinates=position_type==Type::real;
+        auto parameters=coordinates
+            ? std::vector<std::pair<Type,std::string>>{{Type::real,"x"},{Type::real,"y"},{Type::real,"z"}}
+            : std::vector<std::pair<Type,std::string>>{{position_type,"position"}};
+        auto routine=builder.routine(std::move(name),result_type,std::move(parameters));
+        const auto receiver=routine.signature.parameters[0].local;
+        std::vector<NativeExpr> args;
+        args.push_back(builder.data(receiver));
+        for(std::size_t axis=0;axis<3;++axis)
+            args.push_back(coordinates ? builder.read(routine.signature.parameters[axis+1].local)
+                : field(routine.signature.parameters[1].local,axis));
+        args.push_back(builder.literal(Type::boolean,relative));
+        routine.body.statements.push_back(builder.call(builder.builtin("$graph3d_move_solid",std::move(args))));
+        if(result_type!=Type::unit)routine.body.statements.push_back(builder.returned(builder.read(receiver)));
+        return builder.add(std::move(routine));
+    };
+    const auto setter=move("position.set",false,point,Type::unit);
+    binding.properties.push_back({owner,"position",point,getter,setter,{},MemberAccess::public_member,false,"Position"});
+    for(const auto signature:{Type::real,point})
+        binding.methods.emplace_back("moveto",move("moveto",false,signature,owner));
+    for(const auto signature:{Type::real,vector}){
+        const auto id=move("moveby",true,signature,owner);
+        binding.methods.emplace_back("moveby",id);
+        binding.methods.emplace_back("moveon",id);
+    }
+    return binding;
+}
+
+PropertyMetadata add_graph_visibility(hir::Module& module,Type owner,SourceLocation at){
+    if(module.routines.size()+2>256 || module.locals.size()+4>4096)
+        throw Error("E_LIMIT",at,"Graph3D visibility member limit exceeded");
+    NativeClassBuilder builder{module,at,owner,Type::int64,Type::invalid,0,0};
+    builder.prefix="graph3d.material_object";
+    auto read=builder.routine("visible.get",Type::boolean,{});
+    std::vector<NativeExpr> get_args;
+    get_args.push_back(builder.data(read.signature.parameters[0].local));
+    read.body.statements.push_back(builder.returned(builder.builtin("$graph3d_solid_visible",std::move(get_args))));
+    const auto getter=builder.add(std::move(read));
+    auto write=builder.routine("visible.set",Type::unit,{{Type::boolean,"value"}});
+    std::vector<NativeExpr> set_args;
+    set_args.push_back(builder.data(write.signature.parameters[0].local));
+    set_args.push_back(builder.read(write.signature.parameters[1].local));
+    write.body.statements.push_back(builder.call(builder.builtin("$graph3d_show_solid",std::move(set_args))));
+    const auto setter=builder.add(std::move(write));
+    return {owner,"visible",Type::boolean,getter,setter,{},MemberAccess::public_member,false,"Visible"};
 }
 
 std::size_t add_graph_color_packer(hir::Module& module, Type color, SourceLocation at) {

@@ -134,12 +134,18 @@ begin
   View3D.BackgroundColor:=Colors.White;
   View3D.HideAll;
   var cube: CubeT:=Cube(0,0,0,2,DiffuseMaterial(Colors.CornflowerBlue));
+  var alias: Graph3D.Object3D:=cube;
+  alias.MoveBy(V3D(1,2,3));
+  cube.Visible:=False;
+  var p:=cube.Position;
+  Writeln(p.X,'|',p.Y,'|',p.Z,'|',cube.Visible);
   View3D.Save('cube.png');
   Window.Close;
 end.
 )");
     using Kind=abc::GraphCommand::Kind;
     std::vector<Kind> operations;
+    std::vector<abc::GraphSolid3D> solids;
     bool geometry_ok=true;
     abc::ExecutionOptions options;
     options.graph=[&](const abc::GraphCommand& command,abc::SourceLocation){
@@ -147,16 +153,29 @@ end.
         if(command.kind==Kind::camera_3d)
             geometry_ok &= command.camera.position.x==4 && command.camera.position.y==-5;
         if(command.kind==Kind::box_3d)
-            geometry_ok &= command.box.center.z==0 && command.box.size.x==2 &&
-                command.box.size.y==2 && command.box.size.z==2 && command.box.argb==0xff6495edU;
+            solids.push_back({abc::GraphSolid3D::Kind::box,command.box.center,command.box.size,command.box.argb});
+        if(command.kind==Kind::update_solid_3d){
+            geometry_ok &= command.solid_index==0 && command.solid.kind==abc::GraphSolid3D::Kind::box &&
+                command.solid.dimensions.x==2 && command.solid.dimensions.y==2 &&
+                command.solid.dimensions.z==2 && command.solid.argb==0xff6495edU;
+            solids.push_back(command.solid);
+        }
         if(command.kind==Kind::save_3d)
             geometry_ok &= command.text==u"cube.png";
     };
-    std::istringstream input;
-    std::ostringstream output;
-    return abc::execute(program,input,output,options)==0 && geometry_ok &&
-        operations==std::vector{Kind::resize,Kind::camera_3d,Kind::background_3d,Kind::hide_guides_3d,
-            Kind::box_3d,Kind::save_3d,Kind::close};
+    for(int run=0;run<2;++run){
+        operations.clear();
+        solids.clear();
+        std::istringstream input;
+        std::ostringstream output;
+        if(abc::execute(program,input,output,options)!=0 || !geometry_ok ||
+            output.str()!="1|2|3|False\n" || solids.size()!=3)return false;
+        if(operations!=std::vector{Kind::resize,Kind::camera_3d,Kind::background_3d,Kind::hide_guides_3d,
+            Kind::box_3d,Kind::update_solid_3d,Kind::update_solid_3d,Kind::save_3d,Kind::close})return false;
+        if(!solids[0].visible || solids[0].center.z!=0 || !solids[1].visible || solids[2].visible ||
+            solids[1].center.z!=3 || solids[2].center.z!=3)return false;
+    }
+    return true;
 }
 
 bool reports_missing_host(){

@@ -1993,10 +1993,12 @@ if(ABC_BUILD_IDE)
             $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph3d-boxes-image.pas" boxes3d)
         add_test(NAME qt_graph3d_spheres_image COMMAND abc_graph_wpf_qt_tests
             $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph3d-spheres-image.pas" spheres3d)
+        add_test(NAME qt_graph3d_object_images COMMAND abc_graph_wpf_qt_tests
+            $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph3d-object-image.pas" object3d)
         set_tests_properties(qt_graph_wpf_image qt_graph_wpf_pen_image qt_turtle_wpf_image
             qt_graph_wpf_arc_image qt_graph_wpf_point_image qt_graph_wpf_polygon_image
             qt_graph_wpf_window_image qt_graph_wpf_image_load qt_graph3d_cube_image
-            qt_graph3d_boxes_image qt_graph3d_spheres_image PROPERTIES TIMEOUT 20)
+            qt_graph3d_boxes_image qt_graph3d_spheres_image qt_graph3d_object_images PROPERTIES TIMEOUT 20)
         add_executable(abc_qt_message_tests tests/qt_message_tests.cpp src/ide/message_dialog.cpp src/ide/theme.cpp)
         target_link_libraries(abc_qt_message_tests PRIVATE abc_core Qt6::Widgets)
         if(MSVC)
