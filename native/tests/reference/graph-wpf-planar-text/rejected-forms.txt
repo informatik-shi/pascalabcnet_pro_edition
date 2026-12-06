@@ -1,0 +1,4 @@
+wrong_parameter.pas: Compile errors:
+[1,62] wrong_parameter.pas: Incompatible types: 'string' and 'Func<integer,string>'
+wrong_result.pas: Compile errors:
+[1,58] wrong_result.pas: Incompatible types: 'string' and 'Func<integer>'

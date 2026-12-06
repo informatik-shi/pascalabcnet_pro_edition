@@ -1,5 +1,7 @@
 #include "abc/core.hpp"
 #include "../src/graph_planar.hpp"
+#include "../src/number_format.hpp"
+#include <limits>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -42,7 +44,9 @@ int main(){
             "Point.Parse(1)",
             "Vector.Parse('1,2','3')",
             "var f:integer->Point:=Point.Parse",
-            "var f:string->Point:=Vector.Parse"}){
+            "var f:string->Point:=Vector.Parse",
+            "var p:=Pnt(1,2);var f:integer->string:=p.ToString",
+            "var p:=Pnt(1,2);var f:()->integer:=p.ToString"}){
             try{(void)abc::compile("uses GraphWPF;begin "+std::string(body)+";end.");
                 std::cerr<<"Accepted unsupported original vector form: "<<body<<'\n';return 1;
             }catch(const abc::Error& failure){
@@ -99,6 +103,12 @@ int main(){
                 if(failure.code!=(cancel ? "E_CANCELLED" : "E_LIMIT") || failure.russian.empty())throw;
             }
         }
+        abc::NumberFormatSettings oversized_format;oversized_format.nan=std::u16string(524289,u'N');
+        auto coordinate=std::make_shared<abc::Cell>();coordinate->type=abc::Type::real;
+        coordinate->value=std::numeric_limits<double>::quiet_NaN();
+        abc::Aggregate oversized_point;oversized_point.items={coordinate,coordinate};
+        try{(void)abc::graph_planar_text(oversized_point,oversized_format,{});return 1;}
+        catch(const abc::Error& failure){if(failure.code!="E_LIMIT" || failure.russian.empty())throw;}
         return 0;
     }catch(const abc::Error& failure){std::cerr<<abc::format_diagnostic(failure,"GraphWPF vector");return 1;}
 }

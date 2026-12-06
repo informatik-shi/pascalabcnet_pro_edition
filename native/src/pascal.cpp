@@ -3457,6 +3457,8 @@ private:
         const bool vector=graph_vector_type_ && owner==*graph_vector_type_;
         if(!point && !vector)return {};
         const auto name=source.token.text;
+        if(name=="tostring" && source.arguments.empty() && source.type_arguments.empty())
+            return object_to_string_member(source,std::move(receiver.left),expected);
         if(point && name=="offset"){
             if(!graph_point_offset_){
                 const auto first=module_.locals.size();

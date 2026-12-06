@@ -4,7 +4,9 @@
 #include <array>
 
 namespace abc {
+struct NumberFormatSettings;
 std::array<double,2> parse_graph_planar(const Value&,SourceLocation,const ExecutionOptions&);
+std::u16string graph_planar_text(const Aggregate&,const NumberFormatSettings&,SourceLocation);
 inline bool graph_planar_record(const TypeInfo& shape){
     return shape.kind==CompoundKind::record && shape.native_record==NativeRecord::none
         && (shape.name=="$graphwpf_point" || shape.name=="$graphwpf_vector")
