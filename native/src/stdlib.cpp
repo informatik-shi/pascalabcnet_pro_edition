@@ -408,6 +408,7 @@ std::span<const Signature> signatures() {
         add("$matrix_cholesky_not_spd",{},Type::unit,Function::matrix_solver_not_spd);
         add("$matrix_cholesky_square",{Type::integer,Type::integer},Type::unit,Function::matrix_cholesky_square);
         add("$matrix_solver_singular",{},Type::unit,Function::matrix_solver_singular);
+        add("$matrix_solver_lambda",{},Type::unit,Function::matrix_solver_argument);
         return entries;
     }();
     return catalog;
@@ -508,6 +509,7 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     auto& files=context.files; auto& random=context.random;
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
+    if(function==Function::matrix_solver_argument)throw Error("E_ARGUMENT",location,"Lambda parameter must be >= 0","Параметр lambda должен быть >= 0");
     if(function==Function::matrix_solver_singular)throw Error("E_ML",location,"Matrix is singular","Матрица вырождена");
     if(function==Function::matrix_solver_lengths){const auto actual=std::get<std::int32_t>(arguments[0]),required=std::get<std::int32_t>(arguments[1]);if(actual!=required)throw Error("E_ML_DIMENSION",location,"Vector size mismatch: "+std::to_string(actual)+" and "+std::to_string(required),"Несоответствие длины вектора: "+std::to_string(actual)+" и "+std::to_string(required));return std::int32_t{0};}
     if(function==Function::matrix_solver_not_spd){

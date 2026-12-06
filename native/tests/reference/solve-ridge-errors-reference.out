@@ -1,0 +1,18 @@
+negative|ArgumentException|Параметр lambda должен быть >= 0
+order-lambda|ArgumentException|Параметр lambda должен быть >= 0
+length|MLDimensionException|Несоответствие длины вектора: 1 и 2
+nan-lambda|MLNotSPDException|Матрица не является положительно определённой (SPD)
+nan-a|MLNotSPDException|Матрица не является положительно определённой (SPD)
+zero-rows|MLNotSPDException|Матрица не является положительно определённой (SPD)
+rank-zero|MLNotSPDException|Матрица не является положительно определённой (SPD)
+nil-a|NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+nil-b|NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+negative|ArgumentException|Lambda parameter must be >= 0
+order-lambda|ArgumentException|Lambda parameter must be >= 0
+length|MLDimensionException|Vector size mismatch: 1 and 2
+nan-lambda|MLNotSPDException|Матрица не является положительно определённой (SPD)
+nan-a|MLNotSPDException|Матрица не является положительно определённой (SPD)
+zero-rows|MLNotSPDException|Матрица не является положительно определённой (SPD)
+rank-zero|MLNotSPDException|Матрица не является положительно определённой (SPD)
+nil-a|NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.
+nil-b|NullReferenceException|Ссылка на объект не указывает на экземпляр объекта.

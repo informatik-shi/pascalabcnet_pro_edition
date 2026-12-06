@@ -2,8 +2,9 @@
 #include "native_class_builder.hpp"
 
 namespace abc {
+bool is_linear_solver_name(std::string_view name){return name=="solve" || name=="solvespd" || name=="solveridge";}
 std::map<std::string,std::size_t> make_linear_solver_binding(hir::Module& module,LinearSolverTypes types,SourceLocation at){
-    if(module.routines.size()+5>256 || module.locals.size()+70>4096)
+    if(module.routines.size()+6>256 || module.locals.size()+100>4096)
         throw Error("E_LIMIT",at,"Linear solver helper limit exceeded","Превышен лимит помощников решателя линейных систем");
     NativeClassBuilder b{module,at,types.matrix,types.matrix_data,Type::invalid,0,0};b.prefix="linearalgebraml";
     using Expr=NativeExpr;using Statements=std::vector<hir::Stmt>;
@@ -31,12 +32,12 @@ std::map<std::string,std::size_t> make_linear_solver_binding(hir::Module& module
     auto matrix=b.node(hir::ExprKind::class_construct,types.matrix);matrix->local=types.matrix_constructor;matrix->arguments=args(b.read(n),b.read(n));
     cholesky.body.statements.push_back(b.assign(b.read(l),std::move(matrix)));
     auto products=loop(k,b.integer(0),b.read(j),list(b.assign(b.read(sum),subtract(b.read(sum),multiply(cell(l,b.read(i),b.read(k)),cell(l,b.read(j),b.read(k)))))));
-    auto diagonal=list(when(b.binary("<=",b.read(sum),number(0),Type::boolean),list(b.call(b.builtin("$matrix_cholesky_not_spd")))),
+    auto cholesky_diagonal=list(when(b.binary("<=",b.read(sum),number(0),Type::boolean),list(b.call(b.builtin("$matrix_cholesky_not_spd")))),
         b.assign(cell(l,b.read(i),b.read(j)),b.builtin("sqrt",args(b.read(sum)))));
-    hir::Stmt pivot=when(b.binary("=",b.read(i),b.read(j),Type::boolean),std::move(diagonal));
+    hir::Stmt pivot=when(b.binary("=",b.read(i),b.read(j),Type::boolean),std::move(cholesky_diagonal));
     pivot.alternative=std::make_unique<hir::Stmt>(b.assign(cell(l,b.read(i),b.read(j)),divide(b.read(sum),cell(l,b.read(j),b.read(j)))));
-    auto columns=loop(j,b.integer(0),b.binary("+",b.read(i),b.integer(1),Type::integer),list(b.assign(b.read(sum),cell(a,b.read(i),b.read(j))),std::move(products),std::move(pivot)));
-    cholesky.body.statements.push_back(loop(i,b.integer(0),b.read(n),list(std::move(columns))));
+    auto cholesky_columns=loop(j,b.integer(0),b.binary("+",b.read(i),b.integer(1),Type::integer),list(b.assign(b.read(sum),cell(a,b.read(i),b.read(j))),std::move(products),std::move(pivot)));
+    cholesky.body.statements.push_back(loop(i,b.integer(0),b.read(n),list(std::move(cholesky_columns))));
     cholesky.body.statements.push_back(b.returned(b.read(l)));const auto cholesky_id=b.add(std::move(cholesky));
 
     std::size_t lower_id=0,upper_id=0;
@@ -114,6 +115,29 @@ std::map<std::string,std::size_t> make_linear_solver_binding(hir::Module& module
         solve_id=b.add(std::move(routine));
     }
 
-    return {{"solvespd",b.add(std::move(solve))},{"solve",solve_id}};
+    const auto spd_id=b.add(std::move(solve));
+    auto ridge=b.routine("solveridge",types.vector,{{types.matrix,"A"},{types.vector,"b"},{Type::real,"lambda"}},false);
+    ridge.signature.parameters[2].reflected_default=std::make_shared<const Value>(0.0);
+    const auto source=ridge.signature.parameters[0].local,target=ridge.signature.parameters[1].local,lambda=ridge.signature.parameters[2].local;
+    const auto rows=b.local(ridge,Type::integer),columns=b.local(ridge,Type::integer),normal=b.local(ridge,types.matrix),projected=b.local(ridge,types.vector);
+    const auto row=b.local(ridge,Type::integer),column=b.local(ridge,Type::integer),term=b.local(ridge,Type::integer),total=b.local(ridge,Type::real);
+    const auto add=[&](Expr left,Expr right){return b.binary("+",std::move(left),std::move(right),Type::real);};
+    // The source validates lambda before touching either input object.
+    ridge.body.statements.push_back(when(b.binary("<",b.read(lambda),number(0),Type::boolean),list(b.call(b.builtin("$matrix_solver_lambda")))));
+    ridge.body.statements.push_back(b.assign(b.read(rows),dimension(source,0)));
+    ridge.body.statements.push_back(b.assign(b.read(columns),dimension(source,1)));
+    ridge.body.statements.push_back(b.call(b.builtin("$matrix_solver_lengths",args(b.length(vector_data(target)),b.read(rows)))));
+    auto normal_matrix=b.node(hir::ExprKind::class_construct,types.matrix);normal_matrix->local=types.matrix_constructor;normal_matrix->arguments=args(b.read(columns),b.read(columns));
+    ridge.body.statements.push_back(b.assign(b.read(normal),std::move(normal_matrix)));
+    auto normal_terms=loop(term,b.integer(0),b.read(rows),list(b.assign(b.read(total),add(b.read(total),multiply(cell(source,b.read(term),b.read(row)),cell(source,b.read(term),b.read(column)))))));
+    auto normal_columns=loop(column,b.integer(0),b.read(columns),list(b.assign(b.read(total),number(0)),std::move(normal_terms),b.assign(cell(normal,b.read(row),b.read(column)),b.read(total))));
+    ridge.body.statements.push_back(loop(row,b.integer(0),b.read(columns),list(std::move(normal_columns))));
+    auto diagonal=loop(row,b.integer(0),b.read(columns),list(b.assign(cell(normal,b.read(row),b.read(row)),add(cell(normal,b.read(row),b.read(row)),b.read(lambda)))));
+    ridge.body.statements.push_back(when(b.binary("<>",b.read(lambda),number(0),Type::boolean),list(std::move(diagonal))));
+    ridge.body.statements.push_back(b.assign(b.read(projected),allocate_vector(b.read(columns))));
+    auto rhs_terms=loop(term,b.integer(0),b.read(rows),list(b.assign(b.read(total),add(b.read(total),multiply(cell(source,b.read(term),b.read(row)),vector_cell(target,b.read(term)))))));
+    ridge.body.statements.push_back(loop(row,b.integer(0),b.read(columns),list(b.assign(b.read(total),number(0)),std::move(rhs_terms),b.assign(vector_cell(projected,b.read(row)),b.read(total)))));
+    ridge.body.statements.push_back(b.returned(call(spd_id,types.vector,b.read(normal),b.read(projected))));
+    return {{"solvespd",spd_id},{"solve",solve_id},{"solveridge",b.add(std::move(ridge))}};
 }
 }

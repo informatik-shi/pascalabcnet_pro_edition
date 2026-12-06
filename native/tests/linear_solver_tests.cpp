@@ -96,6 +96,50 @@ int main(){
         abc::ExecutionOptions options;options.allocation_limit=700;std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str()=="R","Solve must account for its independent LU clone");
     }
+    {
+        const std::string prefix="uses LinearAlgebraML;begin var a:=Matrix.Identity(2);var short:=new Vector(1);var rhs:=new Vector(2);var nan:=Matrix.Identity(2);nan[0,0]:=real.NaN;";
+        struct Failure {const char* call;const char* code;const char* english;const char* russian;};
+        for(const auto& expected:std::initializer_list<Failure>{
+            {"SolveRidge(a,rhs,-1)","E_ARGUMENT","Lambda parameter must be >= 0","Параметр lambda должен быть >= 0"},
+            {"SolveRidge(nil,nil,-1)","E_ARGUMENT","Lambda parameter must be >= 0","Параметр lambda должен быть >= 0"},
+            {"SolveRidge(a,short,0)","E_ML_DIMENSION","Vector size mismatch: 1 and 2","Несоответствие длины вектора: 1 и 2"},
+            {"SolveRidge(a,rhs,real.NaN)","E_ML_NOT_SPD","Matrix is not SPD","Матрица не является положительно определённой (SPD)"},
+            {"SolveRidge(nan,rhs,1)","E_ML_NOT_SPD","Matrix is not SPD","Матрица не является положительно определённой (SPD)"},
+            {"SolveRidge(new Matrix(0,2),new Vector(0),0)","E_ML_NOT_SPD","Matrix is not SPD","Матрица не является положительно определённой (SPD)"},
+            {"SolveRidge(new Matrix(1,1),new Vector(1),0)","E_ML_NOT_SPD","Matrix is not SPD","Матрица не является положительно определённой (SPD)"}}){
+            try{run(prefix+expected.call+";end.");check(false,"Expected a source SolveRidge failure");}
+            catch(const abc::Error& failure){check(failure.code==expected.code && std::string(failure.what())==expected.english && failure.russian==expected.russian,"SolveRidge must preserve validation order and separate English/Russian diagnostics");}
+        }
+        error([&]{run(prefix+"SolveRidge(nil,rhs,0);end.");},"E_NIL");
+        error([&]{run(prefix+"SolveRidge(a,nil,0);end.");},"E_NIL");
+        for(const auto statement:{"SolveRidge()","SolveRidge(a)","SolveRidge(a,rhs,1,2)","SolveRidge(rhs,a,0)","SolveRidge(a,rhs,'bad')","SolveRidge&<integer>(a,rhs,1)","var saved:(Matrix,Vector)->Vector:=SolveRidge","var saved:(Matrix,Vector,integer)->Vector:=SolveRidge"})
+            error([&]{(void)abc::compile(prefix+statement+";end.");},"E_TYPE");
+        error([]{(void)abc::compile("begin SolveRidge(nil,nil,0);end.");},"E_NAME");
+    }
+    {
+        const auto program=abc::compile("uses LinearAlgebraML;function First:Matrix;begin Write('A');Result:=nil;end;function Second:Vector;begin Write('B');Result:=nil;end;function Last:real;begin Write('L');Result:=-1;end;begin SolveRidge(First(),Second(),Last());end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");check(output.str()=="ABL","SolveRidge must evaluate all arguments before validating lambda");
+    }
+    try{run("uses LinearAlgebraML;\nbegin\nvar saved:(Matrix,Vector,real)->Vector:=SolveRidge;\nsaved(nil,nil,-1);\nend.");check(false,"Expected a saved SolveRidge failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && failure.location.line==4,"Saved SolveRidge must report its external invocation source site");}
+    {
+        const auto program=abc::compile("uses LinearAlgebraML;begin var a:=new Matrix(20,20);var b:=new Vector(20);Write('R');SolveRidge(a,b,1);end.");
+        for(bool cancelled:{false,true}){
+            abc::ExecutionOptions options;options.instruction_limit=cancelled ? 100000 : 1000;
+            std::istringstream input;std::ostringstream output;std::size_t polls=0;
+            if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=80;};
+            error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","SolveRidge typed products must honor instruction limits and cancellation");
+        }
+        abc::ExecutionOptions options;options.allocation_limit=700;std::istringstream input;std::ostringstream output;
+        error([&]{abc::execute(program,input,output,options);},"E_LIMIT");check(output.str()=="R","SolveRidge must account for its independently allocated normal matrix");
+    }
+    {
+        const auto program=abc::compile("uses LinearAlgebraML;begin SolveRidge(Matrix.Identity(1),new Vector(1));end.");bool found=false;
+        for(const auto& routine:program.routines)if(routine.name=="$stdlib.linearalgebraml.solveridge"){
+            found=true;check(routine.parameters.size()==3 && routine.parameters[2].type==abc::Type::real && routine.parameters[2].display_name=="lambda" && routine.parameters[2].reflected_default && std::get<double>(*routine.parameters[2].reflected_default)==0.0,"SolveRidge must retain its typed Real lambda=0 default metadata");
+        }
+        check(found,"Expected a statically typed native SolveRidge routine");
+    }
     if(!failures)std::cout<<"Linear solver validation, call sites and resources checked\n";
     return failures ? 1 : 0;
 }

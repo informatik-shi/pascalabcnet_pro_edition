@@ -1,0 +1,8 @@
+Rejected: SolveRidge()
+Rejected: SolveRidge(a)
+Rejected: SolveRidge(a,b,1,2)
+Rejected: SolveRidge(b,a,0)
+Rejected: SolveRidge(a,b,'bad')
+Rejected: SolveRidge&<integer>(a,b,1)
+Rejected: var saved:(Matrix,Vector)->Vector:=SolveRidge
+Rejected: var saved:(Matrix,Vector,integer)->Vector:=SolveRidge
