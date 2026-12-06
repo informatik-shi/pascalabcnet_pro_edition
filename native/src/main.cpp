@@ -5,6 +5,7 @@
 #include "runtime_log.hpp"
 #ifdef ABC_QT_MESSAGE_HOST
 #include "ide/message_dialog.hpp"
+#include "ide/qt_graph_host.hpp"
 #endif
 
 #include <charconv>
@@ -46,6 +47,10 @@ int cli(const std::vector<std::string>& arguments,const std::vector<std::u16stri
         abc::ExecutionOptions options;
 #ifdef ABC_QT_MESSAGE_HOST
         options.show_message=abc::show_qt_message;
+        abc::QtGraphHost graph;
+        options.graph=[&](const abc::GraphCommand& command,abc::SourceLocation location){
+            graph.submit(command,location);
+        };
 #endif
         bool limit_present=false;
         std::optional<std::string> source_name;
@@ -84,8 +89,14 @@ int cli(const std::vector<std::string>& arguments,const std::vector<std::u16stri
         }
         if (stream.bad()) return command_error(filename,"E_IO","Cannot read source file","Не удалось прочитать исходный файл");
         const auto program = abc::compile(source,*source_name);
-        if (arguments[1] == "run") return abc::execute(program, std::cin, std::cout, options);
-        else std::cout << "OK: " << filename << '\n';
+        if (arguments[1] == "run") {
+            const auto code=abc::execute(program,std::cin,std::cout,options);
+#ifdef ABC_QT_MESSAGE_HOST
+            if(code==0)graph.show();
+#endif
+            return code;
+        }
+        std::cout << "OK: " << filename << '\n';
         return 0;
     } catch (const abc::Error& error) {
         const auto diagnostic=abc::format_diagnostic(error, filename);abc::runtime_log::record(diagnostic);std::cerr << diagnostic;

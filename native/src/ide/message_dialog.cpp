@@ -6,18 +6,16 @@
 #include <iostream>
 
 namespace abc {
-namespace {
-[[noreturn]] void unavailable(SourceLocation location) {
-    throw Error("E_UI",location,"ShowMessage cannot open a graphical display",
-        "ShowMessage не может открыть графический экран");
-}
-
-void ensure_application(SourceLocation location) {
+void ensure_qt_application(SourceLocation location,std::string_view feature) {
+    const auto unavailable=[&]{
+        throw Error("E_UI",location,std::string(feature)+" cannot open a graphical display",
+            std::string(feature)+" не может открыть графический экран");
+    };
     if(qobject_cast<QApplication*>(QCoreApplication::instance()))return;
-    if(QCoreApplication::instance())unavailable(location);
+    if(QCoreApplication::instance())unavailable();
 #ifdef Q_OS_LINUX
     if(qEnvironmentVariableIsEmpty("DISPLAY") && qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY")
-        && qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))unavailable(location);
+        && qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))unavailable();
 #endif
     struct Application {
         int argc=1;
@@ -28,10 +26,8 @@ void ensure_application(SourceLocation location) {
     };
     static Application application;
 }
-} // namespace
-
 void show_qt_message(std::u16string_view text,std::u16string_view title,SourceLocation location) {
-    ensure_application(location);
+    ensure_qt_application(location);
     std::cout.flush();
     QMessageBox dialog;
     dialog.setTextFormat(Qt::PlainText);

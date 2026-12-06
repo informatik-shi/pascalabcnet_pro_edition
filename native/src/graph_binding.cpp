@@ -1,0 +1,59 @@
+#include "graph_binding.hpp"
+#include "native_class_builder.hpp"
+
+namespace abc {
+
+std::optional<std::uint32_t> graph_named_color(std::string_view name){
+    struct NamedColor {std::string_view name; std::uint32_t argb;};
+    constexpr NamedColor colors[]{
+#include "graphwpf_colors.inc"
+    };
+    const auto found=std::lower_bound(std::begin(colors),std::end(colors),name,
+        [](const NamedColor& entry,std::string_view key){return entry.name<key;});
+    if(found!=std::end(colors) && found->name==name)return found->argb;
+    return {};
+}
+
+std::size_t add_graph_color_factory(hir::Module& module, Type color, SourceLocation at) {
+    if(module.routines.size()>=256 || module.locals.size()+6>4096)
+        throw Error("E_LIMIT",at,"GraphWPF color helper limit exceeded",
+            "Превышен лимит помощников цвета GraphWPF");
+    NativeClassBuilder builder{module,at,color,Type::invalid,Type::invalid,0,0};
+    builder.prefix="graphwpf";
+    auto factory=builder.routine("argb",color,{{Type::byte,"a"},{Type::byte,"r"},
+        {Type::byte,"g"},{Type::byte,"b"}},false);
+    const auto value=builder.local(factory,color,"$graph_color");
+    for(std::size_t channel=0;channel<4;++channel){
+        auto field=builder.node(hir::ExprKind::field,Type::byte);
+        field->left=builder.read(value);
+        field->local=channel;
+        factory.body.statements.push_back(builder.assign(std::move(field),
+            builder.read(factory.signature.parameters[channel].local)));
+    }
+    factory.body.statements.push_back(builder.returned(builder.read(value)));
+    return builder.add(std::move(factory));
+}
+
+std::size_t add_graph_color_packer(hir::Module& module, Type color, SourceLocation at) {
+    if(module.routines.size()>=256 || module.locals.size()+2>4096)
+        throw Error("E_LIMIT",at,"GraphWPF color helper limit exceeded",
+            "Превышен лимит помощников цвета GraphWPF");
+    NativeClassBuilder builder{module,at,color,Type::invalid,Type::invalid,0,0};
+    builder.prefix="graphwpf";
+    auto pack=builder.routine("pack_color",Type::int64,{{color,"color"}},false);
+    auto value=builder.literal(Type::int64,std::int64_t{0});
+    for(std::size_t channel=0;channel<4;++channel){
+        auto field=builder.node(hir::ExprKind::field,Type::byte);
+        field->left=builder.read(pack.signature.parameters.front().local);
+        field->local=channel;
+        auto converted=builder.node(hir::ExprKind::convert,Type::int64);
+        converted->left=std::move(field);
+        auto scale=builder.literal(Type::int64,std::int64_t{1}<<(8*(3-channel)));
+        auto weighted=builder.binary("*",std::move(converted),std::move(scale),Type::int64);
+        value=builder.binary("+",std::move(value),std::move(weighted),Type::int64);
+    }
+    pack.body.statements.push_back(builder.returned(std::move(value)));
+    return builder.add(std::move(pack));
+}
+
+} // namespace abc

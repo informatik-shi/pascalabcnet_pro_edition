@@ -55,6 +55,7 @@
 #include "metrics_ari_binding.hpp"
 #include "metrics_silhouette_binding.hpp"
 #include "metrics_centroid_binding.hpp"
+#include "graph_binding.hpp"
 #include "confusion_binding.hpp"
 #include "interfaces.hpp"
 #include "ordinal_range.hpp"
@@ -423,7 +424,7 @@ public:
             do {
                 auto module = name();while(accept("."))module.text+="."+name().text;
                 if (module.text != "pabcsystem" && module.text != "pabcextensions" && module.text != "arrays" && module.text != "collections" && module.text != "system.collections.generic"
-                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "system.linq" && module.text != "sf" && module.text != "mlexceptions" && module.text != "mlutilsabc" && module.text != "linearalgebraml" && module.text != "metricsabc"
+                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "system.linq" && module.text != "sf" && module.text != "mlexceptions" && module.text != "mlutilsabc" && module.text != "linearalgebraml" && module.text != "metricsabc" && module.text != "graphwpf"
                     && module.text != "filesoperations" && module.text != "events" && module.text != "pointrect" && module.text != "school" && module.text != "system" && module.text != "system.text" && module.text != "system.numerics" && module.text != "system.data.sqltypes" && module.text != "inifile" && module.text != "oberon00system" && module.text != "sockets" && module.text != "clientserver" && module.text != "utils" && module.text != "countries")
                     throw Error("E_UNSUPPORTED", module.location, "Unit is not ported yet: '" + module.text + "'");
                 if (module.text == "collections") root.collections_imported = true;
@@ -731,6 +732,7 @@ private:
                 result->kind=name().text;
             }
             if(result->kind=="linearalgebraml" && accept(".")){result->unit="linearalgebraml";result->kind=name().text;}
+            if(result->kind=="graphwpf" && accept(".")){result->unit="graphwpf";result->kind=name().text;}
             if(result->kind=="metricsabc" && accept(".")){result->unit="metricsabc";result->kind=name().text;}
             if (result->kind=="pabcsystem" && is(".") && [&]{
                 auto probe=lexer_;
@@ -3094,6 +3096,134 @@ private:
         add_default_arguments(*result,id);
         return result;
     }
+    Type graph_color_type(SourceLocation location){
+        if(graph_color_type_)return *graph_color_type_;
+        if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+        graph_color_type_=static_cast<Type>(64+module_.types.size());
+        TypeInfo shape{"$graphwpf_color",CompoundKind::record,Type::invalid,
+            {{"a",Type::byte},{"r",Type::byte},{"g",Type::byte},{"b",Type::byte}}};
+        shape.display_name="System.Windows.Media.Color";
+        module_.types.push_back(std::move(shape));
+        return *graph_color_type_;
+    }
+
+    template<class Factory>
+    std::size_t graph_helper(std::optional<std::size_t>& slot,Factory factory,SourceLocation location){
+        if(!slot){
+            const auto first=module_.locals.size();
+            slot=factory(module_,graph_color_type(location),location);
+            for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+        }
+        return *slot;
+    }
+
+    bool graph_owner(const SyntaxExpr& syntax,std::string_view name)const{
+        if(syntax.token.text!=name)return false;
+        if(syntax.kind==SyntaxExprKind::name)return !metrics_shadowed(syntax.token);
+        return syntax.kind==SyntaxExprKind::field && syntax.left && syntax.left->kind==SyntaxExprKind::name &&
+            syntax.left->token.text=="graphwpf" && !metrics_shadowed(syntax.left->token);
+    }
+
+    std::unique_ptr<hir::Expr> graph_color_call(std::vector<std::unique_ptr<hir::Expr>> channels,SourceLocation location){
+        auto value=std::make_unique<hir::Expr>();
+        value->kind=hir::ExprKind::user_call;value->type=graph_color_type(location);value->location=location;
+        value->local=graph_helper(graph_color_factory_,add_graph_color_factory,location);
+        value->arguments=std::move(channels);
+        return value;
+    }
+
+    std::unique_ptr<hir::Expr> graph_literal(Type type,Value value,SourceLocation location){
+        auto result=std::make_unique<hir::Expr>();
+        result->kind=hir::ExprKind::literal;result->type=type;result->location=location;
+        result->value=std::move(value);
+        return result;
+    }
+
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_graph_expression(const SyntaxExpr& source){
+        if(!imported_units_.contains("graphwpf"))return {};
+        const auto location=source.token.location;
+        const auto& name=source.token.text;
+        const bool member=source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call;
+        const bool global=source.kind==SyntaxExprKind::call && !metrics_shadowed(source.token);
+        const bool qualified=member && source.left && graph_owner(*source.left,"graphwpf");
+        const auto invalid=[&]{
+            throw Error("E_TYPE",location,"Wrong GraphWPF signature","Неподходящая сигнатура GraphWPF");
+        };
+        if(member && source.left && graph_owner(*source.left,"colors")){
+            if(source.kind!=SyntaxExprKind::field)invalid();
+            const auto color=graph_named_color(name);
+            if(!color)throw Error("E_NAME",location,"Unknown GraphWPF color","Неизвестный цвет GraphWPF");
+            std::vector<std::unique_ptr<hir::Expr>> channels;
+            for(int shift:{24,16,8,0})
+                channels.push_back(graph_literal(Type::byte,static_cast<std::uint8_t>(*color>>shift),location));
+            return graph_color_call(std::move(channels),location);
+        }
+        if((global || qualified) && (name=="rgb" || name=="argb")){
+            const bool rgb=name=="rgb";
+            if(source.arguments.size()!=(rgb ? 3U : 4U) || !source.type_arguments.empty())invalid();
+            std::vector<std::unique_ptr<hir::Expr>> channels;
+            if(rgb)channels.push_back(graph_literal(Type::byte,std::uint8_t{255},location));
+            for(const auto& argument:source.arguments)
+                channels.push_back(convert(expression(*argument,Type::byte),Type::byte));
+            return graph_color_call(std::move(channels),location);
+        }
+        const auto color_word=[&](const SyntaxExpr& input){
+            auto result=std::make_unique<hir::Expr>();
+            result->kind=hir::ExprKind::user_call;result->type=Type::int64;result->location=location;
+            result->local=graph_helper(graph_color_packer_,add_graph_color_packer,location);
+            const auto color=graph_color_type(location);
+            result->arguments.push_back(convert(expression(input,color),color));
+            return result;
+        };
+        auto result=std::make_unique<hir::Expr>();
+        result->kind=hir::ExprKind::call;
+        result->location=location;
+        if(member && source.left && graph_owner(*source.left,"window")){
+            if(!source.type_arguments.empty())invalid();
+            if(name=="setsize"){
+                if(source.arguments.size()!=2)invalid();
+                for(const auto& argument:source.arguments)
+                    result->arguments.push_back(convert(expression(*argument,Type::real),Type::real));
+                bind_builtin(*result,"$graph_resize","graphwpf");
+            }else if(name=="clear"){
+                if(source.arguments.size()>1)invalid();
+                result->arguments.push_back(source.arguments.empty()
+                    ? graph_literal(Type::int64,std::int64_t{0xffffffff},location) : color_word(*source.arguments[0]));
+                bind_builtin(*result,"$graph_clear","graphwpf");
+            }else if(name=="save"){
+                if(source.arguments.size()!=1)invalid();
+                result->arguments.push_back(convert(expression(*source.arguments[0],Type::string),Type::string));
+                bind_builtin(*result,"$graph_save","graphwpf");
+            }else if(name=="close"){
+                if(!source.arguments.empty())invalid();
+                bind_builtin(*result,"$graph_close","graphwpf");
+            }else return {};
+            return result;
+        }
+        if(!global && !qualified)return {};
+        const auto shape=graph_shape(name);
+        if(!shape)return {};
+        const auto dimensions=shape->circle ? 3U : 4U;
+        if(source.arguments.size()<dimensions || source.arguments.size()>dimensions+1 ||
+            !source.type_arguments.empty())invalid();
+        for(std::size_t index=0;index<dimensions;++index)
+            result->arguments.push_back(convert(expression(*source.arguments[index],Type::real),Type::real));
+        if(shape->circle){
+            // A circle evaluates its radius once and shares it between both axes.
+            auto radius=cache_argument(std::move(result->arguments.back()));
+            const auto slot=radius->local;
+            result->arguments.back()=std::move(radius);
+            result->arguments.push_back(cached_read(slot,location));
+        }
+        result->arguments.push_back(source.arguments.size()==dimensions
+            ? graph_literal(Type::int64,shape->flags&2 ? std::int64_t{0xffffffff} : std::int64_t{0xff000000},location)
+            : color_word(*source.arguments.back()));
+        result->arguments.push_back(graph_literal(Type::integer,shape->flags,location));
+        bind_builtin(*result,shape->primitive,"graphwpf");
+        return result;
+    }
+
+
     bool metrics_shadowed(const Token& token)const{
         if(lookup(token) || routine_names_.contains(token.text) || aliases_.contains(token.text))return true;
         for(auto owner=current_owner_;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,token.text))return true;
@@ -6311,6 +6441,7 @@ private:
             if(syntax.unit=="sf")throw Error("E_TYPE",syntax.token.location,"Unknown SF type","Неизвестный тип модуля SF");
         }
         if(syntax.named && (syntax.kind=="averaging" || syntax.kind=="matrixnormalization") && (syntax.unit.empty() || syntax.unit=="metricsabc") && imported_units_.contains("metricsabc"))return metrics_enum_type(syntax.kind,syntax.token.location);
+        if(syntax.named && (syntax.kind=="color" || syntax.kind=="gcolor") && (syntax.unit.empty() || syntax.unit=="graphwpf") && imported_units_.contains("graphwpf"))return graph_color_type(syntax.token.location);
         if(syntax.named && syntax.kind=="confusionmatrix" && (syntax.unit.empty() || syntax.unit=="metricsabc") && imported_units_.contains("metricsabc"))return confusion_type(syntax.token.location);
         if (syntax.kind=="object" && syntax.named && syntax.unit.empty()) return object_type(syntax.token.location);
         if(syntax.named && syntax.kind=="vector" && (syntax.unit.empty() || syntax.unit=="linearalgebraml") && imported_units_.contains("linearalgebraml"))return vector_type(syntax.token.location);
@@ -10352,6 +10483,7 @@ private:
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> expression(const SyntaxExpr& source,Type expected=Type::invalid,unsigned parentheses_used=0) {
         // Binary trees recurse through a small frame instead of expression_impl.
         if(source.kind==SyntaxExprKind::binary && source.type_arguments.empty() && !initializer_array(expected))return bind_binary_expression(source);
+        if(auto graph=bind_graph_expression(source))return graph;
         if(auto value=bind_metrics_enum(source))return value;
         if(auto metric=bind_metrics_regression(source,expected))return metric;
         if(!initializer_array(expected))if(auto confusion=bind_confusion_cast(source))return confusion;
@@ -14804,6 +14936,16 @@ private:
         case SyntaxStmtKind::assignment:
             if(source.target->kind==SyntaxExprKind::field&&source.assignment_operator.text==":="){
                 const auto member=source.target->token.text;
+                if((member=="caption" || member=="title") && imported_units_.contains("graphwpf") &&
+                    graph_owner(*source.target->left,"window")){
+                    result.kind=hir::StmtKind::call;
+                    result.expression=std::make_unique<hir::Expr>();
+                    result.expression->kind=hir::ExprKind::call;
+                    result.expression->location=result.location;
+                    result.expression->arguments.push_back(convert(expression(*source.expression,Type::string),Type::string));
+                    bind_builtin(*result.expression,"$graph_caption","graphwpf");
+                    break;
+                }
                 if(member=="position"||member=="elementtype"){
                     auto file=expression(*source.target->left);
                     if(binary(file->type)){
@@ -15155,6 +15297,8 @@ private:
     std::map<std::string,std::size_t> metrics_regression_routines_;
     std::optional<Type> vector_type_;
     std::optional<Type> matrix_type_;
+    std::optional<Type> graph_color_type_;
+    std::optional<std::size_t> graph_color_factory_,graph_color_packer_;
     std::optional<Type> confusion_type_;
     bool confusion_binding_ready_=false;
     bool matrix_binding_ready_=false;

@@ -27,7 +27,7 @@ enum class Function {
     subrange_integer_cast, clip_short_string, get_short_string_char, set_short_string_char, resize_short_string, insert_short_string,
     read_short_string, read_short_string_from_file,
     socket_server, socket_client, socket_accept, socket_connect, socket_send, socket_receive, socket_close,
-    send_command, request_command, eval_int, eval_real, eval_boolean, eval_string, show_message,
+    send_command, request_command, eval_int, eval_real, eval_boolean, eval_string, show_message, graph_wpf,
     translate_message, slice_from, slice_to, slice_validate, slice_count, nil_sequence_source, contains_reference_types, string_slice_assignment, string_slice,
     framework_float_parse, framework_float_try_parse, sf_remin, sf_remax, array_extrema_bounds, empty_sequence, minmax_params_count,
     system_tick_count,resolve_random_seed,vector_length,vector_values_nil,vector_format_value,

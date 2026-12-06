@@ -1,0 +1,121 @@
+#include "qt_graph_host.hpp"
+#include "message_dialog.hpp"
+
+#include <QDialog>
+#include <QFileInfo>
+#include <QImageWriter>
+#include <QLabel>
+#include <QPainter>
+#include <QPixmap>
+#include <QSaveFile>
+#include <QVBoxLayout>
+#include <cmath>
+#include <iostream>
+
+namespace abc {
+namespace {
+
+constexpr int canvas_side_limit=4096;
+
+int canvas_size(double value, SourceLocation location) {
+    if(!std::isfinite(value) || value<1 || value>canvas_side_limit)
+        throw Error("E_RANGE",location,"GraphWPF canvas dimensions must be in [1,4096]",
+            "Размеры холста GraphWPF должны быть в диапазоне [1,4096]");
+    return static_cast<int>(std::lround(value));
+}
+
+QImage make_canvas(int width, int height, SourceLocation location) {
+    QImage canvas(width,height,QImage::Format_ARGB32_Premultiplied);
+    if(canvas.isNull())
+        throw Error("E_LIMIT",location,"Cannot allocate the GraphWPF canvas",
+            "Не удалось выделить память для холста GraphWPF");
+    canvas.fill(Qt::white);
+    return canvas;
+}
+
+} // namespace
+
+void QtGraphHost::ensure_image(SourceLocation location) {
+    if(image_.isNull()) image_=make_canvas(800,600,location);
+}
+
+void QtGraphHost::resize(double width, double height, SourceLocation location) {
+    const auto w=canvas_size(width,location);
+    const auto h=canvas_size(height,location);
+    if(image_.width()==w && image_.height()==h) return;
+    auto scaled=make_canvas(w,h,location);
+    if(!image_.isNull()) {
+        QPainter painter(&scaled);
+        painter.drawImage(0,0,image_);
+    }
+    image_=std::move(scaled);
+}
+
+void QtGraphHost::save(std::u16string_view path, SourceLocation location) const {
+    const auto filename=QStringView(path).toString();
+    const auto ext=QFileInfo(filename).suffix().toLower();
+    QByteArray format="png";
+    if(ext=="jpg" || ext=="bmp" || ext=="gif" || ext=="tiff") format=ext.toLatin1();
+    QSaveFile file(filename);
+    if(file.open(QIODevice::WriteOnly)) {
+        QImageWriter writer(&file,format);
+        if(writer.write(image_) && file.commit()) return;
+    }
+    throw Error("E_IO",location,"Cannot save the GraphWPF image",
+        "Не удалось сохранить изображение GraphWPF");
+}
+
+void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
+    using Kind=GraphCommand::Kind;
+    switch(command.kind){
+    case Kind::resize: resize(command.x,command.y,location); return;
+    case Kind::caption: ensure_image(location); title_=QStringView(command.text).toString(); return;
+    case Kind::close: closed_=true; return;
+    default: break;
+    }
+    ensure_image(location);
+    if(command.kind==Kind::save) {save(command.text,location);return;}
+    if(command.kind==Kind::clear) {image_.fill(QColor::fromRgba(command.argb));return;}
+
+    const auto color=QColor::fromRgba(command.argb);
+    QPainter painter(&image_);
+    painter.setRenderHint(QPainter::Antialiasing);
+    if(command.stroke) {
+        QPen pen(command.fill ? QColor(Qt::black) : color,1);
+        pen.setCapStyle(Qt::FlatCap);
+        pen.setJoinStyle(Qt::RoundJoin);
+        painter.setPen(pen);
+    } else {
+        painter.setPen(Qt::NoPen);
+    }
+    painter.setBrush(command.fill ? QBrush(color) : QBrush(Qt::NoBrush));
+    switch(command.kind){
+    case Kind::line:
+        painter.drawLine(QPointF(command.x,command.y),QPointF(command.a,command.b));
+        break;
+    case Kind::rectangle:
+        painter.drawRect(QRectF(command.x,command.y,command.a,command.b));
+        break;
+    case Kind::ellipse:
+        painter.drawEllipse(QPointF(command.x,command.y),command.a,command.b);
+        break;
+    default:
+        throw Error("E_UI",location,"Unknown GraphWPF operation","Неизвестная операция GraphWPF");
+    }
+}
+
+void QtGraphHost::show() {
+    if(closed_ || image_.isNull()) return;
+    ensure_qt_application({},"GraphWPF");
+    std::cout.flush();
+    QDialog window;
+    window.setWindowTitle(title_);
+    auto* layout=new QVBoxLayout(&window);
+    layout->setContentsMargins(0,0,0,0);
+    auto* canvas=new QLabel(&window);
+    canvas->setPixmap(QPixmap::fromImage(image_));
+    layout->addWidget(canvas);
+    window.exec();
+}
+
+} // namespace abc

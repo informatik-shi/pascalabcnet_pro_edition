@@ -130,6 +130,8 @@ add_library(abc_core
     src/metrics_ari_binding.cpp
     src/metrics_silhouette_binding.cpp
     src/metrics_centroid_binding.cpp
+    src/graph_binding.cpp
+    src/graph_runtime.cpp
     src/collection_operations.cpp
     src/matrix_construction.cpp
     src/list_operations.cpp
@@ -503,6 +505,12 @@ if(BUILD_TESTING)
         target_compile_options(abc_metrics_silhouette_tests PRIVATE /utf-8)
     endif()
     add_test(NAME metrics_silhouette COMMAND abc_metrics_silhouette_tests)
+    add_executable(abc_graph_wpf_tests tests/graph_wpf_tests.cpp)
+    target_link_libraries(abc_graph_wpf_tests PRIVATE abc_core)
+    if(MSVC)
+        target_compile_options(abc_graph_wpf_tests PRIVATE /utf-8)
+    endif()
+    add_test(NAME graph_wpf_commands COMMAND abc_graph_wpf_tests)
     add_executable(abc_class_property_text_tests tests/class_property_text_tests.cpp)
     target_link_libraries(abc_class_property_text_tests PRIVATE abc_core)
     if(MSVC)
@@ -1901,7 +1909,7 @@ install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../doc/license.txt" DESTINATION licen
 
 if(ABC_BUILD_IDE)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets)
-    qt_add_executable(abc-qt src/main.cpp src/runtime_log.cpp src/ide/message_dialog.cpp src/ide/theme.cpp)
+    qt_add_executable(abc-qt src/main.cpp src/runtime_log.cpp src/ide/message_dialog.cpp src/ide/qt_graph_host.cpp src/ide/theme.cpp)
     target_compile_definitions(abc-qt PRIVATE ABC_QT_MESSAGE_HOST)
     target_compile_definitions(abc-qt PRIVATE ABC_NATIVE_BUILD_ID="${ABC_BUILD_REVISION}")
     target_link_libraries(abc-qt PRIVATE abc_core Qt6::Widgets)
@@ -1953,6 +1961,12 @@ if(ABC_BUILD_IDE)
         add_test(NAME qt_editor COMMAND abc-ide --smoke-test -platform offscreen)
         add_test(NAME qt_runtime_error COMMAND abc-ide --smoke-runtime-error -platform offscreen)
         add_test(NAME qt_type_properties COMMAND abc-ide --smoke-type-properties -platform offscreen)
+        add_executable(abc_graph_wpf_qt_tests tests/graph_wpf_qt_tests.cpp)
+        target_link_libraries(abc_graph_wpf_qt_tests PRIVATE Qt6::Gui)
+        add_dependencies(abc_graph_wpf_qt_tests abc-qt)
+        add_test(NAME qt_graph_wpf_image COMMAND abc_graph_wpf_qt_tests
+            $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph-wpf-image.pas")
+        set_tests_properties(qt_graph_wpf_image PROPERTIES TIMEOUT 20)
         add_executable(abc_qt_message_tests tests/qt_message_tests.cpp src/ide/message_dialog.cpp src/ide/theme.cpp)
         target_link_libraries(abc_qt_message_tests PRIVATE abc_core Qt6::Widgets)
         if(MSVC)

@@ -637,6 +637,8 @@ bool static_field_storage(const Program&,std::size_t);
 Program compile(std::string_view source, std::string_view module_name = "Program");
 void verify(const Program& program);
 
+struct GraphCommand;
+
 struct ExecutionOptions {
     std::uint64_t instruction_limit = 10'000'000;
     std::size_t output_limit = 1'048'576;
@@ -649,6 +651,7 @@ struct ExecutionOptions {
     std::uint64_t cleanup_instruction_limit = 10'000;
     std::size_t cleanup_allocation_limit = 4096;
     std::function<void(std::u16string_view,std::u16string_view,SourceLocation)> show_message;
+    std::function<void(const GraphCommand&,SourceLocation)> graph;
 };
 
 // Returns the native program exit code; Halt stops this execution, not the host.
