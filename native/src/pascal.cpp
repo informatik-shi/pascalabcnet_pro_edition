@@ -219,7 +219,7 @@ public:
             || (symbol == ">" && peek() == '=') || (symbol=="." && peek()=='.') || (symbol == "-" && peek() == '>')
             || (symbol=="*" && peek()=='*')
             || ((symbol=="+" || symbol=="-" || symbol=="*" || symbol=="/") && peek()=='=')) symbol += take();
-        if (std::string_view(";:,.()[]+-*/=<>?^ ").find(symbol.front()) == std::string_view::npos)
+        if (std::string_view(";:,.()[]+-*/=<>?^| ").find(symbol.front()) == std::string_view::npos)
             throw Error("E_SYNTAX", start, "Unsupported character in source");
         return {TokenKind::symbol, std::move(symbol), start};
     }
@@ -285,7 +285,7 @@ private:
     SourceLocation position_;
 };
 
-enum class SyntaxExprKind { literal, literal_group, initialized_default, name, unary, binary, call, index, field, member_call, construction, formatted, tuple, unpack_item, typed_default, type_literal, value_call, lambda, conditional, set_literal, type_reference };
+enum class SyntaxExprKind { literal, literal_group, initialized_default, name, unary, binary, call, index, field, member_call, construction, formatted, tuple, unpack_item, typed_default, type_literal, value_call, lambda, conditional, set_literal, type_reference, array_literal };
 struct SyntaxRoutine;
 struct SyntaxProperty;
 struct SyntaxExpr;
@@ -1226,8 +1226,9 @@ private:
                 result.assignment_operator=consume();
                 result.kind=SyntaxStmtKind::assignment; result.target=std::move(target); result.expression=expression();
             } else {
+                const bool constructor=target->kind==SyntaxExprKind::construction && !target->array_construction;
                 if (target->kind!=SyntaxExprKind::call && target->kind!=SyntaxExprKind::member_call && target->kind!=SyntaxExprKind::value_call
-                    && target->kind!=SyntaxExprKind::field && target->kind!=SyntaxExprKind::name)
+                    && target->kind!=SyntaxExprKind::field && target->kind!=SyntaxExprKind::name && !constructor)
                     throw Error("E_TYPE",result.token.location,"Expression statement requires a call");
                 result.kind=SyntaxStmtKind::call; result.expression=std::move(target);
             }
@@ -1456,6 +1457,19 @@ private:
             return postfix(lambda_body(lambda_head(token,function,!function)));
         }
         if(is("["))return set_literal();
+        if(is("|")){
+            auto result=make_expression(SyntaxExprKind::array_literal,consume());
+            if(is("|"))fail("Array literal requires an element");
+            do {
+                if(result->arguments.size()>=4096)fail("Array literal element limit exceeded");
+                auto element=expression();
+                result->depth=std::max(result->depth,element->depth+1);
+                if(result->depth>256)fail("Array literal nesting limit exceeded");
+                result->arguments.push_back(std::move(element));
+            }while(accept(","));
+            expect("|");
+            return postfix(std::move(result));
+        }
         if(is("("))return parenthesized_expression();
         if (current_.kind==TokenKind::text || current_.kind==TokenKind::character_code) {
             auto result=make_expression(SyntaxExprKind::literal,consume());
@@ -1711,6 +1725,7 @@ public:
         }
         source_signatures_ready_=true;
         if(plot_chart_types_[0])prepare_plot_chart_binding({});
+        if(plot_grid_type_)prepare_plot_grid_binding({});
         if(graph_object_type_)prepare_graph_object_binding({});
         if(vector_type_)prepare_vector_binding({});
         if(matrix_type_)prepare_matrix_binding({});
@@ -3146,6 +3161,35 @@ private:
             module_.types.push_back(std::move(shape));
         }
         return *plot_rect_type_;
+    }
+
+    Type plot_grid_type(SourceLocation location){
+        if(!plot_grid_type_){
+            if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+            plot_grid_type_=static_cast<Type>(64+module_.types.size());
+            TypeInfo shape{"$plot_grid",CompoundKind::object_class,Type::invalid,
+                {{"$id",Type::int64,false,MemberAccess::private_member}}};
+            shape.display_name="Controls.GridWPF";
+            module_.types.push_back(std::move(shape));
+        }
+        prepare_plot_grid_binding(location);
+        return *plot_grid_type_;
+    }
+
+    void prepare_plot_grid_binding(SourceLocation location){
+        if(!source_signatures_ready_ || plot_grid_binding_ready_)return;
+        const auto grid=*plot_grid_type_;
+        const auto first=module_.locals.size();
+        auto binding=make_plot_grid_binding(module_,grid,location);
+        class_constructors_[grid]=binding.constructors.front();
+        class_constructor_overloads_[grid]=std::move(binding.constructors);
+        for(auto& property:binding.properties){
+            class_properties_[grid][property.name]={
+                property.type,property.getter,property.setter,property.indices,property.default_indexer};
+            module_.instance_properties.push_back(std::move(property));
+        }
+        for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+        plot_grid_binding_ready_=true;
     }
 
     enum class PlotClass { base,line,marker,series };
@@ -7210,6 +7254,7 @@ private:
             if(syntax.kind=="linegraphwpf")return plot_chart_type(PlotClass::line,syntax.token.location);
             if(syntax.kind=="markergraphwpf")return plot_chart_type(PlotClass::marker,syntax.token.location);
             if(syntax.kind=="chartgr")return plot_chart_type(PlotClass::series,syntax.token.location);
+            if(syntax.kind=="gridwpf")return plot_grid_type(syntax.token.location);
             if(syntax.kind=="markertype" || syntax.kind=="markertyp")return plot_marker_type(syntax.token.location);
             if(syntax.kind=="grect")return plot_rect_type(syntax.token.location);
         }
@@ -11503,6 +11548,10 @@ private:
             }
             result->kind=hir::ExprKind::literal; result->type=Type::string; result->value=std::move(text); break;
         }
+        case SyntaxExprKind::array_literal:
+            for(const auto& item:source.arguments)result->arguments.push_back(expression(*item));
+            bind_array_literal(*result);
+            break;
         case SyntaxExprKind::literal:
             if (source.token.kind==TokenKind::name && source.token.text=="nil") { result->kind=hir::ExprKind::null_literal; result->type=Type::nil; break; }
             result->kind = hir::ExprKind::literal;
@@ -16120,9 +16169,9 @@ private:
     std::array<std::optional<std::size_t>,4> graph_solid_factories_{};
     std::optional<std::size_t> graph_color_factory_,graph_color_packer_,graph_point_factory_;
     std::array<std::optional<Type>,4> plot_chart_types_;
-    std::optional<Type> plot_rect_type_,plot_marker_type_;
+    std::optional<Type> plot_rect_type_,plot_marker_type_,plot_grid_type_;
     std::optional<std::size_t> plot_rect_factory_;
-    bool plot_chart_binding_ready_=false;
+    bool plot_chart_binding_ready_=false,plot_grid_binding_ready_=false;
     std::optional<Type> confusion_type_;
     bool confusion_binding_ready_=false;
     bool matrix_binding_ready_=false;

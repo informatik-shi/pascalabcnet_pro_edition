@@ -55,6 +55,48 @@ std::size_t add_plot_rect_factory(hir::Module& module,Type rectangle,SourceLocat
         {{Type::real,"x"},{Type::real,"y"},{Type::real,"width"},{Type::real,"height"}},"plotwpf");
 }
 
+PlotGridBinding make_plot_grid_binding(hir::Module& module,Type owner,SourceLocation at){
+    if(module.routines.size()+10>256 || module.locals.size()+22>4096)
+        throw Error("E_LIMIT",at,"PlotWPF grid member limit exceeded");
+    NativeClassBuilder builder{module,at,owner,Type::int64,Type::invalid,0,0};
+    builder.prefix="plotwpf.grid";
+    PlotGridBinding result;
+    const std::string_view names[]{"rows","columns","internalmargin"};
+    constexpr int defaults[]{1,1,5};
+    for(std::size_t count=0;count<=3;++count){
+        std::vector<std::pair<Type,std::string>> parameters;
+        for(std::size_t n=0;n<count;++n)parameters.emplace_back(Type::integer,names[n]);
+        auto routine=builder.routine("create",Type::unit,std::move(parameters));
+        routine.signature.constructor=true;
+        std::vector<NativeExpr> args;
+        for(std::size_t n=0;n<3;++n)
+            args.push_back(n<count ? builder.read(routine.signature.parameters[n+1].local) : builder.integer(defaults[n]));
+        routine.body.statements.push_back(builder.assign(builder.data(routine.signature.parameters[0].local),
+            builder.builtin("$plot_grid_create",std::move(args))));
+        result.constructors.push_back(builder.add(std::move(routine)));
+    }
+
+    const auto property=[&](std::string name,std::string display,Type type,
+        std::string_view read_builtin,std::string_view write_builtin){
+        auto getter=builder.routine(name+".get",type,{});
+        std::vector<NativeExpr> args;
+        args.push_back(builder.data(getter.signature.parameters[0].local));
+        getter.body.statements.push_back(builder.returned(builder.builtin(read_builtin,std::move(args))));
+        const auto read=builder.add(std::move(getter));
+        auto setter=builder.routine(name+".set",Type::unit,{{type,"value"}});
+        std::vector<NativeExpr> update;
+        update.push_back(builder.data(setter.signature.parameters[0].local));
+        update.push_back(builder.read(setter.signature.parameters[1].local));
+        setter.body.statements.push_back(builder.call(builder.builtin(write_builtin,std::move(update))));
+        const auto write=builder.add(std::move(setter));
+        result.properties.push_back({owner,std::move(name),type,read,write,{},MemberAccess::public_member,false,std::move(display)});
+    };
+    property("rows","Rows",Type::integer,"$plot_grid_rows","$plot_grid_set_rows");
+    property("columns","Columns",Type::integer,"$plot_grid_columns","$plot_grid_set_columns");
+    property("internalmargin","InternalMargin",Type::real,"$plot_grid_margin","$plot_grid_set_margin");
+    return result;
+}
+
 PlotChartBinding make_plot_chart_binding(hir::Module& module,const PlotLibraryTypes& types,
     std::size_t pack_color,SourceLocation at){
     const auto [owner,line,marker,series,rectangle,color,marker_type,reals,real_array,function]=types;

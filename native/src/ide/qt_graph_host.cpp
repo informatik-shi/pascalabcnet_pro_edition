@@ -71,12 +71,10 @@ const QImage& QtGraphHost::load_image(std::u16string_view path,SourceLocation lo
 }
 
 QImage QtGraphHost::rendered_canvas() const {
-    if(!plots_.empty()){
+    if(!plot_root_.empty()){
         QImage result=image_;
         QPainter painter(&result);
-        const auto row_height=static_cast<double>(image_.height())/plots_.size();
-        for(std::size_t row=0;row<plots_.size();++row)
-            draw_plot_chart(painter,QRectF(0,row*row_height,image_.width(),row_height),plots_[row]);
+        draw_plot_layout(painter,QRectF(0,0,image_.width(),image_.height()),plots_,plot_grids_,plot_root_);
         painter.end();
         return result;
     }
@@ -187,7 +185,28 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
         chart.series.push_back({{command.vertices.begin(),command.vertices.end()},command.argb,command.width,
             command.marker,command.marker_size});
         plots_.push_back(std::move(chart));
+        try {
+            auto& target=command.plot_grid ? plot_grids_.at(*command.plot_grid).cells : plot_root_;
+            target.push_back({command.chart_index,false,command.grid_margin});
+        }catch(...) { plots_.pop_back(); throw; }
         if(title_==QStringLiteral("Графика WPF"))title_=QStringLiteral("PlotWPF");
+        return;
+    }
+    case Kind::plot_grid_create:{
+        ensure_image(location);
+        const auto index=plot_grids_.size();
+        plot_grids_.push_back({command.grid_rows,command.grid_columns,{}});
+        try {
+            auto& target=command.plot_grid ? plot_grids_.at(*command.plot_grid).cells : plot_root_;
+            target.push_back({index,true,0});
+        }catch(...) { plot_grids_.pop_back(); throw; }
+        if(title_==QStringLiteral("Графика WPF"))title_=QStringLiteral("PlotWPF");
+        return;
+    }
+    case Kind::plot_grid_resize:{
+        auto& grid=plot_grids_.at(command.plot_grid.value());
+        grid.rows=command.grid_rows;
+        grid.columns=command.grid_columns;
         return;
     }
     case Kind::plot_line:

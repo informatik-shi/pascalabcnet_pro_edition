@@ -30,6 +30,8 @@ private:
     QHash<QString,QImage> bitmaps_;
     std::vector<GraphSolid3D> solids_;
     std::vector<PlotChart> plots_;
+    std::vector<PlotGrid> plot_grids_;
+    std::vector<PlotCell> plot_root_;
     GraphCamera camera_;
     std::uint32_t background_3d_=0xffffffff;
     bool scene_active_=false;

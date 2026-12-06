@@ -147,6 +147,13 @@ std::span<const Signature> signatures() {
         add("$plot_set_color",{Type::int64,Type::integer,Type::int64},Type::unit,Function::graph_wpf,"plotwpf");
         add("$plot_set_thickness",{Type::int64,Type::integer,Type::real},Type::unit,Function::graph_wpf,"plotwpf");
         add("$plot_set_marker",{Type::int64,Type::integer,Type::integer},Type::unit,Function::graph_wpf,"plotwpf");
+        add("$plot_grid_create",{Type::integer,Type::integer,Type::integer},Type::int64,Function::graph_wpf,"plotwpf");
+        add("$plot_grid_rows",{Type::int64},Type::integer,Function::graph_wpf,"plotwpf");
+        add("$plot_grid_columns",{Type::int64},Type::integer,Function::graph_wpf,"plotwpf");
+        add("$plot_grid_margin",{Type::int64},Type::real,Function::graph_wpf,"plotwpf");
+        add("$plot_grid_set_rows",{Type::int64,Type::integer},Type::unit,Function::graph_wpf,"plotwpf");
+        add("$plot_grid_set_columns",{Type::int64,Type::integer},Type::unit,Function::graph_wpf,"plotwpf");
+        add("$plot_grid_set_margin",{Type::int64,Type::real},Type::unit,Function::graph_wpf,"plotwpf");
         add("$turtle_init",{},Type::unit,Function::graph_wpf,"turtlewpf");
         for(const auto& command:turtle_calls){
             if(!command.builtin.starts_with("$turtle_") || command.name=="turnright")continue;

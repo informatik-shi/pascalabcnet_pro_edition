@@ -280,6 +280,38 @@ bool plot_wpf_series_images(const QTemporaryDir& directory,const QByteArray& out
     return match;
 }
 
+bool plot_wpf_grid_image(const QTemporaryDir& directory,const QByteArray& output){
+    if(output!="2|2|8\n"){
+        std::cerr<<"PlotWPF grid properties differ\n"<<output.constData();
+        return false;
+    }
+    const QImage image(directory.filePath("plot-grid.png"));
+    if(image.size()!=QSize(640,480)){
+        std::cerr<<"PlotWPF grid image has incorrect dimensions\n";
+        return false;
+    }
+    const QColor colors[]{Qt::red,Qt::blue,QColor(0,128,0),QColor(128,0,128)};
+    int colored_pixels[4]{};
+    for(int y=0;y<image.height();++y){
+        for(int x=0;x<image.width();++x){
+            const auto quadrant=(y/240)*2+x/320;
+            const auto color=image.pixelColor(x,y);
+            for(int index=0;index<4;++index){
+                if(color!=colors[index])continue;
+                if(index!=quadrant){
+                    std::cerr<<"PlotWPF drew a series outside its grid cell\n";
+                    return false;
+                }
+                ++colored_pixels[index];
+            }
+        }
+    }
+    const bool match=colored_pixels[0]>35 && colored_pixels[1]>35 &&
+        colored_pixels[2]>35 && colored_pixels[3]>35 && image.pixelColor(320,240)==QColor(Qt::white);
+    if(!match)std::cerr<<"PlotWPF grid has incorrect plot positions or margins\n";
+    return match;
+}
+
 int main(int argc,char** argv){
     QCoreApplication app(argc,argv);
     const auto args=app.arguments();
@@ -295,8 +327,9 @@ int main(int argc,char** argv){
     const bool plot=args.size()==4 && args[3]=="plot";
     const bool markers=args.size()==4 && args[3]=="markers";
     const bool plot_series=args.size()==4 && args[3]=="plot-series";
+    const bool plot_grid=args.size()==4 && args[3]=="plot-grid";
     if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d && !object3d &&
-        !plot && !markers && !plot_series)
+        !plot && !markers && !plot_series && !plot_grid)
         return 1;
     QTemporaryDir directory;
     if(!directory.isValid())return 1;
@@ -331,6 +364,8 @@ int main(int argc,char** argv){
         return plot_wpf_markers(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(plot_series)
         return plot_wpf_series_images(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
+    if(plot_grid)
+        return plot_wpf_grid_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(graph3d)
         return graph3d_image(directory,args[3],runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     const QImage image(directory.filePath("graph-wpf.png"));

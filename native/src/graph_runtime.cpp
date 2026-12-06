@@ -288,6 +288,52 @@ static Value plot_attributes(std::string_view name,std::span<const Value> argume
     return std::int32_t{0};
 }
 
+static Value plot_grid(std::string_view name,std::span<const Value> arguments,const ExecutionOptions& options,
+    GraphState& state,SourceLocation location){
+    using Kind=GraphCommand::Kind;
+    if(name=="$plot_grid_create"){
+        const auto rows=std::get<std::int32_t>(arguments[0]),columns=std::get<std::int32_t>(arguments[1]);
+        const auto margin=std::get<std::int32_t>(arguments[2]);
+        if(rows<0 || columns<0)
+            throw Error("E_RANGE",location,"PlotWPF grid dimensions must be nonnegative",
+                "Число строк и столбцов сетки PlotWPF должно быть неотрицательным");
+        GraphCommand command{Kind::plot_grid_create};
+        command.plot_grid=state.active_plot_grid;
+        command.grid_rows=rows;
+        command.grid_columns=columns;
+        state.plot_grids.push_back({rows,columns,static_cast<double>(margin)});
+        try { options.graph(command,location); }
+        catch(...) { state.plot_grids.pop_back(); throw; }
+        state.active_plot_grid=state.plot_grids.size()-1;
+        return static_cast<std::int64_t>(state.plot_grids.size());
+    }
+
+    const auto id=std::get<std::int64_t>(arguments[0]);
+    if(id<=0 || static_cast<std::uint64_t>(id)>state.plot_grids.size())
+        throw Error("E_RANGE",location,"Invalid PlotWPF grid","Недопустимая сетка PlotWPF");
+    const auto index=static_cast<std::size_t>(id-1);
+    auto& grid=state.plot_grids[index];
+    if(name=="$plot_grid_rows")return grid.rows;
+    if(name=="$plot_grid_columns")return grid.columns;
+    if(name=="$plot_grid_margin")return grid.margin;
+    if(name=="$plot_grid_set_margin"){
+        grid.margin=finite_coordinate(std::get<double>(arguments[1]),location);
+        return std::int32_t{0};
+    }
+    const auto count=std::get<std::int32_t>(arguments[1]);
+    if(count<=0)return std::int32_t{0};
+    GraphCommand command{Kind::plot_grid_resize};
+    command.plot_grid=index;
+    const auto rows=name=="$plot_grid_set_rows" ? count : grid.rows;
+    const auto columns=name=="$plot_grid_set_columns" ? count : grid.columns;
+    command.grid_rows=rows;
+    command.grid_columns=columns;
+    options.graph(command,location);
+    grid.rows=rows;
+    grid.columns=columns;
+    return std::int32_t{0};
+}
+
 Value invoke_graph_command(std::string_view name,std::span<const Value> arguments,
     const ExecutionOptions& options,GraphState& state,SourceLocation location){
     if(name=="$graph_color_channel"){
@@ -311,6 +357,7 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
     if(name.starts_with("$graph3d_"))return invoke_graph_scene(name,arguments,options,state,location);
     require_graph_host(options,location);
 
+    if(name.starts_with("$plot_grid_"))return plot_grid(name,arguments,options,state,location);
     if(name.starts_with("$plot_"))return plot_attributes(name,arguments,options,state,location);
 
     if(name.starts_with("$turtle_")){
@@ -490,6 +537,10 @@ Value invoke_plot_series(Values& values,std::span<const Value> arguments,const E
     command.chart_index=creating ? state.plots.size() : plot_index(id,state,location);
     if(changing)command.series_index=plot_series_index(arguments[3],state.plots[command.chart_index].size(),location);
     else command.argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[3]));
+    if(creating && state.active_plot_grid){
+        command.plot_grid=state.active_plot_grid;
+        command.grid_margin=state.plot_grids[*command.plot_grid].margin;
+    }
     command.width=1.4;
     if(markers){
         const auto size=finite_coordinate(std::get<double>(arguments[5]),location);

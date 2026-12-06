@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -42,7 +43,8 @@ enum class GraphMarker { none, circle, box, triangle, diamond, cross };
 struct GraphCommand {
     enum class Kind { line, rectangle, ellipse, clear, resize, caption, save, close, turtle, arc, sector, polyline, polygon, image,
         camera_3d, background_3d, box_3d, ellipsoid_3d, hide_guides_3d, save_3d, update_solid_3d,
-        plot_create, plot_title, plot_range, plot_line, plot_markers, plot_change, plot_color, plot_thickness, plot_marker };
+        plot_create, plot_title, plot_range, plot_line, plot_markers, plot_change, plot_color, plot_thickness, plot_marker,
+        plot_grid_create, plot_grid_resize };
     Kind kind;
     double x=0, y=0, a=0, b=0;
     std::uint32_t argb=0xff000000;
@@ -65,6 +67,9 @@ struct GraphCommand {
     GraphMarker marker=GraphMarker::none;
     double marker_size=0;
     std::size_t series_index=0;
+    std::optional<std::size_t> plot_grid;
+    int grid_rows=1,grid_columns=1;
+    double grid_margin=0;
 };
 
 } // namespace abc

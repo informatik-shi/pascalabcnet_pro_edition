@@ -325,13 +325,49 @@ bool rejects_invalid_plot_series(){
     return false;
 }
 
+bool plot_wpf_grid_commands(){
+    const auto program=abc::compile(R"(
+uses PlotWPF;
+begin
+  var grid:=new GridWPF(2,2,7);
+  grid.Rows:=3;
+  grid.Rows:=0;
+  grid.InternalMargin:=6.5;
+  new LineGraphWPF(|1.0,2|,|2.0,3|);
+  var child:=new GridWPF(1,2);
+  new LineGraphWPF(Arr(1.0),Arr(2.0));
+  Writeln(grid.Rows,'|',grid.Columns,'|',grid.InternalMargin,'|',child.InternalMargin);
+end.
+)");
+    using Kind=abc::GraphCommand::Kind;
+    std::vector<abc::GraphCommand> operations;
+    abc::ExecutionOptions options;
+    options.graph=[&](const abc::GraphCommand& command,abc::SourceLocation){
+        operations.push_back(command);
+        operations.back().vertices={};
+    };
+    std::istringstream input;
+    std::ostringstream output;
+    if(abc::execute(program,input,output,options)!=0 || output.str()!="3|2|6.5|5\n" || operations.size()!=5)return false;
+    const auto& parent=operations[0];
+    const auto& resize=operations[1];
+    const auto& first=operations[2];
+    const auto& grid=operations[3];
+    const auto& second=operations[4];
+    return parent.kind==Kind::plot_grid_create && !parent.plot_grid && parent.grid_rows==2 &&
+        parent.grid_columns==2 && resize.kind==Kind::plot_grid_resize && resize.plot_grid==0 &&
+        resize.grid_rows==3 && first.kind==Kind::plot_create && first.plot_grid==0 && first.grid_margin==6.5 &&
+        grid.kind==Kind::plot_grid_create && grid.plot_grid==0 && grid.grid_columns==2 &&
+        second.kind==Kind::plot_create && second.plot_grid==1 && second.grid_margin==5;
+}
+
 } // namespace
 
 int main(){
     try {
         if(run_graph() && reset_turtle_state() && reset_window_state() && graph3d_scene_commands()
             && plot_wpf_series() && plot_wpf_series_updates() && reports_missing_host() && rejects_invalid_paths()
-            && rejects_invalid_plot_series())return 0;
+            && rejects_invalid_plot_series() && plot_wpf_grid_commands())return 0;
         std::cerr<<"GraphWPF command, color or diagnostic differs\n";
     } catch(const abc::Error& e){
         std::cerr<<abc::format_diagnostic(e,"GraphWPF fixture");

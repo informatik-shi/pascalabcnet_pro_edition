@@ -24,6 +24,19 @@ struct PlotChart {
     std::vector<PlotSeries> series;
 };
 
-void draw_plot_chart(QPainter& painter,const QRectF& area,const PlotChart& chart);
+struct PlotCell {
+    std::size_t index=0;
+    bool grid=false;
+    double margin=0;
+};
+
+struct PlotGrid {
+    int rows=1,columns=1;
+    std::vector<PlotCell> cells;
+};
+
+void draw_plot_chart(QPainter& painter,const QRectF& area,const PlotChart& chart,bool compact=false);
+void draw_plot_layout(QPainter&,const QRectF&,std::span<const PlotChart>,
+    std::span<const PlotGrid>,std::span<const PlotCell>);
 
 } // namespace abc

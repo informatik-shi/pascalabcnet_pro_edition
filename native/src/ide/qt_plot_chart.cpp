@@ -97,7 +97,7 @@ void draw_marker(QPainter& painter,const PlotSeries& series,QPointF center,QColo
 
 } // namespace
 
-void draw_plot_chart(QPainter& painter,const QRectF& area,const PlotChart& chart){
+void draw_plot_chart(QPainter& painter,const QRectF& area,const PlotChart& chart,bool compact){
     painter.save();
     painter.setClipRect(area);
     painter.fillRect(area,Qt::white);
@@ -106,12 +106,12 @@ void draw_plot_chart(QPainter& painter,const QRectF& area,const PlotChart& chart
     painter.setFont(label_font);
     const auto range=plot_range(chart);
     const bool titled=!chart.title.isEmpty();
-    const auto y_step=tick_step(range.height(),area.height(),70);
+    const auto y_step=tick_step(range.height(),area.height(),compact ? 44 : 70);
     const auto y_values=ticks(range.top(),range.bottom(),y_step);
-    qreal left_margin=18;
+    qreal left_margin=compact ? 27 : 18;
     const QFontMetricsF metrics(label_font);
     for(const auto value:y_values)left_margin=std::max(left_margin,metrics.horizontalAdvance(axis_label(value))+10);
-    const auto plot=area.adjusted(left_margin,titled ? 23 : 8,-2,-27);
+    const auto plot=area.adjusted(left_margin,titled ? 23 : 8,-2,compact ? -28 : -27);
     if(plot.width()<=0 || plot.height()<=0){
         painter.restore();
         return;
@@ -120,7 +120,7 @@ void draw_plot_chart(QPainter& painter,const QRectF& area,const PlotChart& chart
     for(const auto& series:chart.series)padding=std::max(padding,series.marker_size/2);
     padding=std::min(padding,std::min(plot.width(),plot.height())/4);
     const auto area_for_values=plot.adjusted(padding,padding,-padding,-padding);
-    const auto x_step=tick_step(range.width(),area_for_values.width(),85);
+    const auto x_step=tick_step(range.width(),area_for_values.width(),compact ? 24 : 85);
     const auto x_values=ticks(range.left(),range.right(),x_step);
     const auto x_at=[&](double value){
         return area_for_values.left()+area_for_values.width()*((value-range.left())/range.width());
@@ -142,7 +142,10 @@ void draw_plot_chart(QPainter& painter,const QRectF& area,const PlotChart& chart
     for(const auto value:x_values){
         const auto x=x_at(value);
         painter.drawLine(QPointF(x,plot.bottom()),QPointF(x,plot.bottom()+9));
-        painter.drawText(QRectF(x-24,plot.bottom()+9,48,17),Qt::AlignHCenter|Qt::AlignVCenter,axis_label(value));
+        const auto label=axis_label(value);
+        const auto width=std::min(area.width(),metrics.horizontalAdvance(label)+2);
+        const auto left=std::clamp(x-width/2,area.left(),area.right()-width);
+        painter.drawText(QRectF(left,plot.bottom()+9,width,17),Qt::AlignHCenter|Qt::AlignVCenter,label);
     }
     for(const auto value:y_values){
         const auto y=y_at(value);
@@ -177,6 +180,43 @@ void draw_plot_chart(QPainter& painter,const QRectF& area,const PlotChart& chart
         painter.drawPath(path);
     }
     painter.restore();
+}
+
+void draw_plot_layout(QPainter& painter,const QRectF& area,std::span<const PlotChart> charts,
+    std::span<const PlotGrid> grids,std::span<const PlotCell> root){
+    struct CellArea {
+        PlotCell cell;
+        QRectF area;
+    };
+    std::vector<CellArea> pending;
+    const auto push_cells=[&](const QRectF& region,std::span<const PlotCell> cells,std::size_t rows,std::size_t columns){
+        if(cells.empty() || region.isEmpty())return;
+        if(!rows && !columns)rows=columns=static_cast<std::size_t>(std::ceil(std::sqrt(static_cast<double>(cells.size()))));
+        if(!rows)rows=(cells.size()-1)/columns+1;
+        if(!columns)columns=(cells.size()-1)/rows+1;
+        const auto width=region.width()/columns,height=region.height()/rows;
+        for(auto n=cells.size();n>0;--n){
+            const auto row=(n-1)/columns,column=(n-1)%columns;
+            if(row>=rows)continue;
+            const auto& cell=cells[n-1];
+            const auto margin=cell.margin;
+            const QRectF slot(region.x()+width*column,region.y()+height*row,width,height);
+            const auto content=slot.adjusted(margin,margin,-margin,-margin).intersected(region);
+            if(!content.isEmpty())pending.push_back({cell,content});
+        }
+    };
+    push_cells(area,root,root.size(),1);
+    while(!pending.empty()){
+        auto item=pending.back();
+        pending.pop_back();
+        if(item.cell.grid){
+            const auto& grid=grids[item.cell.index];
+            push_cells(item.area,grid.cells,grid.rows,grid.columns);
+        }else{
+            const bool compact=item.area.width()<area.width()*0.8 || item.area.height()<area.height()*0.8;
+            draw_plot_chart(painter,item.area,charts[item.cell.index],compact);
+        }
+    }
 }
 
 } // namespace abc

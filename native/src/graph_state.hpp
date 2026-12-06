@@ -20,6 +20,11 @@ struct PlotSeriesState {
     GraphMarker marker=GraphMarker::none;
 };
 
+struct PlotGridState {
+    std::int32_t rows=1,columns=1;
+    double margin=5;
+};
+
 // Each Pascal execution owns its pen position and drawing style.
 struct GraphState {
     double x=0;
@@ -36,6 +41,8 @@ struct GraphState {
     std::uint32_t background_3d=0xffffffff;
     std::vector<GraphSolid3D> solids;
     std::vector<std::vector<PlotSeriesState>> plots;
+    std::vector<PlotGridState> plot_grids;
+    std::optional<std::size_t> active_plot_grid;
 };
 
 } // namespace abc

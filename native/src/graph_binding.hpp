@@ -65,6 +65,11 @@ struct PlotLibraryTypes {
 };
 PlotChartBinding make_plot_chart_binding(hir::Module&,const PlotLibraryTypes&,
     std::size_t pack_color,SourceLocation);
+struct PlotGridBinding {
+    std::vector<std::size_t> constructors;
+    std::vector<PropertyMetadata> properties;
+};
+PlotGridBinding make_plot_grid_binding(hir::Module&,Type owner,SourceLocation);
 std::size_t add_graph_color_packer(hir::Module&,Type,SourceLocation);
 
 } // namespace abc
