@@ -450,6 +450,46 @@ end.
     return abc::execute(program,input,output)==0 && output.str()=="-1|-3|3|2\n15|26|15|39\n";
 }
 
+bool graph_wpf_coordinates(){
+    using Kind=abc::GraphCommand::Kind;
+    const auto program=abc::compile(R"(
+uses GraphWPF;
+begin
+  Window.SetSize(320,200);
+  Pen.Width:=2;
+  SetMathematicCoords(-4,4,false);
+  Writeln(XMin,'|',XMax,'|',YMin,'|',YMax,'|',Round(Pen.Width*100));
+  SetMathematicCoords(-8,8,-2,false);
+  Window.SetSize(400,220);
+  Writeln(XMin,'|',XMax,'|',YMin,'|',YMax,'|',Round(Pen.Width*100));
+  SetStandardCoords;
+  Writeln(XMin,'|',XMax,'|',YMin,'|',YMax,'|',Pen.Width);
+  DrawGrid;
+end.
+)");
+    std::vector<abc::GraphCoordinateTransform> transforms;
+    unsigned resizes=0;
+    abc::ExecutionOptions options;
+    options.graph=[&](const abc::GraphCommand& command,abc::SourceLocation){
+        if(command.kind==Kind::resize)++resizes;
+        if(command.kind==Kind::coordinates)transforms.push_back(command.coordinates);
+    };
+    std::istringstream input;
+    std::ostringstream output;
+    try {
+        abc::execute(program,input,output,options);
+    } catch (const abc::Error& error) {
+        return error.code=="E_RANGE" && resizes==2 && transforms.size()==3 &&
+            transforms[0].mathematical && transforms[0].scale==40 &&
+            transforms[0].origin_x==160 && transforms[0].origin_y==100 &&
+            transforms[1].mathematical && transforms[1].scale==20 &&
+            transforms[1].origin_x==160 && transforms[1].origin_y==160 &&
+            !transforms[2].mathematical && transforms[2].scale==1 &&
+            output.str()=="-4|4|-2.5|2.5|5\n-8|12|-3|8|10\n0|400|-220|0|2\n";
+    }
+    return false;
+}
+
 bool plot_wpf_series(){
     const auto program=abc::compile(R"(
 uses PlotWPF;
@@ -628,7 +668,7 @@ int main(){
         if(run_graph() && reset_turtle_state() && reset_window_state() && graph3d_scene_commands()
             && graph3d_cone_properties() && graph3d_rotations() && graph3d_scale() && graph3d_local_move()
             && graph3d_camera_move() && graph3d_triangle_points() && graph_wpf_text() && graph_wpf_drawtext()
-            && graph_wpf_rect_values()
+            && graph_wpf_rect_values() && graph_wpf_coordinates()
             && plot_wpf_series() && plot_wpf_series_updates() &&
             reports_missing_host() && rejects_invalid_paths()
             && rejects_invalid_plot_series() && plot_wpf_grid_commands())return 0;

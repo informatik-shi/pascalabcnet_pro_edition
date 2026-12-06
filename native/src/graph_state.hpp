@@ -38,6 +38,8 @@ struct GraphState {
     std::uint32_t font_color=0xff000000;
     GraphFontStyle font_style=GraphFontStyle::normal;
     TurtleState turtle;
+    GraphCoordinateTransform coordinates;
+    double standard_pen_width=1;
     double canvas_width=800;
     double canvas_height=600;
     std::u16string caption=u"Графика WPF";

@@ -3,6 +3,7 @@
 #include "abc/graph_command.hpp"
 #include "runtime_values.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 
@@ -16,10 +17,14 @@ double finite_coordinate(double value,SourceLocation location){
     return value;
 }
 
-void set_pen(GraphCommand& command,const GraphState& state,SourceLocation location){
-    if(!std::isfinite(state.width) || state.width<0)
+void validate_pen_width(double width,SourceLocation location){
+    if(!std::isfinite(width) || width<0)
         throw Error("E_RANGE",location,"GraphWPF pen width must be finite and nonnegative",
             "Ширина пера GraphWPF должна быть конечной и неотрицательной");
+}
+
+void set_pen(GraphCommand& command,const GraphState& state,SourceLocation location){
+    validate_pen_width(state.width,location);
     command.width=state.width;
     command.stroke_argb=state.pen;
     command.round_cap=state.round_cap;
@@ -52,6 +57,89 @@ void resize_graph_window(const ExecutionOptions& options,GraphState& state,doubl
     options.graph(command,location);
     state.canvas_width=width;
     state.canvas_height=height;
+}
+
+struct GraphCoordinateBounds {
+    double xmin, xmax, ymin, ymax;
+};
+
+GraphCoordinateBounds coordinate_bounds(const GraphCoordinateTransform& transform,const GraphState& state) {
+    const auto x=transform.origin_x,y=transform.origin_y,scale=transform.scale;
+    return {-x/scale,(state.canvas_width-x)/scale,(y-state.canvas_height)/scale,y/scale};
+}
+
+void validate_coordinate_grid(const GraphCoordinateBounds& bounds,SourceLocation location) {
+    const auto [xmin,xmax,ymin,ymax]=bounds;
+    const auto xfrom=std::nearbyint(xmin),xto=std::nearbyint(xmax);
+    const auto yfrom=std::nearbyint(ymin),yto=std::nearbyint(ymax);
+    if(!std::isfinite(xto-xfrom) || !std::isfinite(yto-yfrom) ||
+        xto-xfrom+yto-yfrom>10000 ||
+        std::max({std::abs(xfrom),std::abs(xto),std::abs(yfrom),std::abs(yto)})>=0x1p53)
+        throw Error("E_LIMIT",location,"GraphWPF coordinate grid is too large",
+            "Координатная сетка GraphWPF слишком велика");
+}
+
+void draw_coordinate_grid(const ExecutionOptions& options,const GraphState& state,SourceLocation location) {
+    const auto [xmin,xmax,ymin,ymax]=coordinate_bounds(state.coordinates,state);
+    GraphCommand line{GraphCommand::Kind::line};
+    set_pen(line,state,location);
+    const auto draw=[&](double x1,double y1,double x2,double y2){
+        line.x=x1; line.y=y1; line.a=x2; line.b=y2;
+        options.graph(line,location);
+    };
+    line.argb=line.stroke_argb=0xffd3d3d3;
+    line.round_cap=false;
+    for(double y=std::nearbyint(ymin);y<=std::nearbyint(ymax);++y)draw(xmin,y,xmax,y);
+    for(double x=std::nearbyint(xmin);x<=std::nearbyint(xmax);++x)draw(x,ymin,x,ymax);
+    line.argb=line.stroke_argb=state.pen;
+    line.round_cap=state.round_cap;
+    draw(xmin,0,xmax,0);
+    draw(0,ymin,0,ymax);
+}
+
+void set_graph_coordinates(std::string_view name,std::span<const Value> arguments,
+    const ExecutionOptions& options,GraphState& state,SourceLocation location) {
+    const auto coordinate=[&](std::size_t index){
+        return finite_coordinate(std::get<double>(arguments[index]),location);
+    };
+    GraphCoordinateTransform transform;
+    transform.mathematical=name=="$graph_math_coords";
+    const auto standard_width=state.coordinates.mathematical ? state.standard_pen_width : state.width;
+    double width=standard_width;
+    bool grid=false;
+    if(transform.mathematical){
+        const auto xmin=coordinate(0),xmax=coordinate(1);
+        if(xmax<=xmin)
+            throw Error("E_RANGE",location,"GraphWPF XMax must exceed XMin",
+                "XMax должен быть больше XMin в GraphWPF");
+        transform.scale=state.canvas_width/finite_coordinate(xmax-xmin,location);
+        transform.origin_x=-xmin*transform.scale;
+        transform.origin_y=std::get<bool>(arguments[3])
+            ? state.canvas_height+coordinate(2)*transform.scale : state.canvas_height/2;
+        width=standard_width/transform.scale;
+        grid=std::get<bool>(arguments[4]);
+    }else{
+        transform.scale=coordinate(0);
+        transform.origin_x=coordinate(1);
+        transform.origin_y=coordinate(2);
+    }
+    if(!std::isfinite(transform.scale) || transform.scale==0 || !std::isfinite(1/transform.scale))
+        throw Error("E_RANGE",location,"GraphWPF coordinate scale must be finite and nonzero",
+            "Масштаб координат GraphWPF должен быть конечным и ненулевым");
+    finite_coordinate(transform.origin_x,location);
+    finite_coordinate(transform.origin_y,location);
+    finite_coordinate(width,location);
+    if(grid){
+        validate_coordinate_grid(coordinate_bounds(transform,state),location);
+        validate_pen_width(width,location);
+    }
+    GraphCommand command{GraphCommand::Kind::coordinates};
+    command.coordinates=transform;
+    options.graph(command,location);
+    state.width=width;
+    state.standard_pen_width=standard_width;
+    state.coordinates=transform;
+    if(grid)draw_coordinate_grid(options,state,location);
 }
 
 void set_graph_caption(const ExecutionOptions& options,GraphState& state,std::u16string caption,SourceLocation location){
@@ -530,6 +618,25 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
     if(name.starts_with("$turtle_")){
         invoke_turtle(name,arguments,options,state,location);
         return std::int32_t{0};
+    }
+    if(name=="$graph_math_coords" || name=="$graph_standard_coords"){
+        set_graph_coordinates(name,arguments,options,state,location);
+        return std::int32_t{0};
+    }
+    if(name=="$graph_draw_grid"){
+        if(!state.coordinates.mathematical)
+            throw Error("E_RANGE",location,"GraphWPF DrawGrid requires mathematical coordinates",
+                "Рисование координатной сетки возможно только в математическом режиме");
+        validate_coordinate_grid(coordinate_bounds(state.coordinates,state),location);
+        draw_coordinate_grid(options,state,location);
+        return std::int32_t{0};
+    }
+    if(name=="$graph_xmin" || name=="$graph_xmax" || name=="$graph_ymin" || name=="$graph_ymax"){
+        const auto bounds=coordinate_bounds(state.coordinates,state);
+        if(name=="$graph_xmin")return bounds.xmin;
+        if(name=="$graph_xmax")return bounds.xmax;
+        if(name=="$graph_ymin")return bounds.ymin;
+        return bounds.ymax;
     }
     if(name=="$graph_canvas_width")return state.canvas_width;
     if(name=="$graph_canvas_height")return state.canvas_height;

@@ -2008,6 +2008,8 @@ if(ABC_BUILD_IDE)
             $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph-wpf-drawtext-image.pas" drawtext)
         add_test(NAME qt_graph_wpf_rect_image COMMAND abc_graph_wpf_qt_tests
             $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph-wpf-rect-image.pas" rect)
+        add_test(NAME qt_graph_wpf_coordinates_image COMMAND abc_graph_wpf_qt_tests
+            $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph-wpf-coordinates-image.pas" coordinates)
         add_test(NAME qt_graph3d_cube_image COMMAND abc_graph_wpf_qt_tests
             $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph3d-cube-image.pas" cube3d)
         add_test(NAME qt_graph3d_boxes_image COMMAND abc_graph_wpf_qt_tests
@@ -2039,7 +2041,7 @@ if(ABC_BUILD_IDE)
         set_tests_properties(qt_graph_wpf_image qt_graph_wpf_pen_image qt_turtle_wpf_image
             qt_graph_wpf_arc_image qt_graph_wpf_point_image qt_graph_wpf_polygon_image
             qt_graph_wpf_window_image qt_graph_wpf_image_load qt_graph_wpf_text_image qt_graph_wpf_drawtext_image
-            qt_graph_wpf_rect_image
+            qt_graph_wpf_rect_image qt_graph_wpf_coordinates_image
             qt_graph3d_cube_image
             qt_graph3d_boxes_image qt_graph3d_spheres_image qt_graph3d_object_images qt_graph3d_cones_image
             qt_graph3d_rotations_image

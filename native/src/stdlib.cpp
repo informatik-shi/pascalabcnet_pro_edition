@@ -122,6 +122,13 @@ std::span<const Signature> signatures() {
                 Type::unit,Function::graph_wpf,"graphwpf");
         for(const auto name:{"$graph_text_width","$graph_text_height"})
             add(name,{Type::string},Type::real,Function::graph_wpf,"graphwpf");
+        add("$graph_math_coords",{Type::real,Type::real,Type::real,Type::boolean,Type::boolean},
+            Type::unit,Function::graph_wpf,"graphwpf");
+        add("$graph_standard_coords",{Type::real,Type::real,Type::real},
+            Type::unit,Function::graph_wpf,"graphwpf");
+        add("$graph_draw_grid",{},Type::unit,Function::graph_wpf,"graphwpf");
+        for(const auto name:{"$graph_xmin","$graph_xmax","$graph_ymin","$graph_ymax"})
+            add(name,{},Type::real,Function::graph_wpf,"graphwpf");
         add("$graph_pixel",{Type::real,Type::real,Type::int64},Type::unit,Function::graph_wpf,"graphwpf");
         add("$graph_resize",{Type::real,Type::real},Type::unit,Function::graph_wpf,"graphwpf");
         add("$graph_clear",{Type::int64},Type::unit,Function::graph_wpf,"graphwpf");

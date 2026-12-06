@@ -58,13 +58,18 @@ enum class GraphFontStyle { normal,bold,italic,bold_italic };
 enum class GraphTextAlignment { left_top,center_top,right_top,left_center,center,right_center,
     left_bottom,center_bottom,right_bottom };
 
+struct GraphCoordinateTransform {
+    double origin_x=0, origin_y=0, scale=1;
+    bool mathematical=false;
+};
+
 // Coordinates and image paths are supplied by the executing Pascal program.
 // The GUI host consumes the text and vertices during the callback.
 struct GraphCommand {
     enum class Kind { line, rectangle, ellipse, clear, resize, caption, save, close, turtle, arc, sector, polyline, polygon, image,
         camera_3d, background_3d, box_3d, ellipsoid_3d, hide_guides_3d, save_3d, update_solid_3d,
         plot_create, plot_title, plot_range, plot_line, plot_markers, plot_change, plot_color, plot_thickness, plot_marker,
-        plot_grid_create, plot_grid_resize, truncated_cone_3d, triangle_3d, text_out };
+        plot_grid_create, plot_grid_resize, truncated_cone_3d, triangle_3d, text_out, coordinates };
     Kind kind;
     double x=0, y=0, a=0, b=0;
     std::uint32_t argb=0xff000000;
@@ -77,6 +82,7 @@ struct GraphCommand {
     bool scaled=false;
     double start_angle=0, sweep_angle=0;
     std::span<const GraphPoint> vertices{};
+    GraphCoordinateTransform coordinates;
     GraphCamera camera;
     GraphBox3D box;
     GraphEllipsoid3D ellipsoid;

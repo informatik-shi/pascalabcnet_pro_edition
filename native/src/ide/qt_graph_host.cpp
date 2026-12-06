@@ -177,7 +177,23 @@ QImage QtGraphHost::rendered_scene(int factor,SourceLocation location) const {
 
 void QtGraphHost::save(std::u16string_view path, SourceLocation location) const {
     if(!plots_.empty())ensure_qt_application(location,"PlotWPF");
-    save_canvas(rendered_canvas(),path,location);
+    auto canvas=rendered_canvas();
+    const auto [x,y,scale,mathematical]=coordinates_;
+    // GraphWPF saves its already transformed backing bitmap through the host.
+    // In mathematical mode the export transform reflects it across the canvas.
+    if(mathematical){
+        canvas=canvas.mirrored(false,true);
+    }else if(x!=0 || y!=0 || scale!=1){
+        auto exported=make_canvas(canvas.width(),canvas.height(),location);
+        QPainter painter(&exported);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.translate(x,y);
+        painter.scale(scale,scale);
+        painter.drawImage(0,0,canvas);
+        painter.end();
+        canvas=std::move(exported);
+    }
+    save_canvas(canvas,path,location);
 }
 
 void QtGraphHost::save_canvas(const QImage& canvas,std::u16string_view path,SourceLocation location) const {
@@ -299,10 +315,18 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
     ensure_image(location);
     if(command.kind==Kind::save) {save(command.text,location);return;}
     if(command.kind==Kind::clear) {image_.fill(QColor::fromRgba(command.argb));return;}
+    if(command.kind==Kind::coordinates){
+        coordinates_=command.coordinates;
+        image_.fill(Qt::white);
+        return;
+    }
     if(command.kind==Kind::text_out)ensure_qt_application(location,"GraphWPF");
 
     QPainter painter(&image_);
     painter.setRenderHint(QPainter::Antialiasing);
+    const auto [origin_x,origin_y,scale,mathematical]=coordinates_;
+    painter.translate(origin_x,origin_y);
+    painter.scale(scale,mathematical ? -scale : scale);
     if(command.stroke && command.width>0) {
         QPen pen(QColor::fromRgba(command.stroke_argb),command.width);
         pen.setCapStyle(command.round_cap ? Qt::RoundCap : Qt::FlatCap);
@@ -320,10 +344,19 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
         painter.setRenderHint(QPainter::TextAntialiasing);
         const auto align=static_cast<int>(command.text_alignment);
         const auto horizontal=(align%3)/2.0,vertical=(align/3)/2.0;
-        const auto left=std::min(command.a,0.0)-layout.size.width*horizontal;
-        auto baseline=std::min(command.b,0.0)+layout.ascent-layout.size.height*vertical;
-        painter.translate(command.x+std::abs(command.a)*horizontal,command.y+std::abs(command.b)*vertical);
+        painter.translate(command.x+std::abs(command.a)*horizontal,
+            command.y+std::abs(command.b)*(mathematical ? 1-vertical : vertical));
         painter.rotate(command.start_angle);
+        auto left=-layout.size.width*horizontal;
+        auto baseline=layout.ascent-layout.size.height*vertical;
+        if(mathematical){
+            // The original keeps glyphs upright and at the selected point size.
+            painter.translate(std::min(command.a,0.0),std::min(command.b,0.0));
+            painter.scale(1/scale,-1/scale);
+        }else{
+            left+=std::min(command.a,0.0);
+            baseline+=std::min(command.b,0.0);
+        }
         for(const auto& line:layout.lines){
             painter.drawText(QPointF(left,baseline),line);
             baseline+=layout.line_spacing;
@@ -364,8 +397,9 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
         const auto radius=command.a;
         const QRectF bounds(command.x-radius,command.y-radius,2*radius,2*radius);
         QPainterPath path;
-        path.arcMoveTo(bounds,command.start_angle);
-        path.arcTo(bounds,command.start_angle,command.sweep_angle);
+        const auto direction=mathematical ? -1 : 1;
+        path.arcMoveTo(bounds,direction*command.start_angle);
+        path.arcTo(bounds,direction*command.start_angle,direction*command.sweep_angle);
         if(command.kind==Kind::sector){
             path.lineTo(command.x,command.y);
             path.closeSubpath();

@@ -425,6 +425,38 @@ bool graph_wpf_rect_image(const QTemporaryDir& directory,const QByteArray& outpu
     return graph_wpf_text_bounds(QImage(directory.filePath("graph-wpf-rect.png")),labels);
 }
 
+bool graph_wpf_coordinates_image(const QTemporaryDir& directory,const QByteArray& output){
+    if(output!="-4|4|-2.5|2.5|5\n-10|150|-92.5|7.5|2\n-4|4|-3|2|5\n"){
+        std::cerr<<"GraphWPF coordinate range or pen width differs\n"<<output.constData();
+        return false;
+    }
+    const QImage math(directory.filePath("graph-wpf-coordinates-math.png"));
+    const QImage standard(directory.filePath("graph-wpf-coordinates-standard.png"));
+    const QImage grid(directory.filePath("graph-wpf-coordinates-grid.png"));
+    const auto size=QSize(320,200);
+    if(math.size()!=size || standard.size()!=size || grid.size()!=size)return false;
+    const QColor blue(100,149,237),green(34,139,34);
+    const auto near=[](QColor a,QColor b){
+        return std::abs(a.red()-b.red())<=6 && std::abs(a.green()-b.green())<=6 &&
+            std::abs(a.blue()-b.blue())<=6;
+    };
+    if(!near(math.pixelColor(60,80),blue) || !near(math.pixelColor(200,140),green) ||
+        !near(math.pixelColor(200,60),Qt::white) || !near(standard.pixelColor(160,160),blue) ||
+        !near(standard.pixelColor(60,80),Qt::white) || !near(grid.pixelColor(160,60),Qt::black) ||
+        !near(grid.pixelColor(61,119),Qt::black) || !near(grid.pixelColor(80,13),QColor(211,211,211)) ||
+        !near(grid.pixelColor(100,54),Qt::white)){
+        std::cerr<<"GraphWPF coordinate PNG shape or grid position differs\n";
+        return false;
+    }
+    int arc_pixels=0;
+    for(int y=59;y<85;++y)
+        for(int x=259;x<285;++x)
+            if(near(math.pixelColor(x,y),QColor(255,140,0)))++arc_pixels;
+    if(arc_pixels<25)return false;
+    const std::array labels{TextLabel{QColor(128,0,128),QRect(102,139,29,10),Qt::AlignLeft}};
+    return graph_wpf_text_bounds(math,labels);
+}
+
 bool plot_wpf_image(const QTemporaryDir& directory,const QByteArray& output){
     if(output!=QStringLiteral("Линейный график|4|4\n").toUtf8()){
         std::cerr<<"PlotWPF title or range differs\n"<<output.constData();
@@ -549,12 +581,13 @@ int main(int argc,char** argv){
     const bool text=args.size()==4 && args[3]=="text";
     const bool drawtext=args.size()==4 && args[3]=="drawtext";
     const bool rect=args.size()==4 && args[3]=="rect";
+    const bool coordinates=args.size()==4 && args[3]=="coordinates";
     const bool plot=args.size()==4 && args[3]=="plot";
     const bool markers=args.size()==4 && args[3]=="markers";
     const bool plot_series=args.size()==4 && args[3]=="plot-series";
     const bool plot_grid=args.size()==4 && args[3]=="plot-grid";
     if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d && !object3d && !cones3d &&
-        !rotations3d && !scale3d && !local_move3d && !camera3d && !triangle3d && !text && !drawtext && !rect &&
+        !rotations3d && !scale3d && !local_move3d && !camera3d && !triangle3d && !text && !drawtext && !rect && !coordinates &&
         !plot && !markers && !plot_series && !plot_grid)
         return 1;
     QTemporaryDir directory;
@@ -602,6 +635,8 @@ int main(int argc,char** argv){
         return graph_wpf_drawtext_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(rect)
         return graph_wpf_rect_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
+    if(coordinates)
+        return graph_wpf_coordinates_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(plot)
         return plot_wpf_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(markers)

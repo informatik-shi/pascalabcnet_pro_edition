@@ -4124,6 +4124,49 @@ private:
         auto result=std::make_unique<hir::Expr>();
         result->kind=hir::ExprKind::call;
         result->location=location;
+        const bool bare=source.kind==SyntaxExprKind::name && !metrics_shadowed(source.token);
+        if((global || qualified || bare) &&
+            (name=="xmin" || name=="xmax" || name=="ymin" || name=="ymax" || name=="drawgrid")){
+            if(!source.arguments.empty() || !source.type_arguments.empty())invalid();
+            bind_builtin(*result,name=="drawgrid" ? "$graph_draw_grid" : "$graph_"+name,"graphwpf");
+            return result;
+        }
+        if((global || qualified || bare) && name=="setstandardcoords"){
+            const auto count=source.arguments.size();
+            if(count>3 || !source.type_arguments.empty())invalid();
+            for(std::size_t n=0;n<3;++n)
+                result->arguments.push_back(n<count
+                    ? convert(expression(*source.arguments[n],Type::real),Type::real)
+                    : graph_literal(Type::real,n==0 ? 1.0 : 0.0,location));
+            bind_builtin(*result,"$graph_standard_coords","graphwpf");
+            return result;
+        }
+        if((global || qualified || bare) && name=="setmathematiccoords"){
+            const auto count=source.arguments.size();
+            if(count>4 || !source.type_arguments.empty())invalid();
+            for(std::size_t n=0;n<2;++n)
+                result->arguments.push_back(n<count
+                    ? convert(expression(*source.arguments[n],Type::real),Type::real)
+                    : graph_literal(Type::real,n==0 ? -10.0 : 10.0,location));
+            auto y_min=graph_literal(Type::real,0.0,location);
+            auto draw_grid=graph_literal(Type::boolean,true,location);
+            bool explicit_y_min=false;
+            if(count>=3){
+                auto third=expression(*source.arguments[2]);
+                explicit_y_min=third->type!=Type::boolean;
+                if(explicit_y_min)y_min=convert(std::move(third),Type::real);
+                else draw_grid=std::move(third);
+            }
+            if(count==4){
+                if(!explicit_y_min)invalid();
+                draw_grid=convert(expression(*source.arguments[3],Type::boolean),Type::boolean);
+            }
+            result->arguments.push_back(std::move(y_min));
+            result->arguments.push_back(graph_literal(Type::boolean,explicit_y_min,location));
+            result->arguments.push_back(std::move(draw_grid));
+            bind_builtin(*result,"$graph_math_coords","graphwpf");
+            return result;
+        }
         if((global || qualified) && (name=="textwidth" || name=="textheight")){
             if(source.arguments.size()!=1 || !source.type_arguments.empty())invalid();
             result->arguments.push_back(convert(expression(*source.arguments[0],Type::string),Type::string));
@@ -4214,7 +4257,6 @@ private:
             }else return {};
             return result;
         }
-        const bool bare=source.kind==SyntaxExprKind::name && !metrics_shadowed(source.token);
         if(global || qualified || bare){
             for(const auto& motion:graph_pen_motions){
                 if(name!=motion.name)continue;
