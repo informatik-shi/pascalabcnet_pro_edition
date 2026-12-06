@@ -637,6 +637,14 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
     if(name=="$graph3d_dot" || name=="$graph3d_cross_component" || name=="$graph3d_angle" || name=="$graph3d_distance")
         return spatial_pair(name,arguments,location);
     if(name.starts_with("$graph3d_"))return invoke_graph_scene(name,arguments,options,state,location);
+    if(name=="$graph_image_width" || name=="$graph_image_height"){
+        if(!options.graph_image_size)
+            throw Error("E_UI",location,"GraphWPF bitmap dimensions require a Qt runner",
+                "Для определения размера изображения GraphWPF нужен запуск через Qt");
+        const auto filename=std::get_if<std::u16string>(&arguments[0]);
+        const auto size=options.graph_image_size(filename ? std::u16string_view(*filename) : std::u16string_view{},location);
+        return name=="$graph_image_width" ? size.width : size.height;
+    }
     require_graph_host(options,location);
 
     if(name.starts_with("$plot_grid_"))return plot_grid(name,arguments,options,state,location);

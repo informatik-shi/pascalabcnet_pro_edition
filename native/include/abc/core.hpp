@@ -640,6 +640,7 @@ void verify(const Program& program);
 
 struct GraphCommand;
 struct GraphTextMetrics { double width=0, height=0; };
+struct GraphImageSize { std::int32_t width=0, height=0; };
 
 struct ExecutionOptions {
     std::uint64_t instruction_limit = 10'000'000;
@@ -655,6 +656,7 @@ struct ExecutionOptions {
     std::function<void(std::u16string_view,std::u16string_view,SourceLocation)> show_message;
     std::function<void(const GraphCommand&,SourceLocation)> graph;
     std::function<GraphTextMetrics(const GraphCommand&,SourceLocation)> graph_text_metrics;
+    std::function<GraphImageSize(std::u16string_view,SourceLocation)> graph_image_size;
 };
 
 // Returns the native program exit code; Halt stops this execution, not the host.

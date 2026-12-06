@@ -175,7 +175,7 @@ QImage QtGraphHost::rendered_scene(int factor,SourceLocation location) const {
     }
 }
 
-void QtGraphHost::save(std::u16string_view path, SourceLocation location) const {
+void QtGraphHost::save(std::u16string_view path, SourceLocation location) {
     if(!plots_.empty())ensure_qt_application(location,"PlotWPF");
     auto canvas=rendered_canvas();
     const auto [x,y,scale,mathematical]=coordinates_;
@@ -194,6 +194,7 @@ void QtGraphHost::save(std::u16string_view path, SourceLocation location) const 
         canvas=std::move(exported);
     }
     save_canvas(canvas,path,location);
+    bitmaps_.remove(QStringView(path).toString());
 }
 
 void QtGraphHost::save_canvas(const QImage& canvas,std::u16string_view path,SourceLocation location) const {
@@ -410,6 +411,11 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
     default:
         throw Error("E_UI",location,"Unknown GraphWPF operation","Неизвестная операция GraphWPF");
     }
+}
+
+GraphImageSize QtGraphHost::image_size(std::u16string_view path,SourceLocation location) {
+    const auto& image=load_image(path,location);
+    return {image.width(),image.height()};
 }
 
 GraphTextMetrics QtGraphHost::text_metrics(const GraphCommand& command,SourceLocation location){

@@ -4238,6 +4238,30 @@ private:
             bind_builtin(*result,"$graph_math_coords","graphwpf");
             return result;
         }
+        if((global || qualified) && (name=="imagewidth" || name=="imageheight" || name=="imagesize")){
+            if(source.arguments.size()!=1 || !source.type_arguments.empty())invalid();
+            auto path=convert(expression(*source.arguments[0],Type::string),Type::string);
+            if(name!="imagesize"){
+                result->arguments.push_back(std::move(path));
+                bind_builtin(*result,name=="imagewidth" ? "$graph_image_width" : "$graph_image_height","graphwpf");
+                return result;
+            }
+            auto filename=cache_argument(std::move(path));
+            const auto slot=filename->local;
+            auto width=std::make_unique<hir::Expr>();
+            width->kind=hir::ExprKind::call;width->location=location;
+            width->arguments.push_back(std::move(filename));
+            bind_builtin(*width,"$graph_image_width","graphwpf");
+            auto height=std::make_unique<hir::Expr>();
+            height->kind=hir::ExprKind::call;height->location=location;
+            height->arguments.push_back(cached_read(slot,location));
+            bind_builtin(*height,"$graph_image_height","graphwpf");
+            result->kind=hir::ExprKind::tuple_literal;
+            result->type=tuple_type({Type::integer,Type::integer},location);
+            result->arguments.push_back(std::move(width));
+            result->arguments.push_back(std::move(height));
+            return result;
+        }
         if((global || qualified) && (name=="textwidth" || name=="textheight")){
             if(source.arguments.size()!=1 || !source.type_arguments.empty())invalid();
             result->arguments.push_back(convert(expression(*source.arguments[0],Type::string),Type::string));

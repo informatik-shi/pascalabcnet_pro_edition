@@ -14,12 +14,13 @@ class QtGraphHost {
 public:
     void submit(const GraphCommand& command, SourceLocation location);
     GraphTextMetrics text_metrics(const GraphCommand& command,SourceLocation location);
+    GraphImageSize image_size(std::u16string_view path,SourceLocation location);
     void show();
 
 private:
     void ensure_image(SourceLocation location);
     void resize(double width, double height, SourceLocation location);
-    void save(std::u16string_view path, SourceLocation location) const;
+    void save(std::u16string_view path, SourceLocation location);
     void save_canvas(const QImage& canvas,std::u16string_view path,SourceLocation location) const;
     void activate_scene(SourceLocation location);
     QImage rendered_scene(int factor,SourceLocation location) const;

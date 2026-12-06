@@ -130,7 +130,11 @@ bool window_image(const QTemporaryDir& directory,const QByteArray& output){
     return match;
 }
 
-bool loaded_image(const QTemporaryDir& directory){
+bool loaded_image(const QTemporaryDir& directory,const QByteArray& output){
+    if(output!="130|60|1|130|60\n130\n420|240\n"){
+        std::cerr<<"GraphWPF bitmap dimensions or filename evaluation differ\n"<<output.constData();
+        return false;
+    }
     const QImage source(directory.filePath(QStringLiteral("узор.png")));
     const QImage canvas(directory.filePath("graph-wpf-image-load.png"));
     if(source.size()!=QSize(130,60) || canvas.size()!=QSize(420,240)){
@@ -649,7 +653,7 @@ int main(int argc,char** argv){
     if(point)return point_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(polygon)return polygon_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(window)return window_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
-    if(bitmap)return loaded_image(directory) ? 0 : 1;
+    if(bitmap)return loaded_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(object3d)
         return graph3d_object_images(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(cones3d)
