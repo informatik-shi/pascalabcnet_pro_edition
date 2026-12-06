@@ -3654,10 +3654,8 @@ private:
         graph_vector_static_routines_.emplace(key,id);return id;
     }
 
-    std::unique_ptr<hir::Expr> bind_graph_planar_static_equals(const SyntaxExpr& source,Type expected){
-        if(!imported_units_.contains("graphwpf") || source.token.text!="equals" || !source.left
-            || (source.kind!=SyntaxExprKind::field && source.kind!=SyntaxExprKind::member_call))return {};
-        const auto& target=*source.left;const auto at=source.token.location;
+    Type graph_planar_static_owner(const SyntaxExpr& target,SourceLocation at){
+        if(!imported_units_.contains("graphwpf"))return Type::invalid;
         Type owner=Type::invalid;
         if(target.kind==SyntaxExprKind::name && !lookup(target.token)){
             if(const auto alias=aliases_.find(target.token.text);alias!=aliases_.end()){
@@ -3671,6 +3669,48 @@ private:
             if(graph_owner(target,"point"))owner=graph_point_type(at);
             else if(graph_owner(target,"vector"))owner=graph_vector_type(at);
         }
+        return owner;
+    }
+
+    std::unique_ptr<hir::Expr> bind_graph_planar_parse(const SyntaxExpr& source,Type expected){
+        if(source.token.text!="parse" || !source.left
+            || (source.kind!=SyntaxExprKind::field && source.kind!=SyntaxExprKind::member_call))return {};
+        const auto at=source.token.location;const auto owner=graph_planar_static_owner(*source.left,at);
+        if(owner==Type::invalid)return {};
+        if(!source.type_arguments.empty())throw Error("E_TYPE",at,
+            "Point and Vector Parse methods are not generic","Методы Parse Point и Vector не являются обобщёнными");
+        auto found=graph_planar_parsers_.find(owner);
+        if(found==graph_planar_parsers_.end()){
+            const auto factory=graph_point_type_ && owner==*graph_point_type_
+                ? graph_helper(graph_point_factory_,owner,add_graph_point_factory,at)
+                : graph_helper(graph_vector_factory_,owner,add_graph_vector_factory,at);
+            if(module_.routines.size()>=256 || module_.locals.size()+2>4096)
+                throw Error("E_LIMIT",at,"GraphWPF parser helper limit exceeded","Превышен лимит помощников разбора GraphWPF");
+            const auto first=module_.locals.size();
+            NativeClassBuilder b{module_,at,owner,Type::invalid,Type::invalid,0,0};b.prefix="graphwpf.planar";
+            auto routine=b.routine("parse",owner,{{Type::string,"source"}},false);
+            auto call=b.node(hir::ExprKind::user_call,owner);call->local=factory;
+            for(unsigned axis=0;axis<2;++axis){
+                std::vector<std::unique_ptr<hir::Expr>> arguments;
+                arguments.push_back(b.read(routine.signature.parameters[0].local));arguments.push_back(b.integer(axis));
+                call->arguments.push_back(b.builtin("$graph2d_parse_coordinate",std::move(arguments)));
+            }
+            routine.body.statements.push_back(b.returned(std::move(call)));
+            const auto id=b.add(std::move(routine));found=graph_planar_parsers_.emplace(owner,id).first;
+            for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+        }
+        if(source.kind==SyntaxExprKind::field)return graph_routine_value(found->second,at,expected);
+        if(source.arguments.size()!=1)throw Error("E_TYPE",at,
+            "Point and Vector Parse require one string argument","Методы Parse Point и Vector требуют один строковый аргумент");
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;
+        result->type=owner;result->location=at;result->local=found->second;
+        result->arguments.push_back(convert(expression(*source.arguments[0],Type::string),Type::string));return result;
+    }
+
+    std::unique_ptr<hir::Expr> bind_graph_planar_static_equals(const SyntaxExpr& source,Type expected){
+        if(source.token.text!="equals" || !source.left
+            || (source.kind!=SyntaxExprKind::field && source.kind!=SyntaxExprKind::member_call))return {};
+        const auto at=source.token.location;const auto owner=graph_planar_static_owner(*source.left,at);
         if(owner==Type::invalid)return {};
         if(!source.type_arguments.empty())throw Error("E_TYPE",at,
             "Point and Vector Equals methods are not generic","Методы Equals Point и Vector не являются обобщёнными");
@@ -4530,6 +4570,7 @@ private:
             return graph_center_value(location);
         }
         const auto& name=source.token.text;
+        if(auto parser=bind_graph_planar_parse(source,expected))return parser;
         if(auto equals=bind_graph_planar_static_equals(source,expected))return equals;
         if(auto point=bind_graph_point_static(source,expected))return point;
         if(auto vector=bind_graph_vector_static(source,expected))return vector;
@@ -17122,6 +17163,7 @@ private:
     std::optional<std::size_t> graph_point_offset_;
     std::optional<std::array<std::size_t,2>> graph_vector_mutators_;
     std::map<std::tuple<std::string,Type,Type,Type>,std::size_t> graph_vector_static_routines_;
+    std::map<Type,std::size_t> graph_planar_parsers_;
     std::array<std::optional<Type>,4> plot_chart_types_;
     std::optional<Type> plot_rect_type_,plot_marker_type_,plot_grid_type_;
     std::optional<std::size_t> plot_rect_factory_,graph_rect_factory_;

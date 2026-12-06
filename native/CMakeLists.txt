@@ -132,6 +132,7 @@ add_library(abc_core
     src/metrics_centroid_binding.cpp
     src/graph_binding.cpp
     src/graph_runtime.cpp
+    src/graph_planar.cpp
     src/collection_operations.cpp
     src/matrix_construction.cpp
     src/list_operations.cpp
@@ -531,7 +532,7 @@ if(BUILD_TESTING)
         target_compile_options(abc_graph_planar_tests PRIVATE /utf-8)
     endif()
     add_test(NAME graph_wpf_vector_types COMMAND abc_graph_planar_tests)
-    foreach(profile vector vector-scope point-assign vector-order vector-methods vector-mutators vector-angles vector-static-scope vector-const vector-delegates vector-delegate-scope vector-delegate-values vector-delegate-object vector-delegate-inference planar-equals planar-equals-values planar-equals-collections planar-equals-order planar-equals-scope planar-equals-const point-methods point-storage point-factory-scope point-argument-order)
+    foreach(profile vector vector-scope point-assign vector-order vector-methods vector-mutators vector-angles vector-static-scope vector-const vector-delegates vector-delegate-scope vector-delegate-values vector-delegate-object vector-delegate-inference planar-equals planar-equals-values planar-equals-collections planar-equals-order planar-equals-scope planar-equals-const point-methods point-storage point-factory-scope point-argument-order planar-parse planar-parse-scope planar-parse-locale)
         string(REPLACE "-" "_" test_name "${profile}")
         add_test(NAME graph_wpf_${test_name}_compatibility COMMAND ${CMAKE_COMMAND}
             "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"

@@ -1,4 +1,5 @@
 #include "abc/core.hpp"
+#include "../src/graph_planar.hpp"
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -37,7 +38,11 @@ int main(){
             "Point.Subtract(Vect(1,2),Pnt(3,4))",
             "var p:=Pnt(1,2);p.Offset(1)",
             "var p:=Pnt(1,2);var f:(integer,integer)->():=p.Offset",
-            "var f:(integer,integer)->Point:=Pnt"}){
+            "var f:(integer,integer)->Point:=Pnt",
+            "Point.Parse(1)",
+            "Vector.Parse('1,2','3')",
+            "var f:integer->Point:=Point.Parse",
+            "var f:string->Point:=Vector.Parse"}){
             try{(void)abc::compile("uses GraphWPF;begin "+std::string(body)+";end.");
                 std::cerr<<"Accepted unsupported original vector form: "<<body<<'\n';return 1;
             }catch(const abc::Error& failure){
@@ -66,6 +71,32 @@ int main(){
         catch(const abc::Error& failure){
             if(failure.code!="E_NIL" || trace.str()!="R" || failure.russian.empty() || failure.russian==failure.what()){
                 std::cerr<<"Nil callable diagnostic or argument order differs\n";return 1;
+            }
+        }
+        for(const auto owner:{"Point","Vector"}){
+            for(const auto& [text,code]:{std::pair{"nil","E_ARGUMENT"},{"''","E_ARGUMENT"},
+                {"'1'","E_ARGUMENT"},{"'1,,2'","E_ARGUMENT"},{"'bad,,2'","E_ARGUMENT"},
+                {"'1,bad,'","E_ARGUMENT"},{"'1,2,bad'","E_ARGUMENT"},{"'1,2,'","E_ARGUMENT"},
+                {"'bad,'","E_ARGUMENT"},{"'bad,2'","E_FORMAT"},{"'bad'","E_FORMAT"},
+                {"'1;2'","E_FORMAT"},{"'1,bad,3'","E_FORMAT"},{"'1, 2x'","E_FORMAT"},
+                {"'-Infinity,+Infinity'","E_FORMAT"},{"'1.2e309,2'","E_OVERFLOW"}}){
+                const auto parsed=abc::compile("uses GraphWPF;begin var p:="+std::string(owner)+".Parse("+text+");end.");
+                std::ostringstream unused;
+                try{abc::execute(parsed,input,unused);std::cerr<<"Accepted malformed coordinate text\n";return 1;}
+                catch(const abc::Error& failure){
+                    if(failure.code!=code || failure.russian.empty() || failure.russian==failure.what())throw;
+                }
+            }
+        }
+        const auto saved_parser=abc::compile("uses GraphWPF;\nvar parse:string->Point:=Point.Parse;\nbegin\n  var p:=parse('bad');\nend.");
+        try{std::ostringstream unused;abc::execute(saved_parser,input,unused);return 1;}
+        catch(const abc::Error& failure){if(failure.code!="E_FORMAT" || failure.location.line!=4)throw;}
+        for(const bool cancel:{false,true}){
+            abc::ExecutionOptions options;options.instruction_limit=cancel ? 4096 : 16;
+            if(cancel)options.cancelled=[] {return true;};
+            try{(void)abc::parse_graph_planar(std::u16string(512,u' '),{},options);return 1;}
+            catch(const abc::Error& failure){
+                if(failure.code!=(cancel ? "E_CANCELLED" : "E_LIMIT") || failure.russian.empty())throw;
             }
         }
         return 0;

@@ -1,8 +1,10 @@
 #pragma once
 #include "abc/core.hpp"
 #include <bit>
+#include <array>
 
 namespace abc {
+std::array<double,2> parse_graph_planar(const Value&,SourceLocation,const ExecutionOptions&);
 inline bool graph_planar_record(const TypeInfo& shape){
     return shape.kind==CompoundKind::record && shape.native_record==NativeRecord::none
         && (shape.name=="$graphwpf_point" || shape.name=="$graphwpf_vector")

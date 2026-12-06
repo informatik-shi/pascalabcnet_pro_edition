@@ -1,0 +1,8 @@
+not_string.pas: Compile errors:
+[1,33] not_string.pas: Incompatible types: 'integer' and 'string'
+wrong_count.pas: Compile errors:
+[1,28] wrong_count.pas: Wrong number of function parameters
+wrong_parameter.pas: Compile errors:
+[1,49] wrong_parameter.pas: Incompatible types: 'System.Windows.Point' and 'Func<integer,System.Windows.Point>'
+wrong_result.pas: Compile errors:
+[1,49] wrong_result.pas: Incompatible types: 'System.Windows.Vector' and 'Func<string,System.Windows.Point>'

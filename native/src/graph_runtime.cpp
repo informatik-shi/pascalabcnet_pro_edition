@@ -1,5 +1,6 @@
 #include "graph_runtime.hpp"
 #include "graph3d_rotation.hpp"
+#include "graph_planar.hpp"
 #include "abc/graph_command.hpp"
 #include "runtime_values.hpp"
 
@@ -635,6 +636,11 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
         // Framework Math.Atan2 differs from libm when both arguments are infinite.
         if(std::isinf(sine) && std::isinf(cosine))return std::numeric_limits<double>::quiet_NaN();
         return std::atan2(sine,cosine)*(180.0/std::numbers::pi);
+    }
+    if(name=="$graph2d_parse_coordinate"){
+        const auto axis=std::get<std::int32_t>(arguments[1]);
+        if(axis<0 || axis>1)throw runtime_error(RuntimeError::invalid_bytecode,location);
+        return parse_graph_planar(arguments[0],location,options)[static_cast<std::size_t>(axis)];
     }
     if(name=="$graph3d_length" || name=="$graph3d_length_squared"){
         const auto x=std::get<double>(arguments[0]),y=std::get<double>(arguments[1]),z=std::get<double>(arguments[2]);
