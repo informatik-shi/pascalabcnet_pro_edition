@@ -1,6 +1,7 @@
 #include "abc/core.hpp"
 #include "abc/graph_command.hpp"
 
+#include <cmath>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -190,6 +191,52 @@ bool reports_missing_host(){
     return false;
 }
 
+bool plot_wpf_series(){
+    const auto program=abc::compile(R"(
+uses PlotWPF;
+begin
+  var calls:=0;
+  var chart:=new PlotWPF.LineGraphWPF(0,2,x ->
+  begin
+    calls+=1;
+    Result:=x*x
+  end);
+  chart.AddLineGraph(0,2,x ->
+  begin
+    calls+=1;
+    Result:=2-x
+  end,Colors.Blue);
+  chart.Title:='Функции';
+  chart.PlotRect:=Rect(0,0,2,4);
+  var bounds:=chart.PlotRect;
+  Writeln(calls,'|',chart.Title,'|',bounds.X,'|',bounds.Y,'|',bounds.Width,'|',bounds.Height);
+end.
+)");
+    using Kind=abc::GraphCommand::Kind;
+    std::vector<Kind> operations;
+    bool correct=true;
+    abc::ExecutionOptions options;
+    options.graph=[&](const abc::GraphCommand& command,abc::SourceLocation){
+        operations.push_back(command.kind);
+        correct &= command.chart_index==0;
+        if(command.kind==Kind::plot_create || command.kind==Kind::plot_line){
+            const bool first=command.kind==Kind::plot_create;
+            const auto& points=command.vertices;
+            correct &= points.size()==201 && command.argb==(first ? 0xffff0000U : 0xff0000ffU);
+            if(points.empty())return;
+            correct &= points.front().x==0 && points.front().y==(first ? 0 : 2) &&
+                std::abs(points.back().x-2)<1e-12 && std::abs(points.back().y-(first ? 4 : 0))<1e-12;
+        }
+        if(command.kind==Kind::plot_title)correct &= command.text==u"Функции";
+        if(command.kind==Kind::plot_range)correct &= command.x==0 && command.y==0 && command.a==2 && command.b==4;
+    };
+    std::istringstream input;
+    std::ostringstream output;
+    return abc::execute(program,input,output,options)==0 && correct &&
+        operations==std::vector{Kind::plot_create,Kind::plot_line,Kind::plot_title,Kind::plot_range} &&
+        output.str()=="402|Функции|0|0|2|4\n";
+}
+
 bool rejects_invalid_paths(){
     const std::pair<std::string_view,std::string_view> fixtures[]{
         {"uses GraphWPF;\nvar points: array of Point;\nbegin\nPolygon(points);\nend.","E_NIL"},
@@ -217,7 +264,7 @@ bool rejects_invalid_paths(){
 int main(){
     try {
         if(run_graph() && reset_turtle_state() && reset_window_state() && graph3d_scene_commands()
-            && reports_missing_host() && rejects_invalid_paths())return 0;
+            && plot_wpf_series() && reports_missing_host() && rejects_invalid_paths())return 0;
         std::cerr<<"GraphWPF command, color or diagnostic differs\n";
     } catch(const abc::Error& e){
         std::cerr<<abc::format_diagnostic(e,"GraphWPF fixture");

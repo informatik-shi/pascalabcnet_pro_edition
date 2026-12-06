@@ -427,7 +427,7 @@ public:
             do {
                 auto module = name();while(accept("."))module.text+="."+name().text;
                 if (module.text != "pabcsystem" && module.text != "pabcextensions" && module.text != "arrays" && module.text != "collections" && module.text != "system.collections.generic"
-                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "system.linq" && module.text != "sf" && module.text != "mlexceptions" && module.text != "mlutilsabc" && module.text != "linearalgebraml" && module.text != "metricsabc" && module.text != "graphwpf" && module.text != "turtlewpf" && module.text != "graph3d"
+                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "system.linq" && module.text != "sf" && module.text != "mlexceptions" && module.text != "mlutilsabc" && module.text != "linearalgebraml" && module.text != "metricsabc" && module.text != "graphwpf" && module.text != "turtlewpf" && module.text != "graph3d" && module.text != "plotwpf"
                     && module.text != "filesoperations" && module.text != "events" && module.text != "pointrect" && module.text != "school" && module.text != "system" && module.text != "system.text" && module.text != "system.numerics" && module.text != "system.data.sqltypes" && module.text != "inifile" && module.text != "oberon00system" && module.text != "sockets" && module.text != "clientserver" && module.text != "utils" && module.text != "countries")
                     throw Error("E_UNSUPPORTED", module.location, "Unit is not ported yet: '" + module.text + "'");
                 if (module.text == "collections") root.collections_imported = true;
@@ -737,7 +737,7 @@ private:
                 result->kind=name().text;
             }
             if(result->kind=="linearalgebraml" && accept(".")){result->unit="linearalgebraml";result->kind=name().text;}
-            if((result->kind=="graphwpf" || result->kind=="graph3d") && accept(".")){
+            if((result->kind=="graphwpf" || result->kind=="graph3d" || result->kind=="plotwpf") && accept(".")){
                 result->unit=result->kind;result->kind=name().text;
             }
             if(result->kind=="metricsabc" && accept(".")){result->unit="metricsabc";result->kind=name().text;}
@@ -1615,6 +1615,7 @@ public:
         collections_imported_ = source.collections_imported;
         turtle_precedes_graph_=source.turtle_precedes_graph;
         imported_units_=source.imported_units; imported_units_.insert("pabcsystem");imported_units_.insert("pabcextensions");
+        if(imported_units_.contains("plotwpf"))imported_units_.insert("graphwpf");
         if(imported_units_.contains("clientserver")) {
             module_.client_server=ClientServerGlobals{module_.locals.size(),module_.locals.size()+1};
             module_.locals.push_back({"$clientserver.servername",Type::string,true});
@@ -1709,6 +1710,7 @@ public:
             routine_names_.try_emplace(qualified,module_.routines.size());module_.routines.push_back(std::move(body));
         }
         source_signatures_ready_=true;
+        if(plot_chart_type_)prepare_plot_chart_binding({});
         if(graph_object_type_)prepare_graph_object_binding({});
         if(vector_type_)prepare_vector_binding({});
         if(matrix_type_)prepare_matrix_binding({});
@@ -3132,6 +3134,72 @@ private:
             for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
         }
         return *slot;
+    }
+
+    Type plot_rect_type(SourceLocation location){
+        if(!plot_rect_type_){
+            if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+            plot_rect_type_=static_cast<Type>(64+module_.types.size());
+            TypeInfo shape{"$plot_rect",CompoundKind::record,Type::invalid,
+                {{"x",Type::real},{"y",Type::real},{"width",Type::real},{"height",Type::real}}};
+            shape.display_name="System.Windows.Rect";
+            module_.types.push_back(std::move(shape));
+        }
+        return *plot_rect_type_;
+    }
+
+    Type plot_chart_type(SourceLocation location){
+        if(!plot_chart_type_){
+            const auto rectangle=plot_rect_type(location);
+            if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+            plot_chart_type_=static_cast<Type>(64+module_.types.size());
+            TypeInfo shape{"$plot_line_chart",CompoundKind::object_class,Type::invalid,
+                {{"$id",Type::int64,false,MemberAccess::private_member},
+                 {"$title",Type::string,false,MemberAccess::private_member},
+                 {"$rect",rectangle,false,MemberAccess::private_member}}};
+            shape.display_name="PlotWPF.LineGraphWPF";
+            module_.types.push_back(std::move(shape));
+        }
+        prepare_plot_chart_binding(location);
+        return *plot_chart_type_;
+    }
+
+    void prepare_plot_chart_binding(SourceLocation location){
+        if(!source_signatures_ready_ || plot_chart_binding_ready_)return;
+        const auto chart=*plot_chart_type_,rectangle=plot_rect_type(location),color=graph_color_type(location);
+        const auto reals=sequence_type(CompoundKind::sequence,Type::real);
+        const auto array=sequence_type(CompoundKind::array,Type::real);
+        const auto function=function_type(Type::real,{{Type::real,false,false}},location);
+        const auto packer=graph_helper(graph_color_packer_,color,add_graph_color_packer,location);
+        const auto first=module_.locals.size();
+        auto binding=make_plot_chart_binding(module_,chart,rectangle,color,reals,array,function,packer,location);
+        class_constructors_[chart]=binding.constructors.front();
+        class_constructor_overloads_[chart]=std::move(binding.constructors);
+        class_methods_[chart]["addlinegraph"]=binding.line_methods.front();
+        class_method_overloads_[chart]["addlinegraph"]=std::move(binding.line_methods);
+        for(auto& property:binding.properties){
+            class_properties_[chart][property.name]={
+                property.type,property.getter,property.setter,property.indices,property.default_indexer};
+            module_.instance_properties.push_back(std::move(property));
+        }
+        for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+        plot_chart_binding_ready_=true;
+    }
+
+    std::unique_ptr<hir::Expr> bind_plot_expression(const SyntaxExpr& source){
+        if(!imported_units_.contains("plotwpf") || source.token.text!="rect")return {};
+        const bool qualified=source.kind==SyntaxExprKind::member_call && source.left &&
+            (graph_owner(*source.left,"plotwpf") || graph_owner(*source.left,"graphwpf"));
+        if(!qualified && (source.kind!=SyntaxExprKind::call || metrics_shadowed(source.token)))return {};
+        const auto location=source.token.location;
+        if(source.arguments.size()!=4 || !source.type_arguments.empty())
+            throw Error("E_TYPE",location,"Rect requires four real coordinates","Для Rect нужны четыре вещественные координаты");
+        auto value=std::make_unique<hir::Expr>();
+        value->kind=hir::ExprKind::user_call;value->type=plot_rect_type(location);value->location=location;
+        value->local=graph_helper(plot_rect_factory_,value->type,add_plot_rect_factory,location);
+        for(const auto& argument:source.arguments)
+            value->arguments.push_back(convert(expression(*argument,Type::real),Type::real));
+        return value;
     }
 
     Type graph_point_type(SourceLocation location){
@@ -7089,6 +7157,10 @@ private:
             if(syntax.unit=="sf")throw Error("E_TYPE",syntax.token.location,"Unknown SF type","Неизвестный тип модуля SF");
         }
         if(syntax.named && (syntax.kind=="averaging" || syntax.kind=="matrixnormalization") && (syntax.unit.empty() || syntax.unit=="metricsabc") && imported_units_.contains("metricsabc"))return metrics_enum_type(syntax.kind,syntax.token.location);
+        if(syntax.named && imported_units_.contains("plotwpf") && (syntax.unit=="plotwpf" || syntax.unit.empty())){
+            if(syntax.kind=="linegraphwpf")return plot_chart_type(syntax.token.location);
+            if(syntax.kind=="grect")return plot_rect_type(syntax.token.location);
+        }
         if(syntax.named && imported_units_.contains("graph3d")
             && (syntax.unit=="graph3d" || (syntax.unit.empty() && !aliases_.contains(syntax.kind)))){
             if(syntax.kind=="point3d")return graph_spatial_type(SpatialType::point,syntax.token.location);
@@ -11160,6 +11232,7 @@ private:
         // Binary trees recurse through a small frame instead of expression_impl.
         if(source.kind==SyntaxExprKind::binary && source.type_arguments.empty() && !initializer_array(expected))return bind_binary_expression(source);
         if(auto graph=bind_graph_expression(source))return graph;
+        if(auto plot=bind_plot_expression(source))return plot;
         if(auto spatial=bind_graph_spatial_expression(source))return spatial;
         if(auto scene=bind_graph_scene_expression(source))return scene;
         if(auto value=bind_metrics_enum(source))return value;
@@ -15994,6 +16067,9 @@ private:
     std::array<std::optional<Type>,4> graph_solid_types_{};
     std::array<std::optional<std::size_t>,4> graph_solid_factories_{};
     std::optional<std::size_t> graph_color_factory_,graph_color_packer_,graph_point_factory_;
+    std::optional<Type> plot_chart_type_,plot_rect_type_;
+    std::optional<std::size_t> plot_rect_factory_;
+    bool plot_chart_binding_ready_=false;
     std::optional<Type> confusion_type_;
     bool confusion_binding_ready_=false;
     bool matrix_binding_ready_=false;

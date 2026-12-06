@@ -217,6 +217,12 @@ Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,
 
 } // namespace
 
+static std::size_t plot_index(std::int64_t id,const GraphState& state,SourceLocation location){
+    if(id<=0 || static_cast<std::uint64_t>(id)>state.plot_charts)
+        throw Error("E_RANGE",location,"Invalid PlotWPF chart","Недопустимый график PlotWPF");
+    return static_cast<std::size_t>(id-1);
+}
+
 Value invoke_graph_command(std::string_view name,std::span<const Value> arguments,
     const ExecutionOptions& options,GraphState& state,SourceLocation location){
     if(name=="$graph_color_channel"){
@@ -239,6 +245,24 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
     }
     if(name.starts_with("$graph3d_"))return invoke_graph_scene(name,arguments,options,state,location);
     require_graph_host(options,location);
+
+    if(name=="$plot_title" || name=="$plot_range"){
+        const bool title=name=="$plot_title";
+        GraphCommand command{title ? GraphCommand::Kind::plot_title : GraphCommand::Kind::plot_range};
+        command.chart_index=plot_index(std::get<std::int64_t>(arguments[0]),state,location);
+        if(title)command.text=string_text(arguments[1]);
+        else{
+            command.x=finite_coordinate(std::get<double>(arguments[1]),location);
+            command.y=finite_coordinate(std::get<double>(arguments[2]),location);
+            command.a=finite_coordinate(std::get<double>(arguments[3]),location);
+            command.b=finite_coordinate(std::get<double>(arguments[4]),location);
+            if(command.a<=0 || command.b<=0 || !std::isfinite(command.x+command.a) ||
+                !std::isfinite(command.y+command.b))
+                throw Error("E_RANGE",location,"Invalid PlotWPF rectangle","Недопустимый диапазон PlotWPF");
+        }
+        options.graph(command,location);
+        return std::int32_t{0};
+    }
 
     if(name.starts_with("$turtle_")){
         invoke_turtle(name,arguments,options,state,location);
@@ -395,6 +419,35 @@ void invoke_graph_path(Values& values,std::span<const Value> arguments,const Exe
     set_shape_style(command,state,color,flags,location);
     command.vertices=vertices;
     options.graph(command,location);
+}
+
+Value invoke_plot_line(Values& values,std::span<const Value> arguments,const ExecutionOptions& options,GraphState& state){
+    const auto location=values.location;
+    require_graph_host(options,location);
+    const auto& x=std::get<std::shared_ptr<Aggregate>>(arguments[0]);
+    const auto& y=std::get<std::shared_ptr<Aggregate>>(arguments[1]);
+    if(!x || x->nil || !y || y->nil)throw runtime_error(RuntimeError::nil_reference,location);
+    const auto count=std::min(x->items.size(),y->items.size());
+    if(count>options.instruction_limit)throw runtime_error(RuntimeError::instruction_limit,location);
+    if(count>values.remaining)throw runtime_error(RuntimeError::allocation_limit,location);
+    const auto id=std::get<std::int64_t>(arguments[2]);
+    GraphCommand command{id==0 ? GraphCommand::Kind::plot_create : GraphCommand::Kind::plot_line};
+    command.chart_index=id==0 ? state.plot_charts : plot_index(id,state,location);
+    command.argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[3]));
+    std::vector<GraphPoint> vertices;
+    try { vertices.reserve(count); }
+    catch(const std::bad_alloc&) { throw runtime_error(RuntimeError::allocation_limit,location); }
+    for(std::size_t n=0;n<count;++n){
+        if((n&255U)==0 && options.cancelled && options.cancelled())
+            throw runtime_error(RuntimeError::cancelled,location);
+        vertices.push_back({finite_coordinate(std::get<double>(x->items[n]->value),location),
+                            finite_coordinate(std::get<double>(y->items[n]->value),location)});
+    }
+    command.vertices=vertices;
+    options.graph(command,location);
+    values.remaining-=count;
+    if(id==0)return static_cast<std::int64_t>(++state.plot_charts);
+    return id;
 }
 
 } // namespace abc

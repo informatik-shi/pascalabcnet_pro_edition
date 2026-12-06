@@ -15,6 +15,11 @@ void work(Values& values,std::uint64_t& used,const ExecutionOptions& options) {
 }
 }
 bool array_operation_signature_valid(const Program& program,Type array,Type result,ArrayOperation method) {
+    if(method==ArrayOperation::plot_line){
+        if(result!=Type::int64 || !compound(array))return false;
+        const auto& input=type_info(program,array);
+        return input.kind==CompoundKind::array && input.rank==1 && input.element==Type::real;
+    }
     if(method==ArrayOperation::graph_path){
         if(result!=Type::unit || !compound(array))return false;
         const auto& input=type_info(program,array);

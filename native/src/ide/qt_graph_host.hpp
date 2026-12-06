@@ -2,6 +2,7 @@
 
 #include "abc/core.hpp"
 #include "abc/graph_command.hpp"
+#include "qt_plot_chart.hpp"
 #include <QHash>
 #include <QImage>
 #include <QString>
@@ -28,6 +29,7 @@ private:
     QImage image_;
     QHash<QString,QImage> bitmaps_;
     std::vector<GraphSolid3D> solids_;
+    std::vector<PlotChart> plots_;
     GraphCamera camera_;
     std::uint32_t background_3d_=0xffffffff;
     bool scene_active_=false;

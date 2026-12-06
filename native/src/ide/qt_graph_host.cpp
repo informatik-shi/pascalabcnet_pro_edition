@@ -71,6 +71,15 @@ const QImage& QtGraphHost::load_image(std::u16string_view path,SourceLocation lo
 }
 
 QImage QtGraphHost::rendered_canvas() const {
+    if(!plots_.empty()){
+        QImage result=image_;
+        QPainter painter(&result);
+        const auto row_height=static_cast<double>(image_.height())/plots_.size();
+        for(std::size_t row=0;row<plots_.size();++row)
+            draw_plot_chart(painter,QRectF(0,row*row_height,image_.width(),row_height),plots_[row]);
+        painter.end();
+        return result;
+    }
     if(!turtle_visible_)return image_;
     const QImage sprite(QStringLiteral(":/abc/turtle.png"));
     if(sprite.isNull())return image_;
@@ -122,6 +131,7 @@ QImage QtGraphHost::rendered_scene(int factor,SourceLocation location) const {
 }
 
 void QtGraphHost::save(std::u16string_view path, SourceLocation location) const {
+    if(!plots_.empty())ensure_qt_application(location,"PlotWPF");
     save_canvas(rendered_canvas(),path,location);
 }
 
@@ -170,6 +180,23 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
         return;
     case Kind::update_solid_3d:
         solids_.at(command.solid_index)=command.solid;
+        return;
+    case Kind::plot_create:{
+        ensure_image(location);
+        PlotChart chart;
+        chart.lines.push_back({{command.vertices.begin(),command.vertices.end()},command.argb});
+        plots_.push_back(std::move(chart));
+        if(title_==QStringLiteral("Графика WPF"))title_=QStringLiteral("PlotWPF");
+        return;
+    }
+    case Kind::plot_line:
+        plots_.at(command.chart_index).lines.push_back({{command.vertices.begin(),command.vertices.end()},command.argb});
+        return;
+    case Kind::plot_title:
+        plots_.at(command.chart_index).title=QStringView(command.text).toString();
+        return;
+    case Kind::plot_range:
+        plots_.at(command.chart_index).range=QRectF(command.x,command.y,command.a,command.b);
         return;
     case Kind::hide_guides_3d:
         activate_scene(location);
@@ -248,7 +275,7 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
 
 void QtGraphHost::show() {
     if(closed_ || image_.isNull()) return;
-    ensure_qt_application({},"GraphWPF");
+    ensure_qt_application({},plots_.empty() ? "GraphWPF" : "PlotWPF");
     std::cout.flush();
     QDialog window;
     window.setWindowTitle(title_);

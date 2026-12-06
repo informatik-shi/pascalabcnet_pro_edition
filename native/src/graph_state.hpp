@@ -30,6 +30,7 @@ struct GraphState {
     GraphCamera camera;
     std::uint32_t background_3d=0xffffffff;
     std::vector<GraphSolid3D> solids;
+    std::size_t plot_charts=0;
 };
 
 } // namespace abc

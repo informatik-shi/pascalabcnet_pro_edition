@@ -50,6 +50,100 @@ std::size_t add_graph_color_factory(hir::Module& module, Type color, SourceLocat
         {{Type::byte,"a"},{Type::byte,"r"},{Type::byte,"g"},{Type::byte,"b"}});
 }
 
+std::size_t add_plot_rect_factory(hir::Module& module,Type rectangle,SourceLocation at){
+    return add_graph_record_factory(module,rectangle,at,"rect",
+        {{Type::real,"x"},{Type::real,"y"},{Type::real,"width"},{Type::real,"height"}},"plotwpf");
+}
+
+PlotChartBinding make_plot_chart_binding(hir::Module& module,Type owner,Type rectangle,Type color,
+    Type reals,Type real_array,Type function,std::size_t pack_color,SourceLocation at){
+    if(module.routines.size()+12>256 || module.locals.size()+44>4096)
+        throw Error("E_LIMIT",at,"PlotWPF chart member limit exceeded");
+    NativeClassBuilder builder{module,at,owner,Type::int64,Type::invalid,0,0};
+    builder.prefix="plotwpf.line_graph";
+    PlotChartBinding binding;
+    const auto member=[&](std::size_t object,Type type,std::size_t index){
+        auto value=builder.node(hir::ExprKind::field,type);
+        value->left=builder.read(object);
+        value->local=index;
+        return value;
+    };
+    const auto snapshot=[&](NativeExpr sequence){
+        auto array=builder.node(hir::ExprKind::sequence_call,real_array);
+        array->left=std::move(sequence);
+        array->local=1;
+        return array;
+    };
+    for(bool constructor:{true,false}){
+        for(bool sampled:{false,true}){
+            for(bool specified_color:{false,true}){
+                auto parameters=sampled
+                    ? std::vector<std::pair<Type,std::string>>{{Type::real,"a"},{Type::real,"b"},{function,"f"}}
+                    : std::vector<std::pair<Type,std::string>>{{reals,"xx"},{reals,"yy"}};
+                if(specified_color)parameters.emplace_back(color,"color");
+                auto routine=builder.routine(constructor ? "create" : "addlinegraph",Type::unit,std::move(parameters));
+                routine.signature.constructor=constructor;
+                const auto self=routine.signature.parameters[0].local;
+                const auto first=routine.signature.parameters[1].local,second=routine.signature.parameters[2].local;
+                auto x=builder.read(first),y=builder.read(second);
+                if(sampled){
+                    auto partition=builder.node(hir::ExprKind::sequence_partition,reals);
+                    partition->arguments.push_back(std::move(x));
+                    partition->arguments.push_back(std::move(y));
+                    partition->arguments.push_back(builder.integer(200));
+                    const auto points=builder.local(routine,reals,"$points");
+                    routine.body.statements.push_back(builder.assign(builder.read(points),std::move(partition)));
+                    x=builder.read(points);
+                    y=builder.node(hir::ExprKind::sequence_transform,reals);
+                    y->left=builder.read(points);
+                    y->right=builder.read(routine.signature.parameters[3].local);
+                    y->operation="select";
+                }
+                auto plot=builder.node(hir::ExprKind::array_operation,Type::int64);
+                plot->operation_type=real_array;
+                plot->local=static_cast<std::size_t>(ArrayOperation::plot_line);
+                plot->arguments.push_back(snapshot(std::move(x)));
+                plot->arguments.push_back(snapshot(std::move(y)));
+                plot->arguments.push_back(constructor ? builder.literal(Type::int64,std::int64_t{0}) : builder.data(self));
+                auto argb=builder.literal(Type::int64,std::int64_t{0xffff0000});
+                if(specified_color){
+                    argb=builder.node(hir::ExprKind::user_call,Type::int64);
+                    argb->local=pack_color;
+                    argb->arguments.push_back(builder.read(routine.signature.parameters.back().local));
+                }
+                plot->arguments.push_back(std::move(argb));
+                if(constructor){
+                    routine.body.statements.push_back(builder.assign(builder.data(self),std::move(plot)));
+                    routine.body.statements.push_back(builder.assign(member(self,Type::string,1),builder.text(u"")));
+                    binding.constructors.push_back(builder.add(std::move(routine)));
+                }else{
+                    routine.body.statements.push_back(builder.call(std::move(plot)));
+                    binding.line_methods.push_back(builder.add(std::move(routine)));
+                }
+            }
+        }
+    }
+    const auto add_property=[&](std::string name,std::string display,Type type,std::size_t index){
+        auto getter=builder.routine(name+".get",type,{});
+        getter.body.statements.push_back(builder.returned(member(getter.signature.parameters[0].local,type,index)));
+        const auto read=builder.add(std::move(getter));
+        auto setter=builder.routine(name+".set",Type::unit,{{type,"value"}});
+        const auto self=setter.signature.parameters[0].local,value=setter.signature.parameters[1].local;
+        std::vector<NativeExpr> args;
+        args.push_back(builder.data(self));
+        if(type==Type::string)args.push_back(builder.read(value));
+        else for(std::size_t coordinate=0;coordinate<4;++coordinate)args.push_back(member(value,Type::real,coordinate));
+        setter.body.statements.push_back(builder.call(builder.builtin(
+            type==Type::string ? "$plot_title" : "$plot_range",std::move(args))));
+        setter.body.statements.push_back(builder.assign(member(self,type,index),builder.read(value)));
+        const auto write=builder.add(std::move(setter));
+        binding.properties.push_back({owner,std::move(name),type,read,write,{},MemberAccess::public_member,false,std::move(display)});
+    };
+    add_property("title","Title",Type::string,1);
+    add_property("plotrect","PlotRect",rectangle,2);
+    return binding;
+}
+
 std::size_t add_graph_point_factory(hir::Module& module, Type point, SourceLocation at) {
     return add_graph_record_factory(module,point,at,"pnt",{{Type::real,"x"},{Type::real,"y"}});
 }

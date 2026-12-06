@@ -39,7 +39,8 @@ struct GraphSolid3D {
 // The GUI host consumes the text and vertices during the callback.
 struct GraphCommand {
     enum class Kind { line, rectangle, ellipse, clear, resize, caption, save, close, turtle, arc, sector, polyline, polygon, image,
-        camera_3d, background_3d, box_3d, ellipsoid_3d, hide_guides_3d, save_3d, update_solid_3d };
+        camera_3d, background_3d, box_3d, ellipsoid_3d, hide_guides_3d, save_3d, update_solid_3d,
+        plot_create, plot_title, plot_range, plot_line };
     Kind kind;
     double x=0, y=0, a=0, b=0;
     std::uint32_t argb=0xff000000;
@@ -58,6 +59,7 @@ struct GraphCommand {
     // The ordinal of the solid in its scene, starting with the first add command.
     std::size_t solid_index=0;
     GraphSolid3D solid;
+    std::size_t chart_index=0;
 };
 
 } // namespace abc

@@ -209,6 +209,33 @@ bool graph3d_object_images(const QTemporaryDir& directory,const QByteArray& outp
     return match;
 }
 
+bool plot_wpf_image(const QTemporaryDir& directory,const QByteArray& output){
+    if(output!=QStringLiteral("Линейный график|4|4\n").toUtf8()){
+        std::cerr<<"PlotWPF title or range differs\n"<<output.constData();
+        return false;
+    }
+    const QImage image(directory.filePath("plot-reference.png"));
+    if(image.size()!=QSize(480,320)){
+        std::cerr<<"PlotWPF output has incorrect dimensions\n";
+        return false;
+    }
+    // Samples lie along the two series in the reference Chart control.
+    const auto line_near=[&](int cx,int cy,bool red){
+        for(int y=cy-6;y<=cy+6;++y){
+            for(int x=cx-6;x<=cx+6;++x){
+                const auto color=image.pixelColor(x,y);
+                if(color.green()<100 && (red ? color.red()>170 && color.blue()<100
+                    : color.blue()>170 && color.red()<100))return true;
+            }
+        }
+        return false;
+    };
+    const bool match=line_near(76,191,true) && line_near(310,115,true) &&
+        line_near(76,124,false) && line_near(421,225,false);
+    if(!match)std::cerr<<"PlotWPF line positions differ\n";
+    return match;
+}
+
 int main(int argc,char** argv){
     QCoreApplication app(argc,argv);
     const auto args=app.arguments();
@@ -221,7 +248,8 @@ int main(int argc,char** argv){
     const bool bitmap=args.size()==4 && args[3]=="bitmap";
     const bool graph3d=args.size()==4 && (args[3]=="cube3d" || args[3]=="boxes3d" || args[3]=="spheres3d");
     const bool object3d=args.size()==4 && args[3]=="object3d";
-    if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d && !object3d)
+    const bool plot=args.size()==4 && args[3]=="plot";
+    if(args.size()!=3 && !pen && !turtle && !arc && !point && !polygon && !window && !bitmap && !graph3d && !object3d && !plot)
         return 1;
     QTemporaryDir directory;
     if(!directory.isValid())return 1;
@@ -250,6 +278,8 @@ int main(int argc,char** argv){
     if(bitmap)return loaded_image(directory) ? 0 : 1;
     if(object3d)
         return graph3d_object_images(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
+    if(plot)
+        return plot_wpf_image(directory,runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     if(graph3d)
         return graph3d_image(directory,args[3],runner.readAllStandardOutput().replace("\r","")) ? 0 : 1;
     const QImage image(directory.filePath("graph-wpf.png"));
