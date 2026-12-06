@@ -4,7 +4,7 @@
 #include "sorting.hpp"
 
 namespace abc {
-bool is_metrics_regression_name(std::string_view name){return name=="mse" || name=="rmse" || name=="mae" || name=="mape" || name=="r2" || name=="medianae" || name=="logloss" || name=="roc" || name=="auc" || name=="accuracy" || name=="precision" || name=="recall" || name=="f1" || name=="specificity" || name=="balancedaccuracy";}
+bool is_metrics_regression_name(std::string_view name){return name=="mse" || name=="rmse" || name=="mae" || name=="mape" || name=="r2" || name=="medianae" || name=="logloss" || name=="roc" || name=="auc" || name=="accuracy" || name=="precision" || name=="recall" || name=="f1" || name=="specificity" || name=="balancedaccuracy" || name=="classificationreport";}
 std::map<std::string,std::size_t> make_metrics_regression_binding(hir::Module& module,MetricsLibraryTypes types,SourceLocation at){
     const auto vector=types.vector,reals=types.reals,indices=types.indices,roc_result=types.roc_result;const auto vector_constructor=types.vector_constructor;
     if(module.routines.size()+21>256 || module.locals.size()+410>4096)

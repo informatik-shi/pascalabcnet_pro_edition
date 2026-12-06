@@ -1,0 +1,27 @@
+rounding|1
+       class  precision  recall  f1-score  support
+--------------------------------------------------
+           0       0.00    0.00      0.00      199
+           1       0.01    1.00      0.01        1
+
+   macro avg       0.00    0.50      0.00      200
+weighted avg       0.00    0.01      0.00      200
+
+rounding|3
+       class  precision  recall  f1-score  support
+--------------------------------------------------
+           0       0.00    0.00      0.00      197
+           1       0.02    1.00      0.03        3
+
+   macro avg       0.01    0.50      0.01      200
+weighted avg       0.00    0.02      0.00      200
+
+rounding|199
+       class  precision  recall  f1-score  support
+--------------------------------------------------
+           0       0.00    0.00      0.00        1
+           1       1.00    1.00      1.00      199
+
+   macro avg       0.50    0.50      0.50      200
+weighted avg       0.99    1.00      0.99      200
+
