@@ -117,6 +117,64 @@ void invoke_turtle(std::string_view name,std::span<const Value> arguments,const 
     update_turtle_pose(options,turtle,location);
 }
 
+Value invoke_graph_scene(std::string_view name,std::span<const Value> arguments,const ExecutionOptions& options,
+    GraphState& state,SourceLocation location){
+    const auto camera=[&](std::int32_t item)->GraphVector3&{
+        if(item==0)return state.camera.position;
+        if(item==1)return state.camera.look_direction;
+        if(item==2)return state.camera.up_direction;
+        throw Error("E_RANGE",location,"Invalid Graph3D camera property","Неизвестное свойство камеры Graph3D");
+    };
+    if(name=="$graph3d_camera_component"){
+        const auto& vector=camera(std::get<std::int32_t>(arguments[0]));
+        switch(std::get<std::int32_t>(arguments[1])){
+        case 0:return vector.x;
+        case 1:return vector.y;
+        case 2:return vector.z;
+        default:throw Error("E_RANGE",location,"Invalid Graph3D axis","Неизвестная ось Graph3D");
+        }
+    }
+    if(name=="$graph3d_background")return static_cast<std::int64_t>(state.background_3d);
+    require_graph_host(options,location);
+    const auto vector=[&](std::size_t first){
+        return GraphVector3{
+            finite_coordinate(std::get<double>(arguments[first]),location),
+            finite_coordinate(std::get<double>(arguments[first+1]),location),
+            finite_coordinate(std::get<double>(arguments[first+2]),location)};
+    };
+    using Kind=GraphCommand::Kind;
+    if(name=="$graph3d_camera_set"){
+        const auto property=std::get<std::int32_t>(arguments[3]);
+        const auto position=vector(0);
+        auto& current=camera(property);
+        const auto previous=current;
+        current=position;
+        GraphCommand command{Kind::camera_3d};
+        command.camera=state.camera;
+        try { options.graph(command,location); }
+        catch(...) { current=previous; throw; }
+    }else if(name=="$graph3d_set_background"){
+        GraphCommand command{Kind::background_3d};
+        command.argb=static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[0]));
+        options.graph(command,location);
+        state.background_3d=command.argb;
+    }else if(name=="$graph3d_add_box"){
+        GraphCommand command{Kind::box_3d};
+        command.box={vector(0),vector(3),static_cast<std::uint32_t>(std::get<std::int64_t>(arguments[6]))};
+        if(command.box.size.x<0 || command.box.size.y<0 || command.box.size.z<0)
+            throw Error("E_RANGE",location,"Graph3D box dimensions must be nonnegative",
+                "Размеры параллелепипеда Graph3D должны быть неотрицательными");
+        options.graph(command,location);
+    }else if(name=="$graph3d_save"){
+        GraphCommand command{Kind::save_3d};
+        if(const auto filename=std::get_if<std::u16string>(&arguments[0]))command.text=*filename;
+        options.graph(command,location);
+    }else if(name=="$graph3d_hide_guides"){
+        options.graph(GraphCommand{Kind::hide_guides_3d},location);
+    }
+    return std::int32_t{0};
+}
+
 } // namespace
 
 Value invoke_graph_command(std::string_view name,std::span<const Value> arguments,
@@ -139,6 +197,7 @@ Value invoke_graph_command(std::string_view name,std::span<const Value> argument
         const auto squared=x*x+y*y+z*z;
         return name=="$graph3d_length" ? std::sqrt(squared) : squared;
     }
+    if(name.starts_with("$graph3d_"))return invoke_graph_scene(name,arguments,options,state,location);
     require_graph_host(options,location);
 
     if(name.starts_with("$turtle_")){

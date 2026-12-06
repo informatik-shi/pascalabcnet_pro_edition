@@ -944,7 +944,7 @@
       "name": "Graph3D",
       "source": "bin/Lib/Graph3D.pas",
       "status": "partial",
-      "notes": "P3D, V3D and Sz3D create native coordinate records. Point3D and Vector3D aliases and constructors, point/vector addition and subtraction, scalar vector scaling, Length and LengthSquared are checked against the original. The fixture checks one evaluation per operand. Scene objects, materials, camera and rendering are pending."
+      "notes": "P3D, V3D and Sz3D create native coordinate records. Point3D and Vector3D aliases and constructors, point/vector addition and subtraction, scalar vector scaling, Length and LengthSquared are checked against the original. The fixture checks one evaluation per operand. Coordinate-based Cube and Box create the first rendered solids. DiffuseMaterial, camera position/look/up, background, guide hiding and View3D.Save work through the Qt host and a software depth buffer. PNG regression covers a cube and overlapping solids. Other primitives, object mutation, camera controls and remaining materials are pending."
     },
     {
       "name": "GraphABC",

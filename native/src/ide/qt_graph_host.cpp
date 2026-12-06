@@ -1,5 +1,6 @@
 #include "qt_graph_host.hpp"
 #include "message_dialog.hpp"
+#include "../graph3d_scene.hpp"
 
 #include <QDialog>
 #include <QFileInfo>
@@ -13,6 +14,7 @@
 #include <QSaveFile>
 #include <QVBoxLayout>
 #include <cmath>
+#include <stdexcept>
 #include <iostream>
 
 namespace abc {
@@ -82,7 +84,48 @@ QImage QtGraphHost::rendered_canvas() const {
     return result;
 }
 
+void QtGraphHost::activate_scene(SourceLocation location){
+    ensure_image(location);
+    if(scene_active_)return;
+    scene_active_=true;
+    title_=QStringLiteral("3D графика");
+}
+
+QImage QtGraphHost::rendered_scene(int factor,SourceLocation location) const {
+    const auto width=image_.width()*factor,height=image_.height()*factor;
+    if(width>4096 || height>4096)
+        throw Error("E_LIMIT",location,"Graph3D output dimensions exceed 4096 pixels",
+            "Размеры изображения Graph3D превышают 4096 пикселей");
+    try {
+        const auto pixels=graph3d::render_boxes(width,height,camera_,boxes_,background_3d_);
+        const QImage view(reinterpret_cast<const uchar*>(pixels.data()),width,height,QImage::Format_ARGB32);
+        QImage canvas=view.copy();
+        if(canvas.isNull())throw std::bad_alloc{};
+        if(show_guides_3d_){
+            QPainter painter(&canvas);
+            painter.setRenderHint(QPainter::Antialiasing);
+            const QPoint origin(24*factor,height-25*factor);
+            painter.setPen(QPen(Qt::red,factor));
+            painter.drawLine(origin,origin+QPoint(18*factor,4*factor));
+            painter.setPen(QPen(Qt::green,factor));
+            painter.drawLine(origin,origin+QPoint(-13*factor,6*factor));
+            painter.setPen(QPen(Qt::blue,factor));
+            painter.drawLine(origin,origin+QPoint(0,-17*factor));
+        }
+        return canvas;
+    } catch(const std::bad_alloc&){
+        throw Error("E_LIMIT",location,"Cannot allocate the Graph3D output image",
+            "Не удалось выделить память для изображения Graph3D");
+    } catch(const std::invalid_argument& error){
+        throw Error("E_RANGE",location,error.what(),"Не удалось построить проекцию камеры Graph3D");
+    }
+}
+
 void QtGraphHost::save(std::u16string_view path, SourceLocation location) const {
+    save_canvas(rendered_canvas(),path,location);
+}
+
+void QtGraphHost::save_canvas(const QImage& canvas,std::u16string_view path,SourceLocation location) const {
     const auto filename=QStringView(path).toString();
     const auto ext=QFileInfo(filename).suffix().toLower();
     QByteArray format="png";
@@ -90,7 +133,7 @@ void QtGraphHost::save(std::u16string_view path, SourceLocation location) const 
     QSaveFile file(filename);
     if(file.open(QIODevice::WriteOnly)) {
         QImageWriter writer(&file,format);
-        if(writer.write(rendered_canvas()) && file.commit()) return;
+        if(writer.write(canvas) && file.commit()) return;
     }
     throw Error("E_IO",location,"Cannot save the GraphWPF image",
         "Не удалось сохранить изображение GraphWPF");
@@ -107,6 +150,26 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
         turtle_x_=command.x;
         turtle_y_=command.y;
         turtle_angle_=command.a;
+        return;
+    case Kind::camera_3d:
+        activate_scene(location);
+        camera_=command.camera;
+        return;
+    case Kind::background_3d:
+        activate_scene(location);
+        background_3d_=command.argb;
+        return;
+    case Kind::box_3d:
+        activate_scene(location);
+        boxes_.push_back(command.box);
+        return;
+    case Kind::hide_guides_3d:
+        activate_scene(location);
+        show_guides_3d_=false;
+        return;
+    case Kind::save_3d:
+        activate_scene(location);
+        save_canvas(rendered_scene(2,location),command.text,location);
         return;
     case Kind::close: closed_=true; return;
     default: break;
@@ -184,7 +247,7 @@ void QtGraphHost::show() {
     auto* layout=new QVBoxLayout(&window);
     layout->setContentsMargins(0,0,0,0);
     auto* canvas=new QLabel(&window);
-    canvas->setPixmap(QPixmap::fromImage(rendered_canvas()));
+    canvas->setPixmap(QPixmap::fromImage(scene_active_ ? rendered_scene(1,{}) : rendered_canvas()));
     layout->addWidget(canvas);
     window.exec();
 }

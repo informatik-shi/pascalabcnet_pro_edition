@@ -7,11 +7,25 @@
 namespace abc {
 
 struct GraphPoint { double x=0, y=0; };
+struct GraphVector3 { double x=0, y=0, z=0; };
+
+struct GraphCamera {
+    GraphVector3 position{2.29623663578437,18.3698930862749,22.9623663578437};
+    GraphVector3 look_direction{-2.29623663578437,-18.3698930862749,-22.9623663578437};
+    GraphVector3 up_direction{0,0,1};
+    double field_of_view=45;
+};
+
+struct GraphBox3D {
+    GraphVector3 center,size;
+    std::uint32_t argb=0xff000000;
+};
 
 // Coordinates and image paths are supplied by the executing Pascal program.
 // The GUI host consumes the text and vertices during the callback.
 struct GraphCommand {
-    enum class Kind { line, rectangle, ellipse, clear, resize, caption, save, close, turtle, arc, sector, polyline, polygon, image };
+    enum class Kind { line, rectangle, ellipse, clear, resize, caption, save, close, turtle, arc, sector, polyline, polygon, image,
+        camera_3d, background_3d, box_3d, hide_guides_3d, save_3d };
     Kind kind;
     double x=0, y=0, a=0, b=0;
     std::uint32_t argb=0xff000000;
@@ -24,6 +38,8 @@ struct GraphCommand {
     bool scaled=false;
     double start_angle=0, sweep_angle=0;
     std::span<const GraphPoint> vertices{};
+    GraphCamera camera;
+    GraphBox3D box;
 };
 
 } // namespace abc

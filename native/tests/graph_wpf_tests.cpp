@@ -125,6 +125,40 @@ end.
     return true;
 }
 
+bool graph3d_scene_commands(){
+    const auto program=abc::compile(R"(
+uses Graph3D;
+begin
+  Window.SetSize(320,240);
+  Camera.Position:=P3D(4,-5,4);
+  View3D.BackgroundColor:=Colors.White;
+  View3D.HideAll;
+  var cube: CubeT:=Cube(0,0,0,2,DiffuseMaterial(Colors.CornflowerBlue));
+  View3D.Save('cube.png');
+  Window.Close;
+end.
+)");
+    using Kind=abc::GraphCommand::Kind;
+    std::vector<Kind> operations;
+    bool geometry_ok=true;
+    abc::ExecutionOptions options;
+    options.graph=[&](const abc::GraphCommand& command,abc::SourceLocation){
+        operations.push_back(command.kind);
+        if(command.kind==Kind::camera_3d)
+            geometry_ok &= command.camera.position.x==4 && command.camera.position.y==-5;
+        if(command.kind==Kind::box_3d)
+            geometry_ok &= command.box.center.z==0 && command.box.size.x==2 &&
+                command.box.size.y==2 && command.box.size.z==2 && command.box.argb==0xff6495edU;
+        if(command.kind==Kind::save_3d)
+            geometry_ok &= command.text==u"cube.png";
+    };
+    std::istringstream input;
+    std::ostringstream output;
+    return abc::execute(program,input,output,options)==0 && geometry_ok &&
+        operations==std::vector{Kind::resize,Kind::camera_3d,Kind::background_3d,Kind::hide_guides_3d,
+            Kind::box_3d,Kind::save_3d,Kind::close};
+}
+
 bool reports_missing_host(){
     const auto program=abc::compile("uses GraphWPF;\nbegin\nLine(0,0,1,1);\nend.");
     std::istringstream input;
@@ -163,7 +197,7 @@ bool rejects_invalid_paths(){
 
 int main(){
     try {
-        if(run_graph() && reset_turtle_state() && reset_window_state()
+        if(run_graph() && reset_turtle_state() && reset_window_state() && graph3d_scene_commands()
             && reports_missing_host() && rejects_invalid_paths())return 0;
         std::cerr<<"GraphWPF command, color or diagnostic differs\n";
     } catch(const abc::Error& e){

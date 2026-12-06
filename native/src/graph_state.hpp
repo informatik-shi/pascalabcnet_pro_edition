@@ -1,5 +1,6 @@
 #pragma once
 
+#include "abc/graph_command.hpp"
 #include <cstdint>
 #include <string>
 
@@ -25,6 +26,8 @@ struct GraphState {
     double canvas_width=800;
     double canvas_height=600;
     std::u16string caption=u"Графика WPF";
+    GraphCamera camera;
+    std::uint32_t background_3d=0xffffffff;
 };
 
 } // namespace abc

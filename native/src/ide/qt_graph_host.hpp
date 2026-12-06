@@ -5,6 +5,7 @@
 #include <QHash>
 #include <QImage>
 #include <QString>
+#include <vector>
 
 namespace abc {
 
@@ -17,12 +18,20 @@ private:
     void ensure_image(SourceLocation location);
     void resize(double width, double height, SourceLocation location);
     void save(std::u16string_view path, SourceLocation location) const;
+    void save_canvas(const QImage& canvas,std::u16string_view path,SourceLocation location) const;
+    void activate_scene(SourceLocation location);
+    QImage rendered_scene(int factor,SourceLocation location) const;
 
     QImage rendered_canvas() const;
     const QImage& load_image(std::u16string_view path,SourceLocation location);
 
     QImage image_;
     QHash<QString,QImage> bitmaps_;
+    std::vector<GraphBox3D> boxes_;
+    GraphCamera camera_;
+    std::uint32_t background_3d_=0xffffffff;
+    bool scene_active_=false;
+    bool show_guides_3d_=true;
     QString title_=QStringLiteral("Графика WPF");
     bool closed_=false;
     bool turtle_visible_=false;

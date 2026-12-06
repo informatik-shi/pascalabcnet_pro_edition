@@ -60,6 +60,26 @@ std::size_t add_graph_spatial_factory(hir::Module& module, Type type, SourceLoca
         {{Type::real,"x"},{Type::real,"y"},{Type::real,"z"}}, "graph3d", shape.name=="$graph3d_size");
 }
 
+std::size_t add_graph_material_factory(hir::Module& module, Type type, SourceLocation at) {
+    return add_graph_record_factory(module,type,at,"diffuse_material",{{Type::int64,"argb"}},"graph3d");
+}
+
+std::size_t add_graph_solid_constructor(hir::Module& module, Type type, SourceLocation at) {
+    if(module.routines.size()>=256 || module.locals.size()+8>4096)
+        throw Error("E_LIMIT",at,"Graph3D solid constructor limit exceeded");
+    NativeClassBuilder builder{module,at,type,Type::invalid,Type::invalid,0,0};
+    builder.prefix="graph3d";
+    auto constructor=builder.routine(module.types[static_cast<std::size_t>(type)-64].name,Type::unit,
+        {{Type::real,"x"},{Type::real,"y"},{Type::real,"z"},{Type::real,"length"},
+         {Type::real,"width"},{Type::real,"height"},{Type::int64,"argb"}});
+    constructor.signature.constructor=true;
+    std::vector<NativeExpr> args;
+    for(std::size_t n=1;n<constructor.signature.parameters.size();++n)
+        args.push_back(builder.read(constructor.signature.parameters[n].local));
+    constructor.body.statements.push_back(builder.call(builder.builtin("$graph3d_add_box",std::move(args))));
+    return builder.add(std::move(constructor));
+}
+
 std::size_t add_graph_color_packer(hir::Module& module, Type color, SourceLocation at) {
     if(module.routines.size()>=256 || module.locals.size()+2>4096)
         throw Error("E_LIMIT",at,"GraphWPF color helper limit exceeded",

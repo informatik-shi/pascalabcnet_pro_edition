@@ -3300,6 +3300,169 @@ private:
         return result;
     }
 
+    bool graph3d_owner(const SyntaxExpr& source,std::string_view owner)const{
+        if(source.token.text!=owner || !imported_units_.contains("graph3d"))return false;
+        if(source.kind==SyntaxExprKind::name)
+            return !metrics_shadowed(source.token) && (owner!="window" || !imported_units_.contains("graphwpf"));
+        return source.kind==SyntaxExprKind::field && source.left && graph3d_namespace(*source.left);
+    }
+
+    Type graph_material_type(SourceLocation location){
+        if(!graph_material_type_){
+            if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+            graph_material_type_=static_cast<Type>(64+module_.types.size());
+            TypeInfo shape{"$graph3d_diffuse_material",CompoundKind::record,Type::invalid,{{"argb",Type::int64}}};
+            shape.display_name="System.Windows.Media.Media3D.DiffuseMaterial";
+            module_.types.push_back(std::move(shape));
+        }
+        return *graph_material_type_;
+    }
+
+    Type graph_solid_type(bool cube,SourceLocation location){
+        auto& slot=cube ? graph_cube_type_ : graph_box_type_;
+        if(!slot){
+            if(module_.types.size()>=1024)throw Error("E_LIMIT",location,"Type limit exceeded");
+            slot=static_cast<Type>(64+module_.types.size());
+            TypeInfo shape{cube ? "$graph3d_cube" : "$graph3d_box",CompoundKind::object_class,Type::invalid,{}};
+            shape.display_name=cube ? "Graph3D.CubeT" : "Graph3D.BoxT";
+            module_.types.push_back(std::move(shape));
+        }
+        return *slot;
+    }
+
+    std::unique_ptr<hir::Expr> graph_random_word(SourceLocation location){
+        std::vector<std::unique_ptr<hir::Expr>> channels;
+        channels.push_back(graph_literal(Type::byte,std::uint8_t{255},location));
+        for(int n=0;n<3;++n){
+            auto channel=std::make_unique<hir::Expr>();
+            channel->kind=hir::ExprKind::call;channel->location=location;
+            bind_builtin(*channel,"$graph_random_channel","graphwpf");
+            channels.push_back(std::move(channel));
+        }
+        return graph_color_word(graph_color_call(std::move(channels),location),location);
+    }
+
+    std::unique_ptr<hir::Expr> graph_material_word(const SyntaxExpr& source,SourceLocation location){
+        const auto material=graph_material_type(location);
+        auto value=expression(source,material);
+        if(value->type==Type::nil)return graph_random_word(location);
+        auto field=std::make_unique<hir::Expr>();
+        field->kind=hir::ExprKind::field;field->type=Type::int64;field->location=location;field->local=0;
+        field->left=convert(std::move(value),material);
+        return field;
+    }
+
+    std::optional<std::int32_t> graph_camera_property(const SyntaxExpr& source)const{
+        if(source.kind!=SyntaxExprKind::field || !source.left || !graph3d_owner(*source.left,"camera"))return {};
+        if(source.token.text=="position")return 0;
+        if(source.token.text=="lookdirection")return 1;
+        if(source.token.text=="updirection")return 2;
+        return {};
+    }
+
+    bool graph_view_background(const SyntaxExpr& source)const{
+        return source.kind==SyntaxExprKind::field && source.left && source.token.text=="backgroundcolor"
+            && graph3d_owner(*source.left,"view3d");
+    }
+
+    static constexpr GraphStyleMember graph3d_background{
+        "view3d","backgroundcolor","$graph3d_background","$graph3d_set_background",Type::int64,true};
+
+    std::unique_ptr<hir::Expr> graph_camera_get(std::int32_t item,SourceLocation location){
+        std::vector<std::unique_ptr<hir::Expr>> coordinates;
+        for(std::int32_t axis=0;axis<3;++axis){
+            auto value=std::make_unique<hir::Expr>();
+            value->kind=hir::ExprKind::call;value->location=location;
+            value->arguments.push_back(graph_literal(Type::integer,item,location));
+            value->arguments.push_back(graph_literal(Type::integer,axis,location));
+            bind_builtin(*value,"$graph3d_camera_component","graph3d");
+            coordinates.push_back(std::move(value));
+        }
+        return graph_spatial_call(item==0 ? SpatialType::point : SpatialType::vector,std::move(coordinates),location);
+    }
+
+    std::unique_ptr<hir::Expr> graph_camera_set(std::int32_t item,const SyntaxExpr& source,SourceLocation location){
+        const auto type=graph_spatial_type(item==0 ? SpatialType::point : SpatialType::vector,location);
+        auto value=cache_argument(convert(expression(source,type),type));
+        const auto slot=value->local;
+        auto call=std::make_unique<hir::Expr>();
+        call->kind=hir::ExprKind::call;call->location=location;
+        for(std::size_t n=0;n<3;++n)
+            call->arguments.push_back(graph_spatial_component(
+                n==0 ? std::move(value) : cached_read(slot,location),n,location));
+        call->arguments.push_back(graph_literal(Type::integer,item,location));
+        bind_builtin(*call,"$graph3d_camera_set","graph3d");
+        return call;
+    }
+
+    ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> bind_graph_scene_expression(const SyntaxExpr& source){
+        if(!imported_units_.contains("graph3d"))return {};
+        const auto location=source.token.location;
+        if(auto item=graph_camera_property(source))return graph_camera_get(*item,location);
+        if(graph_view_background(source))return graph_style_value(graph3d_background,location,"graph3d");
+        const auto& name=source.token.text;
+        const bool member=(source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call) && source.left;
+        const bool global=source.kind==SyntaxExprKind::call && !metrics_shadowed(source.token);
+        const bool qualified=member && graph3d_namespace(*source.left);
+        const auto invalid=[&]{
+            throw Error("E_TYPE",location,"Wrong Graph3D signature","Неподходящая сигнатура Graph3D");
+        };
+        auto result=std::make_unique<hir::Expr>();
+        result->kind=hir::ExprKind::call;result->location=location;
+        if(member && graph3d_owner(*source.left,"view3d")){
+            if(name=="hideall"){
+                if(!source.arguments.empty() || !source.type_arguments.empty())invalid();
+                bind_builtin(*result,"$graph3d_hide_guides","graph3d");
+            }else if(name=="save"){
+                if(source.arguments.size()!=1 || !source.type_arguments.empty())invalid();
+                result->arguments.push_back(convert(expression(*source.arguments.front(),Type::string),Type::string));
+                bind_builtin(*result,"$graph3d_save","graph3d");
+            }else return {};
+            return result;
+        }
+        if(member && graph3d_owner(*source.left,"window")){
+            if(name=="setsize"){
+                if(source.arguments.size()!=2 || !source.type_arguments.empty())invalid();
+                for(const auto& argument:source.arguments)
+                    result->arguments.push_back(convert(expression(*argument,Type::real),Type::real));
+                bind_builtin(*result,"$graph_resize","graphwpf");
+            }else if(name=="close"){
+                if(!source.arguments.empty() || !source.type_arguments.empty())invalid();
+                bind_builtin(*result,"$graph_close","graphwpf");
+            }else return {};
+            return result;
+        }
+        if(!global && !qualified)return {};
+        if(name=="diffusematerial"){
+            if(source.arguments.size()!=1 || !source.type_arguments.empty())invalid();
+            result->kind=hir::ExprKind::user_call;result->type=graph_material_type(location);
+            result->local=graph_helper(graph_material_factory_,result->type,add_graph_material_factory,location);
+            result->arguments.push_back(graph_color_word(expression(*source.arguments.front(),graph_color_type(location)),location));
+            return result;
+        }
+        if(name!="cube" && name!="box")return {};
+        const bool cube=name=="cube";
+        const auto required=cube ? 4U : 6U;
+        const auto count=source.arguments.size();
+        if((count!=required && count!=required+1) || !source.type_arguments.empty())invalid();
+        result->kind=hir::ExprKind::class_construct;
+        result->type=graph_solid_type(cube,location);
+        auto& factory=cube ? graph_cube_factory_ : graph_box_factory_;
+        result->local=graph_helper(factory,result->type,add_graph_solid_constructor,location);
+        for(std::size_t n=0;n<required;++n)
+            result->arguments.push_back(convert(expression(*source.arguments[n],Type::real),Type::real));
+        if(cube){
+            auto side=cache_argument(std::move(result->arguments.back()));
+            const auto slot=side->local;
+            result->arguments.back()=std::move(side);
+            result->arguments.push_back(cached_read(slot,location));
+            result->arguments.push_back(cached_read(slot,location));
+        }
+        result->arguments.push_back(count>required ? graph_material_word(*source.arguments.back(),location)
+            : graph_random_word(location));
+        return result;
+    }
+
     bool graph_owner(const SyntaxExpr& syntax,std::string_view name)const{
         if(syntax.token.text!=name)return false;
         if(syntax.kind==SyntaxExprKind::name)return !metrics_shadowed(syntax.token);
@@ -3366,10 +3529,11 @@ private:
         return result;
     }
 
-    std::unique_ptr<hir::Expr> graph_style_value(const GraphStyleMember& member,SourceLocation location){
+    std::unique_ptr<hir::Expr> graph_style_value(const GraphStyleMember& member,SourceLocation location,
+        std::string_view unit="graphwpf"){
         auto value=std::make_unique<hir::Expr>();
         value->kind=hir::ExprKind::call;value->location=location;
-        bind_builtin(*value,member.getter,"graphwpf");
+        bind_builtin(*value,member.getter,unit);
         if(!member.color)return value;
         value=cache_argument(std::move(value));
         const auto slot=value->local;
@@ -3385,7 +3549,8 @@ private:
         return graph_color_call(std::move(channels),location);
     }
 
-    std::unique_ptr<hir::Expr> graph_style_write(const GraphStyleMember& member,const SyntaxExpr& source,SourceLocation location){
+    std::unique_ptr<hir::Expr> graph_style_write(const GraphStyleMember& member,const SyntaxExpr& source,
+        SourceLocation location,std::string_view unit="graphwpf"){
         if(member.setter.empty())
             throw Error("E_TYPE",location,"GraphWPF property is read-only","Свойство GraphWPF доступно только для чтения");
         auto call=std::make_unique<hir::Expr>();
@@ -3394,7 +3559,7 @@ private:
         auto value=expression(source,expected);
         call->arguments.push_back(member.color ? graph_color_word(std::move(value),location)
             : convert(std::move(value),member.storage));
-        bind_builtin(*call,member.setter,"graphwpf");
+        bind_builtin(*call,member.setter,unit);
         return call;
     }
 
@@ -3406,6 +3571,7 @@ private:
 
     bool graph_palette_owner(const SyntaxExpr& source)const{
         if(imported_units_.contains("graphwpf") && graph_owner(source,"colors"))return true;
+        if(graph3d_owner(source,"colors"))return true;
         if(!imported_units_.contains("turtlewpf") || source.token.text!="colors")return false;
         if(source.kind==SyntaxExprKind::name)return !metrics_shadowed(source.token);
         return source.kind==SyntaxExprKind::field && source.left && turtle_namespace(*source.left);
@@ -3466,7 +3632,7 @@ private:
         if(turtle){
             if(auto call=bind_turtle_expression(source))return call;
         }
-        if(!turtle && !graph)return {};
+        if(!turtle && !graph && !imported_units_.contains("graph3d"))return {};
         const auto location=source.token.location;
         if(const auto style=graph_style_member(source))return graph_style_value(*style,location);
         if(graph_center(source)){
@@ -6847,6 +7013,9 @@ private:
             && (syntax.unit=="graph3d" || (syntax.unit.empty() && !aliases_.contains(syntax.kind)))){
             if(syntax.kind=="point3d")return graph_spatial_type(SpatialType::point,syntax.token.location);
             if(syntax.kind=="vector3d")return graph_spatial_type(SpatialType::vector,syntax.token.location);
+            if(syntax.kind=="boxt")return graph_solid_type(false,syntax.token.location);
+            if(syntax.kind=="cubet")return graph_solid_type(true,syntax.token.location);
+            if(syntax.kind=="gmaterial")return graph_material_type(syntax.token.location);
         }
         if(syntax.named && (syntax.kind=="point" || syntax.kind=="gpoint")
             && (syntax.unit=="graphwpf" || (syntax.unit.empty() && !aliases_.contains(syntax.kind)))
@@ -8633,7 +8802,8 @@ private:
         std::vector<const SyntaxExpr*> chain;const auto* base=&source;
         while((base->kind==SyntaxExprKind::field || base->kind==SyntaxExprKind::member_call) && base->left){
             if(!base->type_arguments.empty())break;
-            if(graph_style_member(*base) || graph_center(*base) || graph_palette_owner(*base->left))break;
+            if(graph_style_member(*base) || graph_center(*base) || graph_palette_owner(*base->left)
+                || graph_camera_property(*base) || graph_view_background(*base))break;
             if(graph3d_namespace(*base->left) &&
                 (base->token.text=="p3d" || base->token.text=="v3d" || base->token.text=="sz3d"))break;
             if(imported_units_.contains("graphwpf") && base->token.text=="pnt"
@@ -10907,6 +11077,7 @@ private:
         if(source.kind==SyntaxExprKind::binary && source.type_arguments.empty() && !initializer_array(expected))return bind_binary_expression(source);
         if(auto graph=bind_graph_expression(source))return graph;
         if(auto spatial=bind_graph_spatial_expression(source))return spatial;
+        if(auto scene=bind_graph_scene_expression(source))return scene;
         if(auto value=bind_metrics_enum(source))return value;
         if(auto metric=bind_metrics_regression(source,expected))return metric;
         if(!initializer_array(expected))if(auto confusion=bind_confusion_cast(source))return confusion;
@@ -15360,6 +15531,16 @@ private:
         case SyntaxStmtKind::assignment:
             if(source.target->kind==SyntaxExprKind::field&&source.assignment_operator.text==":="){
                 const auto member=source.target->token.text;
+                if(const auto item=graph_camera_property(*source.target)){
+                    result.kind=hir::StmtKind::call;
+                    result.expression=graph_camera_set(*item,*source.expression,result.location);
+                    break;
+                }
+                if(graph_view_background(*source.target)){
+                    result.kind=hir::StmtKind::call;
+                    result.expression=graph_style_write(graph3d_background,*source.expression,result.location,"graph3d");
+                    break;
+                }
                 if(const auto style=graph_style_member(*source.target)){
                     if(graph_owner(*source.target->left,"graphwindow"))
                         throw Error("E_TYPE",result.location,"GraphWindow dimensions are read-only",
@@ -15722,6 +15903,8 @@ private:
     std::optional<Type> graph_color_type_,graph_point_type_;
     std::array<std::optional<Type>,3> graph_spatial_types_{};
     std::array<std::optional<std::size_t>,3> graph_spatial_factories_{};
+    std::optional<Type> graph_material_type_,graph_cube_type_,graph_box_type_;
+    std::optional<std::size_t> graph_material_factory_,graph_cube_factory_,graph_box_factory_;
     std::optional<std::size_t> graph_color_factory_,graph_color_packer_,graph_point_factory_;
     std::optional<Type> confusion_type_;
     bool confusion_binding_ready_=false;
