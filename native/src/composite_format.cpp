@@ -344,6 +344,31 @@ std::u16string format_number(const Value& value,Type type,std::u16string_view sp
     return fixed_number(number,precision<0?format.digits:precision,letter==u'N',format,location);
 }
 
+std::u16string format_vector_number(const Value& value,std::u16string_view specifier,const NumberFormatSettings& format,SourceLocation location){
+    if(specifier.empty() || (specifier.front()!=u'G' && specifier.front()!=u'g'))return format_number(value,Type::real,specifier,format,location);
+    auto suffix=specifier.substr(1);const bool negative=suffix.starts_with(u'-');if(negative)suffix.remove_prefix(1);
+    if((negative && suffix.empty()) || !std::all_of(suffix.begin(),suffix.end(),[](char16_t ch){return ch>=u'0' && ch<=u'9';}))return format_number(value,Type::real,specifier,format,location);
+    if(!std::isfinite(floating_value(value)))return format_number(value,Type::real,{},format,location);
+    unsigned precision=0;for(const auto digit:suffix)precision=std::min(100U,precision*10+digit-u'0');
+    // Framework Double first produces a 15/17-digit number buffer, then
+    // rounds the requested precision away from zero. Higher G precisions
+    // keep the 17-digit buffer but retain their exponent threshold.
+    auto number=decimal_digits(value,location,768);const unsigned buffer_precision=!negative && precision>15 && precision<100 ? 17 : 15;
+    number.digits=rounded_digits(number.digits,static_cast<int>(buffer_precision));
+    if(number.digits.size()>buffer_precision){number.digits.pop_back();++number.point;}
+    if(!negative && precision<100)return general_digits(number,precision ? static_cast<int>(precision) : 15,specifier.front()==u'g' ? u'e' : u'E',format,location);
+    // G followed by an out-of-range precision is a custom Framework format:
+    // only '0' is a placeholder; G, minus and the other digits are literals.
+    auto digits=rounded_digits(number.digits,number.point);const auto placeholders=static_cast<std::size_t>(std::count(specifier.begin(),specifier.end(),u'0'));
+    if(digits.size()<placeholders)digits.insert(0,placeholders-digits.size(),'0');
+    std::u16string result;if(number.negative && digits.find_first_not_of('0')!=digits.npos)append_checked(result,format.negative,location);
+    std::size_t position=0,remaining=placeholders;
+    for(const auto ch:specifier){
+        if(ch==u'0'){const auto count=digits.size()-position-(remaining-1);append_checked(result,std::u16string(digits.begin()+static_cast<std::ptrdiff_t>(position),digits.begin()+static_cast<std::ptrdiff_t>(position+count)),location);position+=count;--remaining;}
+        else append_checked(result,std::u16string_view(&ch,1),location);
+    }
+    return result;
+}
 std::u16string format_decimal(const Value& value,std::u16string_view specifier,
     const NumberFormatSettings& format,SourceLocation location) {
     const auto text=decimal_text(value);

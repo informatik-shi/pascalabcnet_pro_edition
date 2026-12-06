@@ -532,7 +532,7 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
             }
             format=u"G6";
         }
-        return format_number(arguments[0],Type::real,format,number_settings(context.values),location);
+        return format_vector_number(arguments[0],format,number_settings(context.values),location);
     }
     if(function==Function::system_tick_count)return abc::system_tick_count(location);
     if(function==Function::resolve_random_seed){

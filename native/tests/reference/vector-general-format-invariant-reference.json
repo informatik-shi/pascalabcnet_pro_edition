@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "purpose": "Independent original Framework Double G and precision-generated custom formats used by LinearAlgebraML.Vector",
+  "rows": 2048,
+  "seed": 7536,
+  "bit_patterns": 128,
+  "formats_per_value": 16,
+  "compiler": "bin/pabcnetcclear.exe",
+  "compiler_sha256": "6971dfec8892a3d5651990ff4b826192282e08ba54ed07a73530edb0e0572020",
+  "source_sha256": "934c92fa67ebf432e7a7d33d89916c2e80230d29f68ca676675ae82432bab476",
+  "output_sha256": "a2999a2d71157c0bd07db1a12abcce80d54009c383264432a2cc4f578fc09e97",
+  "provider": "System.Globalization.CultureInfo.InvariantCulture",
+  "scope": "Checked finite bit samples; not exhaustive numeric or whole-module compatibility",
+  "hash_normalization": "UTF-8 without BOM; LF line endings"
+}

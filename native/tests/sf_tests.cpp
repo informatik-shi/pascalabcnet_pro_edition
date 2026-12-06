@@ -2,6 +2,11 @@
 #include "../src/grouping.hpp"
 #include "../src/ml_labels.hpp"
 #include "../src/runtime_values.hpp"
+#include "../src/composite_format.hpp"
+#include "../src/number_format.hpp"
+#include <bit>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <source_location>
@@ -23,6 +28,18 @@ std::string run(std::string_view source,std::string_view input={}){
 }
 }
 int main(){
+    {
+        std::ifstream input(std::filesystem::path(abc::from_utf8(__FILE__)).parent_path()/"reference"/"vector-general-format-invariant-reference.out");check(bool(input),"Original Framework Vector format corpus must be present");
+        std::string row;std::size_t count=0,mismatches=0;
+        while(std::getline(input,row)){
+            if(row.ends_with('\r'))row.pop_back();const auto first=row.find('|'),second=row.find('|',first+1);
+            check(first!=row.npos && second!=row.npos,"Malformed original Vector format row");if(second==row.npos)continue;
+            const auto bits=static_cast<std::uint64_t>(std::stoull(row.substr(0,first),nullptr,16));const auto specifier=abc::from_utf8("G"+row.substr(first+1,second-first-1));
+            const auto actual=abc::to_utf8(abc::format_vector_number(std::bit_cast<double>(bits),specifier,abc::NumberFormatSettings{},{}));
+            if(actual!=row.substr(second+1)){if(mismatches++<8)std::cerr<<"Vector format corpus row "<<count+1<<": "<<row<<" actual="<<actual<<'\n';}++count;
+        }
+        check(count==2048,"Original Framework Vector format corpus must retain all 2048 independent rows");check(mismatches==0,"Vector G formats must match the independent Framework bit corpus");
+    }
     for(const auto source:{
         "begin var v:SF.int;end.","begin Writeln(RI);end.",
         "uses SF;begin RI('prompt');end.","uses SF;begin RlnI(1);end.",
@@ -590,6 +607,17 @@ int main(){
     error([]{(void)abc::compile("uses SF;begin var callback:()->integer:=SF.__InitModule__;end.");},"E_TYPE");
     error([]{(void)abc::compile("begin EncodeLabels(Arr('aa'));end.");},"E_NAME");
     error([]{(void)abc::compile("begin IntsToLabels(Arr(1));end.");},"E_NAME");
+    for(const auto call:{"value.ToString('bad')","value.ToString(nil)","value.ToString(1,2)","var format:boolean->string:=value.ToString"})
+        error([&]{(void)abc::compile("uses LinearAlgebraML;begin var value:=new Vector(1);"+std::string(call)+";end.");},"E_TYPE");
+    error([]{run("uses LinearAlgebraML;begin var missing:Vector;missing.ToString(1);end.");},"E_NIL");
+    try{run("uses LinearAlgebraML;begin\nvar missing:Vector;\nvar format:integer->string:=missing.ToString;\nWriteln(format(1));end.");check(false,"Expected saved Vector precision nil failure");}
+    catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && failure.location.line==3 && !failure.russian.empty(),"A nil Vector precision delegate must fail at capture, at the external source site");}
+    for(bool cancelled:{false,true}){
+        const auto program=abc::compile("uses LinearAlgebraML;begin var value:=new Vector(100);Write('R');value.ToString(99);end.");
+        abc::ExecutionOptions options;options.instruction_limit=cancelled ? 10000 : 400;std::istringstream input;std::ostringstream output;std::size_t polls=0;
+        if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=80;};
+        error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","Vector precision formatting must retain limits inside the element loop");
+    }
     for(const auto operation:{"one+two","one-two"})error([&]{run("uses LinearAlgebraML;begin var one:=new Vector(1);var two:=new Vector(2);var result:="+std::string(operation)+";end.");},"E_ARGUMENT");
     for(const auto operation:{"one+=two","one-=two"})error([&]{run("uses LinearAlgebraML;begin var one:=new Vector(1);var two:=new Vector(2);"+std::string(operation)+";end.");},"E_ARGUMENT");
     for(const auto operation:{"one/0.0","missing/0.0"})error([&]{run("uses LinearAlgebraML;begin var one:=new Vector(1);var missing:Vector;var result:="+std::string(operation)+";end.");},"E_DIV_ZERO");

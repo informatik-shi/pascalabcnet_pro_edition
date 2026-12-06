@@ -1,0 +1,4 @@
+value.ToString('bad') : Compile errors: [1,68] vector-precision-negative-reference.pas: Incompatible types: 'string' and 'integer'
+value.ToString(nil) : Compile errors: [1,68] vector-precision-negative-reference.pas: Cannot convert nil-type to value type
+value.ToString(1,2) : Compile errors: [1,59] vector-precision-negative-reference.pas: No overloaded function ToString with same number of parameters
+var format:boolean->string:=value.ToString : Compile errors: [1,87] vector-precision-negative-reference.pas: Incompatible types: 'string' and 'Func<boolean,string>'
