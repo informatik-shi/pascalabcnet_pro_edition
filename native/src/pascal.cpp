@@ -3101,16 +3101,17 @@ private:
         if((source.kind!=SyntaxExprKind::field && source.kind!=SyntaxExprKind::member_call) || !source.left || !metrics_receiver(*source.left))return {};
         const auto location=source.token.location;
         if(!is_metrics_regression_name(source.token.text))throw Error("E_UNSUPPORTED",location,"This MetricsABC method is not ported","Этот метод MetricsABC ещё не перенесён");
-        if(!source.type_arguments.empty())throw Error("E_TYPE",location,"Metrics regression methods have no generic type arguments","Метрики регрессии не принимают аргументы generic-типов");
+        if(!source.type_arguments.empty())throw Error("E_TYPE",location,"Metrics methods have no generic type arguments","Метрики не принимают аргументы generic-типов");
         if(metrics_regression_routines_.empty()){
             const auto vector=vector_type(location),reals=sequence_type(CompoundKind::array,Type::real);const auto first=module_.locals.size();
-            metrics_regression_routines_=make_metrics_regression_binding(module_,vector,reals,location);
+            const MetricsLibraryTypes types{vector,reals,sequence_type(CompoundKind::array,Type::integer),tuple_type({vector,vector},location),class_constructor_overloads_.at(vector)[0]};
+            metrics_regression_routines_=make_metrics_regression_binding(module_,types,location);
             for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
         }
         const auto id=metrics_regression_routines_.at(source.token.text);const auto signature=module_.routines[id].signature;
         if(source.kind==SyntaxExprKind::field)return routine_value(id,location,expected);
-        if(source.arguments.size()!=2)throw Error("E_TYPE",location,"Metrics regression method requires two vectors","Метрике регрессии нужны два вектора");
-        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=Type::real;result->local=id;result->location=location;
+        if(source.arguments.size()!=2)throw Error("E_TYPE",location,"Metrics method requires two vectors","Метрике нужны два вектора");
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=signature.result;result->local=id;result->location=location;
         for(std::size_t n=0;n<2;++n)result->arguments.push_back(convert(expression(*source.arguments[n],signature.parameters[n].type),signature.parameters[n].type));
         return result;
     }

@@ -1,0 +1,24 @@
+roc-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент yTrue равен nil
+roc-pred-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Аргумент yPred равен nil
+roc-length|MLDimensionException|Размерности не совпадают: 0 и 1
+roc-empty|ArgumentException|Пустой набор данных для ROC
+auc-empty|ArgumentException|Пустой набор данных для AUC
+roc-one-class|ArgumentException|Деление на ноль в ROC
+auc-one-class|ArgumentException|Деление на ноль в ROC
+finite-before-label|ArgumentException|Некорректное значение yPred на позиции 0
+label-before-probability|ArgumentException|Некорректная метка класса: 0.5
+auc-probability|ArgumentException|Вероятность вне диапазона [0,1]: -0.2
+roc-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument yTrue is null
+roc-pred-nil|ArgumentNullException|Значение не может быть неопределенным.
+Имя параметра: Argument yPred is null
+roc-length|MLDimensionException|Dimension mismatch: 0 and 1
+roc-empty|ArgumentException|Empty dataset for ROC
+auc-empty|ArgumentException|Empty dataset for AUC
+roc-one-class|ArgumentException|Division by zero in ROC
+auc-one-class|ArgumentException|Division by zero in ROC
+finite-before-label|ArgumentException|Invalid value in yPred at index 0
+label-before-probability|ArgumentException|Invalid class label: 0.5
+auc-probability|ArgumentException|Probability out of range [0,1]: -0.2

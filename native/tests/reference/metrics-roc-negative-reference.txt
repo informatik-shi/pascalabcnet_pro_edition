@@ -1,0 +1,8 @@
+Rejected: Metrics.ROC()
+Rejected: Metrics.ROC(one)
+Rejected: Metrics.ROC(one,two,3)
+Rejected: Metrics.ROC('bad',two)
+Rejected: Metrics.ROC&<integer>(one,two)
+Rejected: var saved:(Vector,Vector)->real:=Metrics.ROC
+Rejected: var saved:(Vector,Vector)->(Vector,Vector):=Metrics.AUC
+Rejected: Metrics.AUC(one)

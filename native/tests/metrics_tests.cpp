@@ -37,7 +37,7 @@ int main(){
         error([&]{(void)abc::compile(prefix+statement+";end.");},"E_TYPE");
     error([&]{(void)abc::compile(prefix+"Metrics.MAE:=nil;end.");});
     error([]{(void)abc::compile("uses LinearAlgebraML;begin Metrics.MSE(Arr(1.0),Arr(1.0));end.");},"E_NAME");
-    error([&]{(void)abc::compile(prefix+"Metrics.ROC(one,one);end.");},"E_UNSUPPORTED");
+    error([&]{(void)abc::compile(prefix+"Metrics.Accuracy(one,one);end.");},"E_UNSUPPORTED");
     {
         const auto program=abc::compile("uses MetricsABC,LinearAlgebraML;function First:Vector;begin Write('A');Result:=nil;end;function Second:Vector;begin Write('B');Result:=nil;end;begin Metrics.RMSE(First(),Second());end.");
         std::istringstream input;std::ostringstream output;error([&]{abc::execute(program,input,output);},"E_ARGUMENT");check(output.str()=="AB","Metrics must evaluate both arguments before validating nil");
@@ -151,6 +151,35 @@ int main(){
             std::istringstream input;std::ostringstream output;std::size_t polls=0;
             if(cancelled)options.cancelled=[&]{return output.str()=="R" && ++polls>=80;};
             error([&]{abc::execute(program,input,output,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(output.str()=="R","LogLoss must honor instruction limits and cancellation");
+        }
+    }
+    for(const auto& expected:std::initializer_list<Failure>{
+        {"Metrics.ROC(nil,nil)","E_ARGUMENT","Argument yTrue is null","Аргумент yTrue равен nil"},
+        {"Metrics.ROC(one,nil)","E_ARGUMENT","Argument yPred is null","Аргумент yPred равен nil"},
+        {"Metrics.ROC(empty,one)","E_ML_DIMENSION","Dimension mismatch: 0 and 1","Размерности не совпадают: 0 и 1"},
+        {"Metrics.ROC(empty,empty)","E_ARGUMENT","Empty dataset for ROC","Пустой набор данных для ROC"},
+        {"Metrics.AUC(empty,empty)","E_ARGUMENT","Empty dataset for AUC","Пустой набор данных для AUC"},
+        {"Metrics.ROC(two,two)","E_ARGUMENT","Division by zero in ROC","Деление на ноль в ROC"},
+        {"Metrics.AUC(two,two)","E_ARGUMENT","Division by zero in ROC","Деление на ноль в ROC"},
+        {"Metrics.ROC(Arr(0.5,real.NaN),Arr(real.PositiveInfinity,0.0))","E_ARGUMENT","Invalid value in yPred at index 0","Некорректное значение yPred на позиции 0"},
+        {"Metrics.ROC(Arr(0.5,1.0),Arr(-0.2,0.0))","E_ARGUMENT","Invalid class label: 0.5","Некорректная метка класса: 0.5"},
+        {"Metrics.AUC(Arr(0.0,1.0),Arr(-0.2,0.0))","E_ARGUMENT","Probability out of range [0,1]: -0.2","Вероятность вне диапазона [0,1]: -0.2"}}){
+        try{run(prefix+expected.call+";end.");check(false,"Expected a ROC/AUC failure");}
+        catch(const abc::Error& failure){check(failure.code==expected.code && std::string(failure.what())==expected.english && failure.russian==expected.russian,"ROC/AUC must preserve nil/shape/finite/label/probability/class validation order and localized values");}
+    }
+    for(const auto statement:{"Metrics.ROC()","Metrics.ROC(one)","Metrics.ROC(one,two,3)","Metrics.ROC('bad',two)","Metrics.ROC&<integer>(one,two)","var saved:(Vector,Vector)->real:=Metrics.ROC","var saved:(Vector,Vector)->(Vector,Vector):=Metrics.AUC","Metrics.AUC(one)"})
+        error([&]{(void)abc::compile(prefix+statement+";end.");},"E_TYPE");
+    for(const auto method:{"ROC","AUC"}){
+        const auto evaluated=abc::compile("uses MetricsABC,LinearAlgebraML;function First:Vector;begin Write('A');Result:=nil;end;function Second:Vector;begin Write('B');Result:=nil;end;begin Metrics."+std::string(method)+"(First(),Second());end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(evaluated,input,output);},"E_ARGUMENT");check(output.str()=="AB","ROC/AUC must evaluate both inputs before validation");
+        try{run("uses MetricsABC,LinearAlgebraML;\nbegin\nvar saved:=Metrics."+std::string(method)+";\nsaved(Arr(0,0),Arr(0.2,0.8));\nend.");check(false,"Expected a saved ROC/AUC failure");}
+        catch(const abc::Error& failure){check(failure.location.line==4 && failure.code=="E_ARGUMENT" && std::string(failure.what())=="Division by zero in ROC","Saved ROC/AUC must retain its external invocation source site");}
+        const auto program=abc::compile("uses MetricsABC,LinearAlgebraML;begin var a:=new Vector(2000);var b:=new Vector(2000);for var i:=0 to 1999 do begin a[i]:=i mod 2;b[i]:=(i mod 10)/10;end;Write('R');Metrics."+std::string(method)+"(a,b);end.");
+        for(bool cancelled:{false,true}){
+            abc::ExecutionOptions options;options.instruction_limit=cancelled ? 10000000 : 100000;
+            std::istringstream source;std::ostringstream destination;std::size_t polls=0;
+            if(cancelled)options.cancelled=[&]{return destination.str()=="R" && ++polls>=80;};
+            error([&]{abc::execute(program,source,destination,options);},cancelled ? "E_CANCELLED" : "E_LIMIT");check(destination.str()=="R","ROC/AUC must honor instruction limits and cancellation");
         }
     }
     if(!failures)std::cout<<"Metrics static calls, validations, call sites and resources checked\n";

@@ -418,6 +418,7 @@ std::span<const Signature> signatures() {
         add("$metrics_mape_zero",{},Type::unit,Function::metrics_argument);
         add("$metrics_label",{Type::real},Type::unit,Function::metrics_argument);
         add("$metrics_probability",{Type::real},Type::unit,Function::metrics_argument);
+        add("$metrics_roc_classes",{},Type::unit,Function::metrics_argument);
         return entries;
     }();
     return catalog;
@@ -519,6 +520,7 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     const auto& signature = signatures()[id]; // Verified before execution.
     const auto function = signature.function;
     if(function==Function::metrics_argument){
+        if(signature.name=="$metrics_roc_classes")throw Error("E_ARGUMENT",location,"Division by zero in ROC","Деление на ноль в ROC");
         if(signature.name=="$metrics_label" || signature.name=="$metrics_probability"){
             const auto value=to_utf8(format_vector_number(arguments[0],u"G",pabc_number_settings(context.values),location));
             if(signature.name=="$metrics_label")throw Error("E_ARGUMENT",location,"Invalid class label: "+value,"Некорректная метка класса: "+value);
@@ -528,7 +530,8 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
         if(signature.name=="$metrics_empty"){const auto name=to_utf8(std::get<std::u16string>(arguments[0]));throw Error("E_ARGUMENT",location,"Empty dataset for "+name,"Пустой набор данных для "+name);}
         const bool indexed=signature.name=="$metrics_finite",finite=indexed || signature.name=="$metrics_mape_finite";
         if(finite && std::isfinite(std::get<double>(arguments[0])))return std::int32_t{0};
-        const auto name=std::get<std::int32_t>(arguments[finite ? 1 : 0])==0 ? "yTrue" : "yPred";
+        const auto role=std::get<std::int32_t>(arguments[finite ? 1 : 0]);
+        const auto name=role==0 ? "yTrue" : role==2 ? "fpr" : role==3 ? "tpr" : "yPred";
         if(!finite)throw Error("E_ARGUMENT",location,"Argument "+std::string(name)+" is null","Аргумент "+std::string(name)+" равен nil");
         if(!indexed)throw Error("E_ARGUMENT",location,"Argument "+std::string(name)+" contains NaN or Infinity","Аргумент "+std::string(name)+" содержит NaN или Infinity");
         const auto index=std::to_string(std::get<std::int32_t>(arguments[2]));

@@ -4,5 +4,6 @@
 #include <string_view>
 namespace abc {
 bool is_metrics_regression_name(std::string_view);
-std::map<std::string,std::size_t> make_metrics_regression_binding(hir::Module&,Type vector,Type reals,SourceLocation);
+struct MetricsLibraryTypes {Type vector,reals,indices,roc_result;std::size_t vector_constructor;};
+std::map<std::string,std::size_t> make_metrics_regression_binding(hir::Module&,MetricsLibraryTypes,SourceLocation);
 }
