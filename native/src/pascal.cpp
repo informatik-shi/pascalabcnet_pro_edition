@@ -9146,9 +9146,15 @@ private:
             module_.routines[result->local].signature.name="$stdlib.bound_string_replace_"+std::to_string(result->local);
             return result;
         }
-        if(source.arguments.size()==1 || source.arguments.size()==3)
-            throw Error("E_UNSUPPORTED",at,"Only two-argument String.Replace overloads are ported",
-                "Пока перенесены только перегрузки String.Replace с двумя аргументами");
+        if(source.arguments.size()==1){
+            std::vector<std::unique_ptr<hir::Expr>> arguments;
+            arguments.push_back(convert(expression(*source.left),Type::string));
+            arguments.push_back(convert(expression(*source.arguments[0],Type::string),Type::string));
+            return call(std::move(receiver),std::move(arguments));
+        }
+        if(source.arguments.size()==3)
+            throw Error("E_UNSUPPORTED",at,"Count-limited String.Replace is not ported yet",
+                "String.Replace с ограничением числа замен ещё не перенесён");
         if(source.arguments.size()!=2)throw Error("E_TYPE",at,"String.Replace requires two arguments","String.Replace требует два аргумента");
         std::vector<std::unique_ptr<hir::Expr>> arguments;
         for(const auto& argument:source.arguments)arguments.push_back(expression(*argument));

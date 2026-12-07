@@ -30,6 +30,17 @@ int main(){
         const auto program=abc::compile("begin "+std::string(body)+";end.");std::istringstream input;std::ostringstream output;
         error([&]{abc::execute(program,input,output);},code);
     }
+    {
+        const auto empty=abc::compile("begin var s:='';s.Replace('X');end.");
+        std::istringstream input;std::ostringstream output;error([&]{abc::execute(empty,input,output);},"E_ARGUMENT");
+        for(const bool first_nil:{true,false}){
+            const auto body=std::string("var calls:=0;function Make:string;begin Write('S');Inc(calls);if (calls=1)=")
+                +(first_nil ? "true" : "false")+" then Result:=nil else Result:='abc';end;function Replacement:string;begin Write('R');Result:='x';end;begin Make().Replace(Replacement());end.";
+            const auto program=abc::compile(body);std::ostringstream trace;
+            error([&]{abc::execute(program,input,trace);},first_nil ? "E_NIL" : "E_ARGUMENT");
+            check(trace.str()=="SSR","Unary Replace lost receiver or replacement evaluation");
+        }
+    }
     const auto ordered=abc::compile("function OldValue:string;begin Write('O');Result:='';end;function NewValue:string;begin Write('N');Result:='x';end;begin var s:string:=nil;s.Replace(OldValue(),NewValue());end.");
     std::istringstream input;std::ostringstream trace;error([&]{abc::execute(ordered,input,trace);},"E_NIL");check(trace.str()=="ON","Nil receiver skipped argument evaluation");
     const auto saved=abc::compile("var s:='abc';\nvar f:(string,string)->string:=s.Replace;\nbegin\n f(nil,'x');\nend.");

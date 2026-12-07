@@ -1,0 +1,1 @@
+begin Writeln('abc'.Replace('a'));end.

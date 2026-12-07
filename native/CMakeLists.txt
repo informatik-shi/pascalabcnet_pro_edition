@@ -554,7 +554,7 @@ if(BUILD_TESTING)
         target_compile_options(abc_string_replace_tests PRIVATE /utf-8)
     endif()
     add_test(NAME string_replace_methods COMMAND abc_string_replace_tests)
-    foreach(profile string-replace string-replace-values string-replace-utf16 string-replace-order)
+    foreach(profile string-replace string-replace-values string-replace-utf16 string-replace-order string-replace-unary)
         string(REPLACE "-" "_" test_name "${profile}")
         add_test(NAME ${test_name}_compatibility COMMAND ${CMAKE_COMMAND}
             "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
