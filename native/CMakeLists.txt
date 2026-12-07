@@ -134,6 +134,7 @@ add_library(abc_core
     src/graph_binding.cpp
     src/graph_runtime.cpp
     src/graph_planar.cpp
+    src/drawing_color.cpp
     src/collection_operations.cpp
     src/matrix_construction.cpp
     src/list_operations.cpp
@@ -533,7 +534,7 @@ if(BUILD_TESTING)
         target_compile_options(abc_graph_planar_tests PRIVATE /utf-8)
     endif()
     add_test(NAME graph_wpf_vector_types COMMAND abc_graph_planar_tests)
-    foreach(profile vector vector-scope point-assign vector-order vector-methods vector-mutators vector-angles vector-static-scope vector-const vector-delegates vector-delegate-scope vector-delegate-values vector-delegate-object vector-delegate-inference planar-equals planar-equals-values planar-equals-collections planar-equals-order planar-equals-scope planar-equals-const point-methods point-storage point-factory-scope point-argument-order planar-parse planar-parse-scope planar-parse-locale planar-text planar-text-values planar-text-numbers planar-text-nested)
+    foreach(profile vector vector-scope point-assign vector-order vector-methods vector-mutators vector-angles vector-static-scope vector-const vector-delegates vector-delegate-scope vector-delegate-values vector-delegate-object vector-delegate-inference planar-equals planar-equals-values planar-equals-collections planar-equals-order planar-equals-scope planar-equals-const point-methods point-storage point-factory-scope point-argument-order planar-parse planar-parse-scope planar-parse-locale planar-text planar-text-values planar-text-numbers planar-text-nested color-text)
         string(REPLACE "-" "_" test_name "${profile}")
         add_test(NAME graph_wpf_${test_name}_compatibility COMMAND ${CMAKE_COMMAND}
             "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
@@ -555,6 +556,18 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME string_replace_methods COMMAND abc_string_replace_tests)
     foreach(profile string-replace string-replace-values string-replace-utf16 string-replace-order string-replace-unary)
+        string(REPLACE "-" "_" test_name "${profile}")
+        add_test(NAME ${test_name}_compatibility COMMAND ${CMAKE_COMMAND}
+            "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+            -DABC_FIXTURE_NAME=${profile}-compat -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdlib.cmake")
+    endforeach()
+    add_executable(abc_drawing_color_tests tests/drawing_color_tests.cpp)
+    target_link_libraries(abc_drawing_color_tests PRIVATE abc_core)
+    if(MSVC)
+        target_compile_options(abc_drawing_color_tests PRIVATE /utf-8)
+    endif()
+    add_test(NAME drawing_color_types COMMAND abc_drawing_color_tests)
+    foreach(profile graph-abc-color graph-abc-color-values graph-abc-color-order graph-abc-color-reverse graph-abc-color-matrix)
         string(REPLACE "-" "_" test_name "${profile}")
         add_test(NAME ${test_name}_compatibility COMMAND ${CMAKE_COMMAND}
             "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"

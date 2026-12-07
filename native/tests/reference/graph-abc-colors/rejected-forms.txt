@@ -1,0 +1,12 @@
+ambiguous_rgb.pas: Compile errors:
+[1,37] ambiguous_rgb.pas: Several functions RGB can be called
+different_colors.pas: Compile errors:
+[1,52] different_colors.pas: Incompatible types: 'System.Windows.Media.Color' and 'System.Drawing.Color'
+readonly_channel.pas: Compile errors:
+[1,39] readonly_channel.pas: The property 'R' can not write-accessor
+wrong_count.pas: Compile errors:
+[1,21] wrong_count.pas: Wrong number of function parameters
+wrong_function.pas: Compile errors:
+[1,61] wrong_function.pas: Incompatible types: 'System.Drawing.Color' and 'Func<integer,integer,integer,System.Drawing.Color>'
+wrong_member.pas: Compile errors:
+[1,41] wrong_member.pas: Wrong number of function parameters

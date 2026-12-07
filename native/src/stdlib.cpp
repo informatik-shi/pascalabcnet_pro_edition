@@ -34,6 +34,7 @@
 #include "cp1251.hpp"
 #include "floating_parse.hpp"
 #include "string_replace.hpp"
+#include "drawing_color.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -539,6 +540,8 @@ std::span<const Signature> signatures() {
         add("$string_replace",{Type::string,Type::string,Type::string},Type::string,Function::string_replace);
         add("$string_replace",{Type::string,Type::character,Type::character},Type::string,Function::string_replace);
         add("$string_replace_target",{Type::string},Type::string,Function::string_replace);
+        add("$drawing_color_argb",{Type::byte,Type::byte,Type::byte,Type::byte},Type::integer,Function::drawing_color);
+        add("$drawing_color_name",{Type::byte,Type::byte,Type::byte,Type::byte,Type::integer,Type::string},Type::string,Function::drawing_color);
         return entries;
     }();
     return catalog;
@@ -1018,6 +1021,7 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     }
     if (function>=Function::school_bin && function<=Function::school_tan_degrees) return invoke_school(function,arguments,location,context.options,context.school);
     if(function==Function::string_replace)return replace_framework_string(arguments,location,context.options);
+    if(function==Function::drawing_color)return drawing_color_info(arguments,location);
     if (function==Function::string_lower || function==Function::string_upper) {
         if (std::holds_alternative<NilString>(value)) throw runtime_error(RuntimeError::nil_reference,location);
         const auto& text=string_text(value); std::u16string result; result.reserve(text.size()); std::size_t work=0;

@@ -38,7 +38,7 @@ enum class Function {
     matrix_eigen_finite,matrix_eigen_argument,matrix_eigen_convergence,
     matrix_pca_argument,matrix_pca_iterations,
     matrix_solver_lengths,matrix_solver_not_spd,matrix_cholesky_square,matrix_solver_singular,matrix_solver_argument,
-    metrics_argument, string_replace
+    metrics_argument, string_replace, drawing_color
 };
 inline bool typed_utils_eval(Function function) {
     return function>=Function::eval_int && function<=Function::eval_string;

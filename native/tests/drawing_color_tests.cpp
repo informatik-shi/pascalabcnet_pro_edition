@@ -1,0 +1,30 @@
+#include "abc/core.hpp"
+#include <algorithm>
+#include <iostream>
+#include <sstream>
+namespace {
+int failures=0;
+void check(bool value,const char* message){if(!value){++failures;std::cerr<<message<<'\n';}}
+template<class F> void error(F action,std::string_view code){
+    try{action();check(false,"Expected drawing color error");}
+    catch(const abc::Error& failure){check(failure.code==code && !failure.russian.empty(),"Wrong drawing color diagnostic");}
+}
+}
+int main(){
+    for(const auto body:{"var c:=RGB(1,2,3);c.R:=5","RGB(1,2)",
+        "var f:(integer,integer,integer)->Color:=RGB","var c:=RGB(1,2,3);c.ToArgb(1)"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    error([&]{(void)abc::compile("uses GraphABC,GraphWPF;begin var c:=RGB(1,2,3);end.");},"E_TYPE");
+    error([&]{(void)abc::compile("uses GraphABC,GraphWPF;begin var a:GraphABC.Color:=GraphWPF.RGB(1,2,3);end.");},"E_TYPE");
+    error([&]{(void)abc::compile("uses GraphABC;begin Writeln('before');Line(1,2,3,4);end.");},"E_UNSUPPORTED");
+    error([&]{(void)abc::compile("uses GraphWPF,GraphABC;begin var p:Point;end.");},"E_UNSUPPORTED");
+    const auto typed=abc::compile("uses GraphABC;begin var c:=RGB(1,2,3);var channel:=c.R;var extracted:=GetRed(c);Writeln(channel,'|',extracted);end.");
+    const auto channel=std::find_if(typed.locals.begin(),typed.locals.end(),[](const auto& value){return value.name=="channel";});
+    const auto extracted=std::find_if(typed.locals.begin(),typed.locals.end(),[](const auto& value){return value.name=="extracted";});
+    check(channel!=typed.locals.end() && channel->type==abc::Type::byte,"Color.R must have a known Byte type");
+    check(extracted!=typed.locals.end() && extracted->type==abc::Type::integer,"GetRed must have a known Integer type");
+    std::istringstream input;std::ostringstream output;check(abc::execute(typed,input,output)==0 && output.str()=="1|1\n","Typed color getters differ");
+    abc::ExecutionOptions limited;limited.output_limit=1;error([&]{std::ostringstream sink;abc::execute(typed,input,sink,limited);},"E_LIMIT");
+    abc::ExecutionOptions cancelled;cancelled.cancelled=[] {return true;};error([&]{std::ostringstream sink;abc::execute(typed,input,sink,cancelled);},"E_CANCELLED");
+    if(failures)return 1;std::cout<<"Drawing.Color types, signatures, unsupported APIs and budgets passed\n";return 0;
+}

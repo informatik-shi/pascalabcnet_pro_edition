@@ -4176,7 +4176,7 @@ void bilingual_source_diagnostics() {
         {"function F(x integer):integer; begin Result:=x; end; begin end.","E_SYNTAX","Expected ':'","Ожидалось ':'"},
         {"begin if 1 then Write(1); end.","E_TYPE","Condition must","Условие должно"},
         {"begin var n:=1; var n:=2; end.","E_DUPLICATE","Duplicate name","Повторное имя 'n'"},
-        {"uses GraphABC; begin end.","E_UNSUPPORTED","Unit is not ported","Модуль пока не перенесён: 'graphabc'"},
+        {"uses GraphABCHelper; begin end.","E_UNSUPPORTED","Unit is not ported","Модуль пока не перенесён: 'graphabchelper'"},
         {"const n=1; begin n:=2; end.","E_TYPE","Assignment target","Левая часть присваивания"},
         {"begin var a:=new integer[2](1); end.","E_TYPE","Array initializer element","Число элементов инициализатора"},
         {"function F(a,b:real):real; begin Result:=a+b; end; begin Zip(Seq(1),Seq(2),F); end.","E_TYPE","Zip function parameters","Параметры функции Zip"},
@@ -6123,7 +6123,7 @@ void standard_library() {
     compile_error("begin var n := 2; Inc(n,2147483648); end.", "E_RANGE");
     compile_error("begin var Abs := 2; writeln(Abs(1)); end.", "E_TYPE");
     compile_error("begin writeln('must not run'); if false then writeln(UnknownFunction(1)); end.", "E_NAME");
-    compile_error("uses GraphABC; begin end.", "E_UNSUPPORTED");
+    compile_error("uses GraphABCHelper; begin end.", "E_UNSUPPORTED");
     std::string nested = "begin writeln(";
     for (int i = 0; i < 140; ++i) nested += "Abs(";
     nested += "1" + std::string(140, ')') + "); end.";

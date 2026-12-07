@@ -1,0 +1,47 @@
+#include "drawing_color.hpp"
+#include "runtime_values.hpp"
+#include <bit>
+#include <charconv>
+
+namespace abc {
+namespace {
+std::uint32_t packed(std::span<const Value> fields){
+    std::uint32_t result=0;
+    for(unsigned n=0;n<4;++n)result=(result<<8U)|std::get<std::uint8_t>(fields[n]);
+    return result;
+}
+std::u16string decimal(unsigned value){
+    char text[12];const auto end=std::to_chars(text,text+sizeof text,value).ptr;
+    return std::u16string(text,end);
+}
+}
+std::uint32_t drawing_color_argb(const Aggregate& value){
+    std::uint32_t result=0;
+    for(unsigned n=0;n<4;++n)result=(result<<8U)|std::get<std::uint8_t>(value.items[n]->value);
+    return result;
+}
+Value drawing_color_info(std::span<const Value> args,SourceLocation at){
+    if(args.size()!=4 && args.size()!=6)throw runtime_error(RuntimeError::invalid_bytecode,at);
+    const auto value=packed(args);
+    if(args.size()==4)return std::bit_cast<std::int32_t>(value);
+    if(std::get<std::int32_t>(args[4])&1)return args[5];
+    char text[9];const auto end=std::to_chars(text,text+sizeof text,value,16).ptr;
+    return std::u16string(text,end);
+}
+std::u16string drawing_color_text(const Aggregate& value){
+    const auto flags=std::get<std::int32_t>(value.items[4]->value);
+    if(!flags)return u"Color [Empty]";
+    if(flags&1)return u"Color ["+string_text(value.items[5]->value)+u"]";
+    std::u16string result=u"Color [A=";
+    constexpr std::u16string_view labels[]{u"",u", R=",u", G=",u", B="};
+    for(unsigned n=0;n<4;++n){result+=labels[n];result+=decimal(std::get<std::uint8_t>(value.items[n]->value));}
+    return result+u"]";
+}
+std::u16string media_color_text(const Aggregate& value){
+    constexpr char16_t digits[]=u"0123456789ABCDEF";
+    std::u16string result=u"#00000000";
+    for(unsigned n=0;n<4;++n){const auto channel=std::get<std::uint8_t>(value.items[n]->value);
+        result[1+n*2]=digits[channel>>4];result[2+n*2]=digits[channel&15];}
+    return result;
+}
+}

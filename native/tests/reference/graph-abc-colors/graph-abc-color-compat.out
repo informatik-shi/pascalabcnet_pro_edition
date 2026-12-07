@@ -1,0 +1,9 @@
+Color [A=255, R=1, G=2, B=3]|Color [A=255, R=1, G=2, B=3]|ff010203|-16711165
+255|1|2|3|255|1|2|3
+False|False|False|False
+Color [A=4, R=5, G=6, B=7]|4050607|67438087
+Color [A=255, R=12, G=0, B=0]|Color [A=255, R=0, G=13, B=0]|Color [A=255, R=0, G=0, B=14]
+Color [Empty]|0|True|0
+False
+Color [A=255, R=8, G=9, B=10]
+Color [A=255, R=251, G=231, B=189]|206

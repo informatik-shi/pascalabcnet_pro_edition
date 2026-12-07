@@ -23,6 +23,7 @@
 #include "decimal.hpp"
 #include "number_format.hpp"
 #include "graph_planar.hpp"
+#include "drawing_color.hpp"
 #include "runtime_values.hpp"
 #include "interfaces.hpp"
 #include "ini_file.hpp"
@@ -196,6 +197,8 @@ class ObjectWriter {
             else if(actual.name==optional_attribute_name)append(u"(System.Runtime.InteropServices.OptionalAttribute)");
             else class_contents(object,actual);
         }
+        else if(media_color_type(info))append(media_color_text(*object));
+        else if(drawing_color_type(info))append(drawing_color_text(*object));
         else if(graph_planar_record(info))append(graph_planar_text(*object,settings ? *settings : pabc_number_settings(values),location));
         else if(ordinal_range_type(info))append(ordinal_range_text(object));
         else if(real_interval_type(info))append(real_interval_text(object,location));
@@ -382,6 +385,8 @@ class FrameworkWriter {
                 if(auto rendered=class_to_string_override(values,boxed_record ? Value{boxed_record} : value,object->type,options)){
                     append(string_text(*rendered));return;
                 }
+            if(media_color_type(shape)){append(media_color_text(*object));return;}
+            if(drawing_color_type(shape)){append(drawing_color_text(*object));return;}
             if(graph_planar_record(shape)){append(graph_planar_text(*object,format,location));return;}
             if(calendar_record(shape)){append(calendar_text(value,{},location));return;}
             if(guid_record_type(shape)){append(guid_text(value,{},location));return;}

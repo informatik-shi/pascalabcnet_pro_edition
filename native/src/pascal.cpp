@@ -370,6 +370,7 @@ struct SyntaxStmt {
     std::set<std::string> imported_units;
     bool turtle_precedes_graph=false;
     bool graph_vector_preferred=false;
+    bool graphabc_preferred=false;
     bool collections_imported = false;
     bool declares_control = false, descending = false;
     Token assignment_operator{};
@@ -429,7 +430,7 @@ public:
             do {
                 auto module = name();while(accept("."))module.text+="."+name().text;
                 if (module.text != "pabcsystem" && module.text != "pabcextensions" && module.text != "arrays" && module.text != "collections" && module.text != "system.collections.generic"
-                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "system.linq" && module.text != "sf" && module.text != "mlexceptions" && module.text != "mlutilsabc" && module.text != "linearalgebraml" && module.text != "metricsabc" && module.text != "graphwpf" && module.text != "turtlewpf" && module.text != "graph3d" && module.text != "plotwpf"
+                    && module.text != "system.reflection" && module.text != "system.runtime.interopservices" && module.text != "system.linq" && module.text != "sf" && module.text != "mlexceptions" && module.text != "mlutilsabc" && module.text != "linearalgebraml" && module.text != "metricsabc" && module.text != "graphwpf" && module.text != "turtlewpf" && module.text != "graph3d" && module.text != "plotwpf" && module.text != "graphabc"
                     && module.text != "filesoperations" && module.text != "events" && module.text != "pointrect" && module.text != "school" && module.text != "system" && module.text != "system.text" && module.text != "system.numerics" && module.text != "system.data.sqltypes" && module.text != "inifile" && module.text != "oberon00system" && module.text != "sockets" && module.text != "clientserver" && module.text != "utils" && module.text != "countries")
                     throw Error("E_UNSUPPORTED", module.location, "Unit is not ported yet: '" + module.text + "'");
                 if (module.text == "collections") root.collections_imported = true;
@@ -437,6 +438,7 @@ public:
                     root.turtle_precedes_graph=module.text=="turtlewpf";
                 if(module.text=="graphwpf" || module.text=="linearalgebraml")
                     root.graph_vector_preferred=module.text=="graphwpf";
+                if(module.text=="graphwpf" || module.text=="graphabc")root.graphabc_preferred=module.text=="graphabc";
                 root.imported_units.insert(module.text);
             } while (accept(","));
             expect(";");
@@ -741,7 +743,7 @@ private:
                 result->kind=name().text;
             }
             if(result->kind=="linearalgebraml" && accept(".")){result->unit="linearalgebraml";result->kind=name().text;}
-            if((result->kind=="graphwpf" || result->kind=="graph3d" || result->kind=="plotwpf") && accept(".")){
+            if((result->kind=="graphwpf" || result->kind=="graph3d" || result->kind=="plotwpf" || result->kind=="graphabc") && accept(".")){
                 result->unit=result->kind;result->kind=name().text;
             }
             if(result->kind=="metricsabc" && accept(".")){result->unit="metricsabc";result->kind=name().text;}
@@ -1634,6 +1636,7 @@ public:
         turtle_precedes_graph_=source.turtle_precedes_graph;
         imported_units_=source.imported_units; imported_units_.insert("pabcsystem");imported_units_.insert("pabcextensions");
         graph_vector_preferred_=source.graph_vector_preferred;
+        graphabc_preferred_=source.graphabc_preferred;
         if(imported_units_.contains("plotwpf"))imported_units_.insert("graphwpf");
         if(imported_units_.contains("clientserver")) {
             module_.client_server=ClientServerGlobals{module_.locals.size(),module_.locals.size()+1};
@@ -3149,6 +3152,119 @@ private:
         shape.display_name="System.Windows.Media.Color";
         module_.types.push_back(std::move(shape));
         return *graph_color_type_;
+    }
+
+    Type graphabc_color_type(SourceLocation at){
+        if(graphabc_color_type_)return *graphabc_color_type_;
+        if(module_.types.size()>=1024)throw Error("E_LIMIT",at,"Type limit exceeded","Превышен лимит типов");
+        graphabc_color_type_=static_cast<Type>(64+module_.types.size());
+        TypeInfo shape{"$drawing_color",CompoundKind::record,Type::invalid,
+            {{"$a",Type::byte,false,MemberAccess::private_member},{"$r",Type::byte,false,MemberAccess::private_member},
+             {"$g",Type::byte,false,MemberAccess::private_member},{"$b",Type::byte,false,MemberAccess::private_member},
+             {"$flags",Type::integer,false,MemberAccess::private_member},{"$name",Type::string,false,MemberAccess::private_member}}};
+        shape.display_name="System.Drawing.Color";module_.types.push_back(std::move(shape));return *graphabc_color_type_;
+    }
+
+    std::size_t graphabc_color_routine(const std::string& name,SourceLocation at){
+        if(const auto found=graphabc_color_routines_.find(name);found!=graphabc_color_routines_.end())return found->second;
+        const auto color=graphabc_color_type(at);const bool property=name.starts_with("$prop.");
+        const auto member=property ? name.substr(6) : name;
+        const bool reader=property || name=="getalpha" || name=="getred" || name=="getgreen" || name=="getblue" || name=="toargb";
+        std::vector<std::pair<Type,std::string>> parameters;Type result=color;
+        if(reader){parameters.push_back({color,"color"});
+            result=property ? member=="name" ? Type::string : member.starts_with("is") ? Type::boolean : Type::byte : Type::integer;
+        }else if(name=="rgb" || name=="argb"){
+            if(name=="argb")parameters.push_back({Type::byte,"a"});
+            for(const auto channel:{"r","g","b"})parameters.push_back({Type::byte,channel});
+        }else if(name!="clrandom")parameters.push_back({Type::byte,"intensity"});
+        if(module_.routines.size()>=256 || module_.locals.size()+parameters.size()+3>4096)
+            throw Error("E_LIMIT",at,"GraphABC color helper limit exceeded","Превышен лимит помощников цвета GraphABC");
+        const auto first=module_.locals.size();
+        NativeClassBuilder b{module_,at,color,Type::invalid,Type::invalid,0,0};b.prefix="graphabc.color";
+        auto routine=b.routine(name,result,parameters,false);
+        const auto field=[&](std::size_t slot,std::size_t index){const auto type=index<4 ? Type::byte : index==4 ? Type::integer : Type::string;
+            auto value=b.node(hir::ExprKind::field,type);value->left=b.read(slot);value->local=index;return value;};
+        if(reader){
+            const auto self=routine.signature.parameters[0].local;NativeExpr value;
+            if(member=="name" || name=="toargb"){
+                std::vector<NativeExpr> args;for(unsigned n=0;n<(name=="toargb" ? 4U : 6U);++n)args.push_back(field(self,n));
+                value=b.builtin(name=="toargb" ? "$drawing_color_argb" : "$drawing_color_name",std::move(args));
+            }else if(member.starts_with("is")){
+                auto flags=field(self,4);
+                if(member!="isempty")flags=b.binary("and",std::move(flags),b.integer(member=="isknowncolor" ? 1 : member=="isnamedcolor" ? 9 : 16),Type::integer);
+                value=b.binary(member=="isempty" ? "=" : "<>",std::move(flags),b.integer(0),Type::boolean);
+            }else{
+                const auto channel=member=="a" || name=="getalpha" ? 0 : member=="r" || name=="getred" ? 1 : member=="g" || name=="getgreen" ? 2 : 3;
+                value=field(self,channel);if(!property)value=convert(std::move(value),Type::integer);
+            }
+            routine.body.statements.push_back(b.returned(std::move(value)));
+        }else{
+            const auto target=b.local(routine,color,"$color");
+            for(unsigned channel=0;channel<4;++channel){
+                NativeExpr value=b.literal(Type::byte,std::uint8_t(channel ? 0 : 255));
+                if(name=="argb" || (name=="rgb" && channel))value=b.read(routine.signature.parameters[name=="argb" ? channel : channel-1].local);
+                else if(name=="clrandom" && channel){
+                    std::vector<NativeExpr> args;args.push_back(b.integer(255));
+                    value=subrange_integer_cast(b.builtin("random",std::move(args)),Type::byte);
+                }else if((name=="redcolor" && channel==1) || (name=="greencolor" && channel==2) || (name=="bluecolor" && channel==3))
+                    value=b.read(routine.signature.parameters[0].local);
+                routine.body.statements.push_back(b.assign(field(target,channel),std::move(value)));
+            }
+            routine.body.statements.push_back(b.assign(field(target,4),b.integer(2)));
+            routine.body.statements.push_back(b.returned(b.read(target)));
+        }
+        const auto id=b.add(std::move(routine));graphabc_color_routines_.emplace(name,id);
+        for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);return id;
+    }
+
+    std::unique_ptr<hir::Expr> bind_graphabc_color(const SyntaxExpr& source,Type expected){
+        if(!imported_units_.contains("graphabc"))return {};
+        const auto name=source.token.text;const auto at=source.token.location;
+        const bool qualified=(source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call) && source.left
+            && source.left->kind==SyntaxExprKind::name && source.left->token.text=="graphabc" && !metrics_shadowed(source.left->token);
+        const bool global=(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::call) && !metrics_shadowed(source.token);
+        if(!qualified && !global)return {};
+        if(name!="rgb" && name!="argb" && name!="redcolor" && name!="greencolor" && name!="bluecolor" && name!="clrandom"
+            && name!="getalpha" && name!="getred" && name!="getgreen" && name!="getblue"){
+            static constexpr std::string_view exported[]{
+#include "graphabc_exports.inc"
+            };
+            if(std::binary_search(std::begin(exported),std::end(exported),name))
+                throw Error("E_UNSUPPORTED",at,"This GraphABC function is not ported: "+name,
+                    "Эта функция GraphABC ещё не перенесена: "+name);
+            return {};
+        }
+        if(!qualified && (name=="rgb" || name=="argb") && imported_units_.contains("graphwpf"))
+            throw Error("E_TYPE",at,"Ambiguous color function from GraphABC and GraphWPF; qualify its unit",
+                "Неоднозначная функция цвета GraphABC и GraphWPF; укажите модуль");
+        if(!source.type_arguments.empty())throw Error("E_TYPE",at,"GraphABC color functions are not generic","Функции цвета GraphABC не являются обобщёнными");
+        const auto id=graphabc_color_routine(name,at);const auto signature=module_.routines[id].signature;
+        if((source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field)
+            && (!signature.parameters.empty() || callable_type(expected)))return graph_routine_value(id,at,expected);
+        if(source.arguments.size()!=signature.parameters.size())throw Error("E_TYPE",at,"Wrong GraphABC color signature","Неподходящая сигнатура функции цвета GraphABC");
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->location=at;result->type=signature.result;result->local=id;
+        for(std::size_t n=0;n<source.arguments.size();++n)result->arguments.push_back(convert(expression(*source.arguments[n],signature.parameters[n].type),signature.parameters[n].type));
+        return result;
+    }
+
+    std::unique_ptr<hir::Expr> graphabc_color_member(hir::Expr& receiver,const SyntaxExpr& source,Type expected){
+        if(graph_color_type_ && receiver.left->type==*graph_color_type_ && source.token.text=="tostring"
+            && source.arguments.empty() && source.type_arguments.empty())return object_to_string_member(source,std::move(receiver.left),expected);
+        if(!graphabc_color_type_ || receiver.left->type!=*graphabc_color_type_)return {};
+        const auto name=source.token.text;const auto at=source.token.location;
+        if(name=="tostring" && source.arguments.empty() && source.type_arguments.empty())return object_to_string_member(source,std::move(receiver.left),expected);
+        const bool method=name=="toargb";
+        const bool property=name=="a" || name=="r" || name=="g" || name=="b" || name=="name" || name=="isempty"
+            || name=="isknowncolor" || name=="isnamedcolor" || name=="issystemcolor";
+        if(!method && !property)return {};
+        if(!source.arguments.empty() || !source.type_arguments.empty() || (property && source.kind==SyntaxExprKind::member_call))
+            throw Error("E_TYPE",at,"Wrong Drawing.Color member signature","Неподходящая сигнатура члена Drawing.Color");
+        const auto id=graphabc_color_routine(method ? name : "$prop."+name,at);const auto output=module_.routines[id].signature.result;
+        const auto call=[&](NativeExpr self){auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;
+            result->location=at;result->type=output;result->local=id;result->arguments.push_back(std::move(self));return result;};
+        if(method && source.kind==SyntaxExprKind::field && callable_type(expected))
+            return native_method_value(std::move(receiver.left),{},output,expected,at,[&](auto self,auto){return call(std::move(self));});
+        return call(std::move(receiver.left));
     }
 
     template<class Factory>
@@ -8214,6 +8330,9 @@ private:
             if(syntax.kind=="objectwithmaterial3d")return graph_object3d_type(true,syntax.token.location);
             if(syntax.kind=="gmaterial")return graph_material_type(syntax.token.location);
         }
+        if(syntax.named && syntax.kind=="point" && imported_units_.contains("graphabc") &&
+            (syntax.unit=="graphabc" || (syntax.unit.empty() && (!imported_units_.contains("graphwpf") || graphabc_preferred_))))
+            throw Error("E_UNSUPPORTED",syntax.token.location,"GraphABC.Point is not ported yet","GraphABC.Point ещё не перенесён");
         if(syntax.named && (syntax.kind=="point" || syntax.kind=="gpoint")
             && (syntax.unit=="graphwpf" || (syntax.unit.empty() && !aliases_.contains(syntax.kind)))
             && imported_units_.contains("graphwpf"))return graph_point_type(syntax.token.location);
@@ -8222,6 +8341,8 @@ private:
                 prefer_graph_vector())))return graph_vector_type(syntax.token.location);
         if(syntax.named && syntax.kind=="grect" && (syntax.unit=="graphwpf" || syntax.unit.empty()) &&
             imported_units_.contains("graphwpf"))return plot_rect_type(syntax.token.location);
+        if(syntax.named && syntax.kind=="color" && imported_units_.contains("graphabc") &&
+            (syntax.unit=="graphabc" || (syntax.unit.empty() && (!imported_units_.contains("graphwpf") || graphabc_preferred_))))return graphabc_color_type(syntax.token.location);
         if(syntax.named && (syntax.kind=="color" || syntax.kind=="gcolor") && (syntax.unit.empty() || syntax.unit=="graphwpf") && imported_units_.contains("graphwpf"))return graph_color_type(syntax.token.location);
         if(syntax.named && (syntax.kind=="fontstyle" || syntax.kind=="alignment") &&
             (syntax.unit.empty() || syntax.unit=="graphwpf") && imported_units_.contains("graphwpf"))
@@ -11403,6 +11524,7 @@ private:
             if (auto sql=bind_sql_member(*result,source)) return sql;
             if (auto complex=bind_complex_member(*result,source)) return complex;
             if (auto spatial=graph_spatial_member(*result,source)) return spatial;
+            if (auto color=graphabc_color_member(*result,source,expected)) return color;
             if (auto planar=graph_planar_member(*result,source,expected)) return planar;
             if (auto rectangle=graph_rect_member(*result,source)) return rectangle;
             if (auto builder=bind_string_builder_member(*result,source)) return builder;
@@ -12352,6 +12474,7 @@ private:
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> expression(const SyntaxExpr& source,Type expected=Type::invalid,unsigned parentheses_used=0) {
         // Binary trees recurse through a small frame instead of expression_impl.
         if(source.kind==SyntaxExprKind::binary && source.type_arguments.empty() && !initializer_array(expected))return bind_binary_expression(source);
+        if(auto color=bind_graphabc_color(source,expected))return color;
         if(auto graph=bind_graph_expression(source,expected))return graph;
         if(auto plot=bind_plot_expression(source))return plot;
         if(auto spatial=bind_graph_spatial_expression(source))return spatial;
@@ -17197,6 +17320,9 @@ private:
     std::optional<Type> matrix_type_;
     std::optional<Type> graph_color_type_,graph_point_type_,graph_vector_type_;
     bool graph_vector_preferred_=false;
+    bool graphabc_preferred_=false;
+    std::optional<Type> graphabc_color_type_;
+    std::map<std::string,std::size_t> graphabc_color_routines_;
     std::optional<std::size_t> graph_random_point_,graph_random_points_;
     std::array<std::optional<Type>,2> graph_text_enums_{};
     std::array<std::optional<Type>,3> graph_spatial_types_{};
