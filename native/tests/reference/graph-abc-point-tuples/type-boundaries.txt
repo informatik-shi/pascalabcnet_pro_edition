@@ -1,0 +1,12 @@
+var pair:=(byte(1),byte(2));var p:Point:=pair; : 1
+Compile errors:
+[1,62] types-0.pas: Incompatible types: 'Tuple<byte,byte>' and 'System.Drawing.Point'
+var pair:=(int64(1),int64(2));var p:Point:=pair; : 1
+Compile errors:
+[1,64] types-1.pas: Incompatible types: 'Tuple<int64,int64>' and 'System.Drawing.Point'
+var p:Point:=nil; : 1
+Compile errors:
+[1,34] types-2.pas: Cannot convert nil-type to value type
+var pair:(int64,int64):=Pnt(1,2); : 1
+Compile errors:
+[1,45] types-3.pas: Incompatible types: 'System.Drawing.Point' and 'Tuple<int64,int64>'

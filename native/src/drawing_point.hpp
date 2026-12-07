@@ -15,4 +15,5 @@ struct DrawingPointBinding {
     std::vector<PropertyMetadata> properties;
 };
 DrawingPointBinding make_drawing_point_binding(hir::Module&,Type,SourceLocation);
+std::size_t add_drawing_point_tuple_conversion(hir::Module&,Type from,Type to,bool from_point,SourceLocation);
 }

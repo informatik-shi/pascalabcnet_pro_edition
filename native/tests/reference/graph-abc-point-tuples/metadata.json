@@ -1,0 +1,10 @@
+{
+  "compiler_sha256": "6971DFEC8892A3D5651990FF4B826192282E08BA54ED07A73530EDB0E0572020",
+  "library_sha256": "73D5B80A887B96C3E2061E9DD100DB42CDD32A57B36F74E598777B353B4B7D9F",
+  "positive_rows": 519,
+  "matrix_rows": 512,
+  "scope": "Exact Point↔Tuple<Integer,Integer> imported implicit operators in assignments, arguments, lambdas and overload selection; input evaluated once, fresh tuple allocation and structural equality",
+  "nil_evidence": "Raw original.pas/.out captures NullReferenceException for a typed nil tuple; native checks require E_NIL with a Russian diagnostic",
+  "boundaries": "Byte/Int64 tuple inputs, Int64 tuple outputs and untyped nil Point assignment are rejected by the original. A contextual tuple initializer is rejected while a typed tuple or Tuple.Create(Integer,Integer) is accepted.",
+  "limitations": "Conversions in early declaration contexts have an explicit native unsupported guard. Size/PointF conversions, geometry operators, remaining static methods and complete reflection/source interoperability remain pending."
+}

@@ -9078,7 +9078,24 @@ private:
         const auto& source=info(from,{});return source.kind==CompoundKind::array && source.rank==1
             && (source.element==Type::integer || source.element==Type::real);
     }
+    bool drawing_point_tuple_conversion(Type from,Type to)const{
+        if(!imported_units_.contains("graphabc") || !graphabc_point_type_)return false;
+        const auto point=*graphabc_point_type_;
+        if((from==point)==(to==point))return false;
+        const auto tuple=from==point ? to : from;
+        if(!compound(tuple))return false;const auto& shape=info(tuple,{});
+        return shape.kind==CompoundKind::tuple && shape.fields.size()==2 && shape.fields[0].type==Type::integer && shape.fields[1].type==Type::integer;
+    }
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> convert(std::unique_ptr<hir::Expr> expression, Type type,bool assignment=false,bool copy=true) {
+        if(drawing_point_tuple_conversion(expression->type,type)){
+            const auto key=std::pair{expression->type,type};const auto at=expression->location;std::size_t id;
+            if(!source_signatures_ready_)throw Error("E_UNSUPPORTED",at,"Point tuple conversion in this declaration context is not ported","Преобразование Point и кортежа в этом контексте объявления ещё не перенесено");
+            if(const auto found=drawing_point_tuple_routines_.find(key);found!=drawing_point_tuple_routines_.end())id=found->second;
+            else{const auto first=module_.locals.size();id=add_drawing_point_tuple_conversion(module_,key.first,key.second,key.first==*graphabc_point_type_,at);
+                drawing_point_tuple_routines_.emplace(key,id);for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);}
+            auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=type;result->local=id;result->location=at;
+            result->arguments.push_back(std::move(expression));return result;
+        }
         if(matrix_array_conversion(expression->type,type)){
             const auto location=expression->location;
             if(!source_signatures_ready_){auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::default_value;result->type=type;result->location=location;return result;}
@@ -9310,6 +9327,7 @@ private:
             && supported(shape.fields[0]) && supported(shape.fields[1]);
     }
     bool overload_conversion(Type from,Type to,bool global=false,bool numeric_arguments=true)const{
+        if(drawing_point_tuple_conversion(from,to))return true;
         if(matrix_array_conversion(from,to))return true;
         if(vector_array_conversion(from,to))return true;
         if(structured_numeric_conversion(from,to))return true;
@@ -12935,6 +12953,8 @@ private:
         case SyntaxExprKind::unpack_item:
             return unpack_item(expression(*source.left),std::stoul(source.token.text),result->location);
         case SyntaxExprKind::tuple: {
+            if(graphabc_point_type_ && expected==*graphabc_point_type_)
+                throw Error("E_TYPE",result->location,"A Point conversion requires a typed Integer pair, not a contextual initializer","Для преобразования Point нужна типизированная пара Integer, а не контекстный инициализатор");
             if(initializer_array(expected)){
                 const auto element=info(expected,result->location).element;std::vector<std::unique_ptr<hir::Expr>> arguments;
                 for(const auto& argument:source.arguments)arguments.push_back(convert(expression(*argument,element),element,true));return array_initializer(expected,result->location,std::move(arguments));
@@ -17673,6 +17693,7 @@ private:
     std::optional<Type> graphabc_color_type_;
     std::optional<Type> graphabc_point_type_;
     std::optional<DrawingPointBinding> drawing_point_binding_;
+    std::map<std::pair<Type,Type>,std::size_t> drawing_point_tuple_routines_;
     std::optional<std::size_t> graphabc_money_green_;
     SourceLocation graphabc_money_green_location_{};
     std::map<std::string,std::size_t> graphabc_color_routines_;

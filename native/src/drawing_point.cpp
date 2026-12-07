@@ -65,4 +65,22 @@ DrawingPointBinding make_drawing_point_binding(hir::Module& module,Type owner,So
     }
     return result;
 }
+std::size_t add_drawing_point_tuple_conversion(hir::Module& module,Type from,Type to,bool from_point,SourceLocation at){
+    if(module.routines.size()>=256 || module.locals.size()+3>4096)
+        throw Error("E_LIMIT",at,"Point tuple conversion limit exceeded","Превышен лимит преобразований Point и кортежей");
+    NativeClassBuilder b{module,at,Type::invalid,Type::invalid,Type::invalid,0,0};b.prefix="graphabc.point";
+    auto routine=b.routine(from_point ? "to_tuple" : "from_tuple",to,{{from,"value"}},false);
+    const auto input=routine.signature.parameters[0].local;
+    const auto field=[&](unsigned axis){auto result=b.node(hir::ExprKind::field,Type::integer);result->left=b.read(input);result->local=axis;return result;};
+    if(from_point){
+        auto value=b.node(hir::ExprKind::tuple_literal,to);value->arguments.push_back(field(0));value->arguments.push_back(field(1));
+        routine.body.statements.push_back(b.returned(std::move(value)));
+    }else{
+        const auto output=b.local(routine,to);
+        for(unsigned axis=0;axis<2;++axis){auto target=b.node(hir::ExprKind::field,Type::integer);target->left=b.read(output);target->local=axis;
+            routine.body.statements.push_back(b.assign(std::move(target),field(axis)));}
+        routine.body.statements.push_back(b.returned(b.read(output)));
+    }
+    return b.add(std::move(routine));
+}
 }

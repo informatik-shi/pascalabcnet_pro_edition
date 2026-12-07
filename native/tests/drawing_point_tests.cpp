@@ -35,6 +35,16 @@ int main(){
         error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
     error([&]{(void)abc::compile("uses GraphABC;const zero=new Point;begin end.");},"E_TYPE");
     error([&]{(void)abc::compile("uses GraphABC;const zero=new Point(1,2);begin end.");},"E_TYPE");
+    {const auto tuples=abc::compile("uses GraphABC;var calls:=0;function Next:Point;begin calls+=1;Result:=Pnt(calls,calls+1);end;"
+        "begin var first:(integer,integer):=Next();var p:Point:=first;var second:(integer,integer):=p;"
+        "Writeln(first.Item1,'|',first.Item2,'|',p.ToString,'|',calls,'|',object(first)=object(second),'|',first.Equals(second));end.");
+        std::istringstream input;std::ostringstream output;check(abc::execute(tuples,input,output)==0
+            && output.str()=="1|2|{X=1,Y=2}|1|False|True\n","Point tuple conversion evaluation or allocation differs");}
+    {const auto nil_tuple=abc::compile("uses GraphABC;begin var missing:(integer,integer):=nil;var p:Point:=missing;end.");
+        error([&]{std::istringstream input;std::ostringstream output;abc::execute(nil_tuple,input,output);},"E_NIL");}
+    for(const auto body:{"var p:Point:=(1,2)","var pair:=(byte(1),byte(2));var p:Point:=pair",
+        "var pair:=(int64(1),int64(2));var p:Point:=pair","var p:Point:=nil","var pair:(int64,int64):=Pnt(1,2)"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
     {const auto metadata=abc::compile("uses GraphABC;begin var properties:=typeof(Point).GetProperties;"
         "var x:=typeof(Point).GetProperty('X');Writeln(properties.Length,'|',x.CanWrite,'|',x.PropertyType);end.");
         std::istringstream input;std::ostringstream output;check(abc::execute(metadata,input,output)==0 && output.str()=="3|True|System.Int32\n",
