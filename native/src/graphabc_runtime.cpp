@@ -18,19 +18,25 @@ void initialize_graphabc(const ExecutionOptions& options,GraphABCState& state,So
     GraphCommand command{GraphCommand::Kind::canvas_init};command.surface=GraphSurface::abc;
     command.x=screen.width;command.y=screen.height;command.a=state.width;command.b=state.height;
     options.graph(command,at);
-    command=GraphCommand{GraphCommand::Kind::caption};command.surface=GraphSurface::abc;command.text=u"GraphABC.NET";
+    command=GraphCommand{GraphCommand::Kind::caption};command.surface=GraphSurface::abc;command.text=state.caption;
     options.graph(command,at);state.initialized=true;
 }
 }
 Value invoke_graphabc(std::string_view name,std::span<const Value> args,const ExecutionOptions& options,GraphABCState& state,SourceLocation at){
     if(name=="$graphabc_width")return state.width;
     if(name=="$graphabc_height")return state.height;
-    if(name=="$graphabc_caption")return std::u16string{u"GraphABC.NET"};
+    if(name=="$graphabc_caption")return state.caption;
     if(name=="$graphabc_close"){
         if(state.initialized && options.graph){GraphCommand close{GraphCommand::Kind::close};close.surface=GraphSurface::abc;options.graph(close,at);}
         return std::int32_t{0};
     }
     initialize_graphabc(options,state,at);
+    if(name=="$graphabc_set_caption"){
+        const auto& text=string_text(args[0]);const auto end=text.find(u'\0');
+        state.caption=text.substr(0,end);
+        GraphCommand command{GraphCommand::Kind::caption};command.surface=GraphSurface::abc;command.text=state.caption;
+        options.graph(command,at);return std::int32_t{0};
+    }
     if(name=="$graphabc_screen_width")return state.screen_width;
     if(name=="$graphabc_screen_height")return state.screen_height;
     GraphCommand command{GraphCommand::Kind::pixel_cells};command.surface=GraphSurface::abc;

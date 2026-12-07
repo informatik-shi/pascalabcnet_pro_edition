@@ -54,5 +54,19 @@ int main(){
         check(abc::execute(abc::compile("uses GraphABC;begin Write('before');CloseWindow;Write('after');end."),input,output)==-1 && output.str()=="before","CloseWindow must stop only this execution with source exit code");}
     {std::istringstream input;std::ostringstream output;const auto shadowed=abc::compile("uses GraphABC;procedure SetPixel(x,y:integer;c:Color);begin Writeln('user');end;begin SetPixel(1,2,clRed);end.");
         check(abc::execute(shadowed,input,output)==0 && output.str()=="user\n","User graphics names must retain priority");}
+    {std::vector<std::u16string> captions;auto title_options=options;
+        title_options.graph=[&](const abc::GraphCommand& command,auto){if(command.kind==abc::GraphCommand::Kind::caption)captions.emplace_back(command.text);};
+        const auto title_program=abc::compile("uses GraphABC;var calls:=0;function Next:string;begin calls+=1;Result:='x'+#0+'y';end;"
+            "begin Writeln(WindowTitle);var setter:procedure(s:string):=SetWindowTitle;setter(Next());"
+            "Writeln(WindowTitle,'|',WindowCaption,'|',calls);SetWindowCaption(nil);Writeln('[',WindowTitle,']');end.");
+        for(unsigned n=0;n<2;++n){std::istringstream input;std::ostringstream output;
+            check(abc::execute(title_program,input,output,title_options)==0 && output.str()=="GraphABC.NET\nx|x|1\n[]\n","Window title state, argument count or execution reset differs");}
+        check(captions==std::vector<std::u16string>{u"GraphABC.NET",u"x",u"",u"GraphABC.NET",u"x",u""},"Caption commands must share normalized title state");
+    }
+    for(const auto body:{"SetWindowTitle(1)","SetWindowCaption(1.0)","WindowTitle(1)","SetWindowTitle('a','b')"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    {std::istringstream input;std::ostringstream output;
+        check(abc::execute(abc::compile("uses GraphABC;function WindowTitle:string:='user';begin Writeln(WindowTitle,'|',GraphABC.WindowTitle);end."),input,output)==0
+            && output.str()=="user|GraphABC.NET\n","Local title reader must retain priority");}
     if(failures)return 1;std::cout<<"GraphABC typed commands, screen/view state, one pixel query, clipping, reuse and diagnostics passed\n";return 0;
 }

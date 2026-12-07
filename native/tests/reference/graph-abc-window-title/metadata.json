@@ -1,0 +1,9 @@
+{
+  "compiler_sha256": "6971DFEC8892A3D5651990FF4B826192282E08BA54ED07A73530EDB0E0572020",
+  "library_sha256": "73D5B80A887B96C3E2061E9DD100DB42CDD32A57B36F74E598777B353B4B7D9F",
+  "graphabc_source_sha256": "EA17969D2C8B1B4FAB4C422ED37C60349279572771E107BAF59E481F782C203C",
+  "positive_rows": 7,
+  "scope": "WindowTitle/WindowCaption share state through SetWindowTitle/SetWindowCaption; qualified and saved signatures, inferred procedure identity, Unicode, nil-to-empty and embedded NUL truncation",
+  "native_checks": "Arguments evaluated once, same Program executed twice resets title, local reader shadowing, exact caption command text and two simultaneous Qt windows with a Unicode title",
+  "limitations": "Global routines only; the full GraphABC.Window object, window positioning/resizing, events, redirected IO and source lifecycle are still pending"
+}

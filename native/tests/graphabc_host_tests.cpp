@@ -10,11 +10,11 @@ int main(int argc,char** argv){
     abc::GraphCommand wpf{abc::GraphCommand::Kind::resize};wpf.x=80;wpf.y=60;host.submit(wpf,{});
     abc::GraphCommand drawing{abc::GraphCommand::Kind::canvas_init};drawing.surface=abc::GraphSurface::abc;
     drawing.x=800;drawing.y=600;drawing.a=640;drawing.b=480;host.submit(drawing,{});
-    auto caption=abc::GraphCommand{abc::GraphCommand::Kind::caption};caption.surface=abc::GraphSurface::abc;caption.text=u"GraphABC.NET";host.submit(caption,{});
+    auto caption=abc::GraphCommand{abc::GraphCommand::Kind::caption};caption.surface=abc::GraphSurface::abc;caption.text=u"Ночной холст";host.submit(caption,{});
     unsigned windows=0;bool graphabc=false,wpf_window=false,timed_out=false;
     const auto close=[&]{for(auto* widget:app.topLevelWidgets())if(auto* dialog=qobject_cast<QDialog*>(widget))dialog->close();};
     QTimer::singleShot(30,&app,[&]{for(auto* widget:app.topLevelWidgets())if(auto* dialog=qobject_cast<QDialog*>(widget);dialog && dialog->isVisible()){
-        ++windows;graphabc|=dialog->windowTitle()=="GraphABC.NET";wpf_window|=dialog->windowTitle()==QString::fromUtf8("Графика WPF");
+        ++windows;graphabc|=dialog->windowTitle()==QString::fromUtf8("Ночной холст");wpf_window|=dialog->windowTitle()==QString::fromUtf8("Графика WPF");
     }close();});
     QTimer::singleShot(3000,&app,[&]{timed_out=true;close();});
     host.show();

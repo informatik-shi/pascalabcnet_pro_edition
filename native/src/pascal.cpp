@@ -3247,7 +3247,8 @@ private:
             && source.left->kind==SyntaxExprKind::name && source.left->token.text=="graphabc" && !metrics_shadowed(source.left->token);
         if((!global && !qualified) || (name!="setpixel" && name!="putpixel" && name!="getpixel" && name!="clearwindow"
             && name!="savewindow" && name!="windowwidth" && name!="windowheight" && name!="windowcaption"
-            && name!="screenwidth" && name!="screenheight" && name!="closewindow"))return {};
+            && name!="screenwidth" && name!="screenheight" && name!="closewindow" && name!="windowtitle"
+            && name!="setwindowtitle" && name!="setwindowcaption"))return {};
         if(!source.type_arguments.empty())throw Error("E_TYPE",at,"GraphABC graphics routines are not generic","Графические процедуры GraphABC не являются обобщёнными");
         const bool value=source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field;
         const auto count=value && callable_type(expected) ? info(expected,at).parameters.size() : source.arguments.size();

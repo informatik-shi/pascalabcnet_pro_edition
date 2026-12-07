@@ -11,7 +11,8 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,std::string name
         if(name=="getpixel")result=color;else parameters.push_back({color,"c"});
     }else if(name=="clearwindow"){if(clear_color)parameters.push_back({color,"c"});}
     else if(name=="savewindow")parameters.push_back({Type::string,"fname"});
-    else if(name=="windowcaption")result=Type::string;
+    else if(name=="setwindowtitle" || name=="setwindowcaption")parameters.push_back({Type::string,"s"});
+    else if(name=="windowcaption" || name=="windowtitle")result=Type::string;
     else if(name=="windowwidth" || name=="windowheight" || name=="screenwidth" || name=="screenheight")result=Type::integer;
     else if(name!="closewindow")throw Error("E_HIR",at,"Unknown native GraphABC routine","Неизвестная нативная процедура GraphABC");
     if(module.routines.size()>=256 || module.locals.size()+parameters.size()+1>4096)
@@ -36,9 +37,11 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,std::string name
         call=b.builtin("$graphabc_clear",std::move(args));
     }else if(name=="savewindow"){
         args.push_back(b.read(routine.signature.parameters[0].local));call=b.builtin("$graphabc_save",std::move(args));
+    }else if(name=="setwindowtitle" || name=="setwindowcaption"){
+        args.push_back(b.read(routine.signature.parameters[0].local));call=b.builtin("$graphabc_set_caption",std::move(args));
     }else{
         const auto builtin=name=="windowwidth" ? "$graphabc_width" : name=="windowheight" ? "$graphabc_height"
-            : name=="windowcaption" ? "$graphabc_caption" : name=="screenwidth" ? "$graphabc_screen_width"
+            : (name=="windowcaption" || name=="windowtitle") ? "$graphabc_caption" : name=="screenwidth" ? "$graphabc_screen_width"
             : name=="screenheight" ? "$graphabc_screen_height" : "$graphabc_close";
         call=b.builtin(builtin);
     }

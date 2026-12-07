@@ -551,6 +551,7 @@ std::span<const Signature> signatures() {
         add("$graphabc_clear",{Type::integer},Type::unit,Function::graph_abc);
         add("$graphabc_save",{Type::string},Type::unit,Function::graph_abc);
         add("$graphabc_close",{},Type::unit,Function::graph_abc);
+        add("$graphabc_set_caption",{Type::string},Type::unit,Function::graph_abc);
         return entries;
     }();
     return catalog;
