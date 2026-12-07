@@ -1,0 +1,2 @@
+Compile errors:
+[1,44] types-0.pas: Incompatible types: 'Tuple<integer,integer>' and 'real'

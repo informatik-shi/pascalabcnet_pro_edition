@@ -1,0 +1,1 @@
+uses GraphABC;begin var pair:=(1,3);var p:=pair*0.5;CloseWindow;end.

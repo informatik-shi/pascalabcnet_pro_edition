@@ -1,0 +1,2 @@
+Compile errors:
+[1,28] types-1.pas: Operator '*' can not be applied to types 'real' and 'System.Drawing.Point'

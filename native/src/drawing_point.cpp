@@ -83,4 +83,19 @@ std::size_t add_drawing_point_tuple_conversion(hir::Module& module,Type from,Typ
     }
     return b.add(std::move(routine));
 }
+std::size_t add_drawing_point_scale(hir::Module& module,Type point,SourceLocation at){
+    if(module.routines.size()>=256 || module.locals.size()+4>4096)
+        throw Error("E_LIMIT",at,"Point scaling helper limit exceeded","Превышен лимит помощников масштабирования Point");
+    NativeClassBuilder b{module,at,point,Type::invalid,Type::invalid,0,0};b.prefix="graphabc.point";
+    auto routine=b.routine("scale",point,{{point,"p"},{Type::real,"r"}},false);
+    const auto output=b.local(routine,point);
+    for(unsigned axis=0;axis<2;++axis){
+        auto coordinate=b.node(hir::ExprKind::field,Type::integer);coordinate->left=b.read(routine.signature.parameters[0].local);coordinate->local=axis;
+        auto widened=b.node(hir::ExprKind::convert,Type::real);widened->left=std::move(coordinate);
+        std::vector<NativeExpr> args;args.push_back(b.binary("*",std::move(widened),b.read(routine.signature.parameters[1].local),Type::real));
+        auto target=b.node(hir::ExprKind::field,Type::integer);target->left=b.read(output);target->local=axis;
+        routine.body.statements.push_back(b.assign(std::move(target),b.builtin("round",std::move(args))));
+    }
+    routine.body.statements.push_back(b.returned(b.read(output)));return b.add(std::move(routine));
+}
 }

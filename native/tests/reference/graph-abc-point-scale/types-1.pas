@@ -1,0 +1,1 @@
+uses GraphABC;begin var p:=0.5*Pnt(1,3);CloseWindow;end.

@@ -1,0 +1,1 @@
+uses GraphABC;begin var p:=Pnt(1,3)*BigInteger.Parse('2');CloseWindow;end.

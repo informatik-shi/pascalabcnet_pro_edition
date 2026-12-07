@@ -45,6 +45,15 @@ int main(){
     for(const auto body:{"var p:Point:=(1,2)","var pair:=(byte(1),byte(2));var p:Point:=pair",
         "var pair:=(int64(1),int64(2));var p:Point:=pair","var p:Point:=nil","var pair:(int64,int64):=Pnt(1,2)"})
         error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    {const auto scaled=abc::compile("uses GraphABC;var p:=Pnt(3,5);calls:=0;function Factor:real;begin calls+=1;p.X:=99;Result:=0.5;end;"
+        "begin Writeln((p*Factor()).ToString,'|',p.ToString,'|',calls,'|',(Pnt(-1,-3)*0.5).ToString);end.");
+        std::istringstream input;std::ostringstream output;check(abc::execute(scaled,input,output)==0
+            && output.str()=="{X=2,Y=2}|{X=99,Y=5}|1|{X=0,Y=-2}\n","Point scale snapshot, evaluation or ties-to-even differs");}
+    for(const auto body:{"Pnt(integer.MaxValue,0)*2.0","Pnt(0,integer.MinValue)*-2.0", "Pnt(1,-1)*real.NaN",
+        "Pnt(1,-1)*real.PositiveInfinity","Pnt(0,0)*real.PositiveInfinity"})
+        error([&]{std::istringstream input;std::ostringstream output;abc::execute(abc::compile("uses GraphABC;begin var p:="+std::string(body)+";end."),input,output);},"E_OVERFLOW");
+    for(const auto body:{"var p:=0.5*Pnt(1,3)","var pair:=(1,3);var p:=pair*0.5", "var p:=Pnt(1,3)*BigInteger.Parse('2')"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
     {const auto metadata=abc::compile("uses GraphABC;begin var properties:=typeof(Point).GetProperties;"
         "var x:=typeof(Point).GetProperty('X');Writeln(properties.Length,'|',x.CanWrite,'|',x.PropertyType);end.");
         std::istringstream input;std::ostringstream output;check(abc::execute(metadata,input,output)==0 && output.str()=="3|True|System.Int32\n",

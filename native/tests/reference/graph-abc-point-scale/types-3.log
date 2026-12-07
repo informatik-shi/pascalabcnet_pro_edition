@@ -1,0 +1,2 @@
+Compile errors:
+[1,28] types-3.pas: Operator '*' can not be applied to types 'System.Drawing.Point' and 'System.Numerics.BigInteger'

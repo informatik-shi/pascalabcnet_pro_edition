@@ -13178,6 +13178,14 @@ private:
             if (is_complex(left)||is_complex(right)) return bind_complex_binary(*result,is_complex(left)?left:right);
             if(imported_units_.contains("graph3d"))if(auto spatial=graph_spatial_binary(*result))return spatial;
             if(imported_units_.contains("graphwpf"))if(auto planar=graph_planar_binary(*result))return planar;
+            if(op=="*" && imported_units_.contains("graphabc") && graphabc_point_type_ && left==*graphabc_point_type_
+                && (integer_type(right) || right==Type::real || right==Type::single)){
+                if(!source_signatures_ready_)throw Error("E_UNSUPPORTED",result->location,"Point scaling in this declaration context is not ported","Масштабирование Point в этом контексте объявления ещё не перенесено");
+                if(!drawing_point_scale_){const auto first=module_.locals.size();drawing_point_scale_=add_drawing_point_scale(module_,left,result->location);
+                    for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);}
+                auto scaled=std::make_unique<hir::Expr>();scaled->kind=hir::ExprKind::user_call;scaled->type=left;scaled->local=*drawing_point_scale_;scaled->location=result->location;
+                scaled->arguments.push_back(std::move(result->left));scaled->arguments.push_back(convert(std::move(result->right),Type::real));return scaled;
+            }
             if (op=="**") {
                 if (left!=Type::big_integer) result->left=convert(std::move(result->left),Type::real);
                 result->kind=hir::ExprKind::call;
@@ -17694,6 +17702,7 @@ private:
     std::optional<Type> graphabc_point_type_;
     std::optional<DrawingPointBinding> drawing_point_binding_;
     std::map<std::pair<Type,Type>,std::size_t> drawing_point_tuple_routines_;
+    std::optional<std::size_t> drawing_point_scale_;
     std::optional<std::size_t> graphabc_money_green_;
     SourceLocation graphabc_money_green_location_{};
     std::map<std::string,std::size_t> graphabc_color_routines_;

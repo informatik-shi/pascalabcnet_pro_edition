@@ -1,0 +1,10 @@
+{
+  "compiler_sha256": "6971DFEC8892A3D5651990FF4B826192282E08BA54ED07A73530EDB0E0572020",
+  "library_sha256": "73D5B80A887B96C3E2061E9DD100DB42CDD32A57B36F74E598777B353B4B7D9F",
+  "positive_rows": 517,
+  "matrix_rows": 512,
+  "scope": "Point*Real extension, integral/Single factors, ties-to-even Integer rounding, copied Point operand before factor evaluation and one evaluation per operand",
+  "failure_evidence": "Raw original.pas/.out records Int32 OverflowException for large, NaN and infinite products. Native checks require bilingual E_OVERFLOW; existing native overflow text is retained instead of exact CLR wording.",
+  "boundaries": "Real*Point, tuple*Real and Point*BigInteger are rejected; Point*Integer is accepted",
+  "limitations": "Scaling in early declaration contexts has an explicit unsupported guard. Size/PointF conversions, remaining static methods and complete reflection/source interoperability remain pending."
+}
