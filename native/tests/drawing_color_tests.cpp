@@ -21,7 +21,7 @@ int main(){
     error([&]{(void)abc::compile("uses GraphABC,GraphWPF;begin var c:=RGB(1,2,3);end.");},"E_TYPE");
     error([&]{(void)abc::compile("uses GraphABC,GraphWPF;begin var a:GraphABC.Color:=GraphWPF.RGB(1,2,3);end.");},"E_TYPE");
     error([&]{(void)abc::compile("uses GraphABC;begin Writeln('before');Line(1,2,3,4);end.");},"E_UNSUPPORTED");
-    error([&]{(void)abc::compile("uses GraphWPF,GraphABC;begin var p:Point;end.");},"E_UNSUPPORTED");
+    error([&]{(void)abc::compile("uses GraphWPF,GraphABC;begin var p:Point:=GraphWPF.Pnt(1,2);end.");},"E_TYPE");
     for(const auto body:{"clRed:=RGB(1,2,3)","clRed()","const saved=clRed;begin saved:=clBlue;end",
         "var c:integer:=GraphABC.clRed"})
         error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");

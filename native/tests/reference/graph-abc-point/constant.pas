@@ -1,0 +1,1 @@
+uses GraphABC;const saved=Pnt(1,2);begin CloseWindow;end.

@@ -1,0 +1,6 @@
+System.Drawing.Point|{X=1,Y=2}|System.Windows.Point|1.5,2.5
+{X=3,Y=4}|3,4
+System.Windows.Point
+True|3|False
+2|True
+17

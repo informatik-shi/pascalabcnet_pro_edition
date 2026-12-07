@@ -1,0 +1,24 @@
+var p:=GraphABC.Pnt(1.0,2);
+Compile errors:
+[1,41] rejected-0.pas: Incompatible types: 'real' and 'integer'
+var p:=new Point(1.0,2);
+Compile errors:
+[1,38] rejected-1.pas: Incompatible types: 'real' and 'integer'
+var p:=Pnt(1,2);p.IsEmpty:=true;
+Compile errors:
+[1,37] rejected-2.pas: The property 'IsEmpty' can not write-accessor
+var p:=Pnt(1,2);p.X();
+Compile errors:
+[1,39] rejected-3.pas: Procedure or function name expected
+var p:=Pnt(1,2);p.Offset(1.0,2);
+Compile errors:
+[1,46] rejected-4.pas: Incompatible types: 'real' and 'integer'
+var p:=Pnt(1,2);var f:Point->boolean:=p.Equals;
+Compile errors:
+[1,61] rejected-5.pas: Incompatible types: 'boolean' and 'Func<System.Drawing.Point,boolean>'
+var p:=new Point(Pnt(1,2));
+Compile errors:
+[1,32] rejected-6.pas: No overloaded function .ctor with same arguments
+var f:()->Point:=Pnt;
+Compile errors:
+[1,38] rejected-7.pas: Incompatible types: 'System.Drawing.Point' and 'Func<System.Drawing.Point>'

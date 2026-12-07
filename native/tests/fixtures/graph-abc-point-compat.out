@@ -1,0 +1,15 @@
+{X=0,Y=0}|True|0
+{X=3,Y=4}|3|4|False|7
+{X=7,Y=9}|{X=3,Y=4}
+{X=5,Y=12}
+{X=6,Y=10}
+{X=2,Y=1}
+{X=-1,Y=-1}
+{X=2147483647,Y=-2147483648}
+True|False|System.Drawing.Point
+{X=6,Y=10}|12|{X=99,Y=10}
+{X=99,Y=10}
+False|True
+{X=8,Y=9}
+System.Int32|True|True
+IsEmpty|X|Y|

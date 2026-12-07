@@ -13,6 +13,7 @@
 #include "value_hash.hpp"
 #include "equality.hpp"
 #include "record_value.hpp"
+#include "drawing_point.hpp"
 #include <set>
 #include <tuple>
 #include <limits>
@@ -66,7 +67,7 @@ std::vector<ReflectedProperty> properties(Values& values,Type type) {
         const auto& shape=type_info(values.program,current);
         if(shape.kind==CompoundKind::boxed_object)break;
         if(grouping_interface_type(shape)){PropertyMetadata metadata;metadata.owner=current;metadata.name="key";metadata.display_name="Key";metadata.type=grouping_key_type(shape);append(metadata);break;}
-        if(shape.kind!=CompoundKind::object_class)unsupported(values.location);
+        if(shape.kind!=CompoundKind::object_class && !drawing_point_type(shape))unsupported(values.location);
         if(shape.name==country_class_name){
             const auto attribute=named_type(values.program.types,country_attribute_name);
             for(std::size_t index=0;index<property_names.size();++index){
@@ -80,7 +81,7 @@ std::vector<ReflectedProperty> properties(Values& values,Type type) {
             }
             continue;
         }
-        if(shape.name.starts_with('$') && shape.name!=grouping_class_name && shape.name!=vector_class_name && shape.name!=matrix_class_name)unsupported(values.location);
+        if(shape.name.starts_with('$') && !drawing_point_type(shape) && shape.name!=grouping_class_name && shape.name!=vector_class_name && shape.name!=matrix_class_name)unsupported(values.location);
         std::vector<std::pair<const PropertyMetadata*,bool>> declared;
         for(const auto& metadata:values.program.instance_properties)
             if(metadata.owner==current)declared.push_back({&metadata,false});

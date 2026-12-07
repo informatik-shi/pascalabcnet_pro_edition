@@ -2,6 +2,7 @@
 #include "object_payload.hpp"
 #include "hir.hpp"
 #include "drawing_color.hpp"
+#include "drawing_point.hpp"
 #include "drawing_color_binding.hpp"
 #include "graphabc_binding.hpp"
 #include "generators.hpp"
@@ -1735,6 +1736,7 @@ public:
             routine_names_.try_emplace(qualified,module_.routines.size());module_.routines.push_back(std::move(body));
         }
         source_signatures_ready_=true;
+        if(graphabc_point_type_)prepare_drawing_point({});
         if(plot_chart_types_[0])prepare_plot_chart_binding({});
         if(plot_grid_type_)prepare_plot_grid_binding({});
         if(graph_object_type_)prepare_graph_object_binding({});
@@ -3166,6 +3168,63 @@ private:
         return *graph_color_type_;
     }
 
+    Type graphabc_point_type(SourceLocation at){
+        if(!graphabc_point_type_){
+            if(module_.types.size()>=1024)throw Error("E_LIMIT",at,"Type limit exceeded","Превышен лимит типов");
+            graphabc_point_type_=static_cast<Type>(64+module_.types.size());
+            TypeInfo shape{"$drawing_point",CompoundKind::record,Type::invalid,
+                {{"$x",Type::integer,false,MemberAccess::private_member},{"$y",Type::integer,false,MemberAccess::private_member}}};
+            shape.display_name="System.Drawing.Point";module_.types.push_back(std::move(shape));
+        }
+        prepare_drawing_point(at);return *graphabc_point_type_;
+    }
+    void prepare_drawing_point(SourceLocation at){
+        if(!source_signatures_ready_ || drawing_point_binding_)return;
+        const auto first=module_.locals.size();drawing_point_binding_=make_drawing_point_binding(module_,*graphabc_point_type_,at);
+        const auto owner=*graphabc_point_type_;
+        for(const auto& [name,id]:drawing_point_binding_->methods){class_methods_[owner][name]=id;class_method_overloads_[owner][name].push_back(id);}
+        for(const auto& property:drawing_point_binding_->properties){
+            class_properties_[owner][property.name]={property.type,property.getter,property.setter,property.indices,property.default_indexer};
+            module_.instance_properties.push_back(property);
+        }
+        for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+    }
+    NativeExpr drawing_point_call(const SyntaxExpr& source,Type expected,bool factory){
+        const auto at=source.token.location;const auto point=graphabc_point_type(at);
+        if(!drawing_point_binding_)throw Error("E_UNSUPPORTED",at,"Drawing.Point construction in this declaration context is not ported","Создание Drawing.Point в этом контексте объявления ещё не перенесено");
+        if(!source.type_arguments.empty())throw Error("E_TYPE",at,"Drawing.Point routines are not generic","Подпрограммы Drawing.Point не являются обобщёнными");
+        auto id=drawing_point_binding_->factory;
+        const bool value=source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field;
+        std::vector<NativeExpr> arguments;
+        const bool mixed=factory && imported_units_.contains("graphwpf") && (source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::call);
+        if(mixed){
+            const auto wpf=graph_helper(graph_point_factory_,graph_point_type(at),add_graph_point_factory,at);
+            if(value){if(callable_type(expected) ? callable_matches(info(expected,at),module_.routines[wpf].signature) : !graphabc_preferred_)id=wpf;}
+            else{
+                std::vector<MethodOverload> candidates;
+                for(const auto candidate:{id,wpf}){std::vector<CallableParameter> parameters;
+                    for(const auto& p:module_.routines[candidate].signature.parameters)parameters.push_back({p.type,p.by_reference,p.variadic});
+                    candidates.push_back({candidate,std::move(parameters),2});}
+                id=choose_method_overload(std::move(candidates),source,arguments,true);
+            }
+        }
+        if(factory && value)return graph_routine_value(id,at,expected);
+        if(!factory && source.arguments.empty()){auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::default_value;result->type=point;result->location=at;return result;}
+        if(!factory && source.arguments.size()==1)id=drawing_point_binding_->packed_factory;
+        const auto signature=module_.routines[id].signature;
+        if(source.arguments.size()!=signature.parameters.size())throw Error("E_TYPE",at,"Wrong Drawing.Point constructor or Pnt signature","Неподходящая сигнатура конструктора Drawing.Point или Pnt");
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->location=at;result->local=id;result->type=signature.result;
+        for(std::size_t n=0;n<source.arguments.size();++n)result->arguments.push_back(convert_callable_argument(arguments.empty() ? expression(*source.arguments[n],signature.parameters[n].type) : std::move(arguments[n]),signature.parameters[n].type,true));
+        return result;
+    }
+    NativeExpr bind_drawing_point_factory(const SyntaxExpr& source,Type expected){
+        if(!imported_units_.contains("graphabc") || source.token.text!="pnt")return {};
+        const bool global=(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::call) && !metrics_shadowed(source.token);
+        const bool qualified=(source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call) && source.left
+            && source.left->kind==SyntaxExprKind::name && source.left->token.text=="graphabc" && !metrics_shadowed(source.left->token);
+        if(!global && !qualified)return {};return drawing_point_call(source,expected,true);
+    }
+
     Type graphabc_color_type(SourceLocation at){
         if(graphabc_color_type_)return *graphabc_color_type_;
         if(module_.types.size()>=1024)throw Error("E_LIMIT",at,"Type limit exceeded","Превышен лимит типов");
@@ -3430,15 +3489,15 @@ private:
         return result;
     }
 
-    void prepare_graphabc_identity(const std::string& name,SourceLocation at){
-        const auto owner=*graphabc_color_type_;const bool hash=name=="gethashcode";
+    void prepare_graphabc_identity(const std::string& name,SourceLocation at,Type owner=Type::invalid){
+        if(owner==Type::invalid)owner=*graphabc_color_type_;const bool hash=name=="gethashcode";
         if(class_methods_.contains(owner) && class_methods_.at(owner).contains(name))return;
         if(module_.routines.size()>=256 || module_.locals.size()+3>4096)
-            throw Error("E_LIMIT",at,"Color identity helper limit exceeded","Превышен лимит помощников сравнения цвета");
+            throw Error("E_LIMIT",at,"Drawing identity helper limit exceeded","Превышен лимит помощников сравнения графических значений");
         const auto first=module_.locals.size();const auto payload=hash ? owner : object_type(at);
         const auto comparer=comparison_type(CompoundKind::equality_comparer,payload);
         const auto contract=comparison_type(CompoundKind::equality_comparer_interface,payload);
-        NativeClassBuilder b{module_,at,owner,Type::invalid,Type::invalid,0,0};b.prefix="graphabc.color";
+        NativeClassBuilder b{module_,at,owner,Type::invalid,Type::invalid,0,0};b.prefix=graphabc_point_type_ && owner==*graphabc_point_type_ ? "graphabc.point" : "graphabc.color";
         auto routine=b.routine(name,hash ? Type::integer : Type::boolean,
             hash ? std::vector<std::pair<Type,std::string>>{} : std::vector<std::pair<Type,std::string>>{{payload,"other"}});
         routine.signature.parameters[0].by_reference=true;
@@ -3449,6 +3508,35 @@ private:
         routine.body.statements.push_back(b.returned(std::move(call)));
         const auto id=b.add(std::move(routine));class_methods_[owner][name]=id;class_method_overloads_[owner][name].push_back(id);
         for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+    }
+
+    NativeExpr drawing_point_member(hir::Expr& receiver,const SyntaxExpr& source,Type expected){
+        if(!graphabc_point_type_ || receiver.left->type!=*graphabc_point_type_)return {};
+        const auto name=source.token.text;const auto at=source.token.location;
+        if((name=="x" || name=="y" || name=="isempty") && (source.kind==SyntaxExprKind::member_call || !source.type_arguments.empty()))
+            throw Error("E_TYPE",at,"Drawing.Point properties are not callable","Свойства Drawing.Point не являются подпрограммами");
+        if(name=="tostring"){
+            if(!source.arguments.empty() || !source.type_arguments.empty())throw Error("E_TYPE",at,"Drawing.Point.ToString takes no arguments","Drawing.Point.ToString не принимает аргументов");
+            return object_to_string_member(source,std::move(receiver.left),expected);
+        }
+        if(name=="gethashcode" || name=="equals"){
+            if(!source.type_arguments.empty())throw Error("E_TYPE",at,"Drawing.Point methods are not generic","Методы Drawing.Point не являются обобщёнными");
+            if(name=="equals" && source.kind==SyntaxExprKind::field && !callable_type(expected))expected=graph_inferred_callable(Type::boolean,{{object_type(at),false,false}},at);
+            prepare_graphabc_identity(name,at,*graphabc_point_type_);
+        }else if(name=="offset"){
+            if(!source.type_arguments.empty())throw Error("E_TYPE",at,"Drawing.Point.Offset is not generic","Drawing.Point.Offset не является обобщённым методом");
+            if(receiver.left->kind==hir::ExprKind::local && constant_parameters_.contains(receiver.left->local)
+                && !callable_type(expected) && (source.arguments.size()==1 || source.arguments.size()==2)){
+                const auto id=drawing_point_binding_->methods[source.arguments.size()==1 ? 1 : 0].second;
+                const auto signature=module_.routines[id].signature;
+                auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->location=at;result->type=Type::unit;result->local=id;
+                result->arguments.push_back(std::move(receiver.left));
+                for(std::size_t n=0;n<source.arguments.size();++n)result->arguments.push_back(convert_callable_argument(expression(*source.arguments[n],signature.parameters[n+1].type),signature.parameters[n+1].type,true));
+                return result;
+            }
+            if(source.kind==SyntaxExprKind::field && !callable_type(expected))expected=graph_inferred_callable(Type::unit,{{Type::integer,false,false},{Type::integer,false,false}},at);
+        }else return {};
+        auto result=std::make_unique<hir::Expr>();result->location=at;result->left=std::move(receiver.left);return class_member(std::move(result),source,expected);
     }
 
     std::unique_ptr<hir::Expr> graphabc_color_member(hir::Expr& receiver,const SyntaxExpr& source,Type expected){
@@ -8544,7 +8632,7 @@ private:
         }
         if(syntax.named && syntax.kind=="point" && imported_units_.contains("graphabc") &&
             (syntax.unit=="graphabc" || (syntax.unit.empty() && (!imported_units_.contains("graphwpf") || graphabc_preferred_))))
-            throw Error("E_UNSUPPORTED",syntax.token.location,"GraphABC.Point is not ported yet","GraphABC.Point ещё не перенесён");
+            return graphabc_point_type(syntax.token.location);
         if(syntax.named && (syntax.kind=="point" || syntax.kind=="gpoint")
             && (syntax.unit=="graphwpf" || (syntax.unit.empty() && !aliases_.contains(syntax.kind)))
             && imported_units_.contains("graphwpf"))return graph_point_type(syntax.token.location);
@@ -10082,6 +10170,7 @@ private:
         do {
  {
             auto type = resolve_type(*source.constructed);
+            if(!source.array_construction && graphabc_point_type_ && type==*graphabc_point_type_)return drawing_point_call(source,expected,false);
             if(!source.array_construction && !source.arguments.empty()){
                 if(is_spatial(type,SpatialType::point))return make_graph_spatial(source,SpatialType::point);
                 if(is_spatial(type,SpatialType::vector))return make_graph_spatial(source,SpatialType::vector);
@@ -11737,6 +11826,7 @@ private:
             if (auto sql=bind_sql_member(*result,source)) return sql;
             if (auto complex=bind_complex_member(*result,source)) return complex;
             if (auto spatial=graph_spatial_member(*result,source)) return spatial;
+            if (auto point=drawing_point_member(*result,source,expected)) return point;
             if (auto color=graphabc_color_member(*result,source,expected)) return color;
             if (auto planar=graph_planar_member(*result,source,expected)) return planar;
             if (auto rectangle=graph_rect_member(*result,source)) return rectangle;
@@ -12533,12 +12623,15 @@ private:
             if (!routine_names_.contains(source.token.text) && bind_sequence_transform(*result,source)) break;
             if (auto routine = routine_names_.find(source.token.text); routine != routine_names_.end()) {
                 auto overloads=global_overloads_.at(source.token.text);
-                std::optional<std::size_t> graph_factory;
+                std::vector<std::size_t> graph_factories;
                 if(source.token.text=="vect" && imported_units_.contains("graphwpf") && source.type_arguments.empty()){
                     const auto vector=graph_vector_type(result->location);
-                    graph_factory=graph_helper(graph_vector_factory_,vector,add_graph_vector_factory,result->location);
-                    overloads.push_back(*graph_factory);
+                    graph_factories.push_back(graph_helper(graph_vector_factory_,vector,add_graph_vector_factory,result->location));
+                }else if(source.token.text=="pnt" && source.type_arguments.empty()){
+                    if(imported_units_.contains("graphabc")){(void)graphabc_point_type(result->location);graph_factories.push_back(drawing_point_binding_->factory);}
+                    if(imported_units_.contains("graphwpf"))graph_factories.push_back(graph_helper(graph_point_factory_,graph_point_type(result->location),add_graph_point_factory,result->location));
                 }
+                overloads.insert(overloads.end(),graph_factories.begin(),graph_factories.end());
                 const auto id=overloads.size()>1 ? choose_global_overload(overloads,source,result->arguments) : routine->second;
                 const auto signature=module_.routines[id].signature;
                 if(overloads.size()==1){
@@ -12549,9 +12642,9 @@ private:
                         result->arguments.push_back(expression(*source.arguments[n],context));
                     }
                 }
-                if(graph_factory && id==*graph_factory){
+                if(std::find(graph_factories.begin(),graph_factories.end(),id)!=graph_factories.end()){
                     result->kind=hir::ExprKind::user_call;result->local=id;result->type=signature.result;
-                    for(auto& argument:result->arguments)argument=convert_callable_argument(std::move(argument),Type::real,true);
+                    for(std::size_t n=0;n<result->arguments.size();++n)result->arguments[n]=convert_callable_argument(std::move(result->arguments[n]),signature.parameters[n].type,true);
                     return result;
                 }
                 add_default_arguments(*result,id);
@@ -12688,6 +12781,7 @@ private:
         // Binary trees recurse through a small frame instead of expression_impl.
         if(source.kind==SyntaxExprKind::binary && source.type_arguments.empty() && !initializer_array(expected))return bind_binary_expression(source);
         if(auto graphics=bind_graphabc_graphics(source,expected))return graphics;
+        if(auto point=bind_drawing_point_factory(source,expected))return point;
         if(auto color=bind_graphabc_color(source,expected))return color;
         if(auto graph=bind_graph_expression(source,expected))return graph;
         if(auto plot=bind_plot_expression(source))return plot;
@@ -17544,6 +17638,8 @@ private:
     bool graph_vector_preferred_=false;
     bool graphabc_preferred_=false;
     std::optional<Type> graphabc_color_type_;
+    std::optional<Type> graphabc_point_type_;
+    std::optional<DrawingPointBinding> drawing_point_binding_;
     std::optional<std::size_t> graphabc_money_green_;
     SourceLocation graphabc_money_green_location_{};
     std::map<std::string,std::size_t> graphabc_color_routines_;

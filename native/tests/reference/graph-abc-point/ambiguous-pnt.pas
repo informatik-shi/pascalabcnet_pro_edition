@@ -1,0 +1,1 @@
+uses GraphABC;function Pnt(x,y:integer):string:='user';begin var p:=Pnt(1,2);end.

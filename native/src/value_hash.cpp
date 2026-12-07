@@ -15,6 +15,7 @@
 #include "record_value.hpp"
 #include "graph_planar.hpp"
 #include "drawing_color.hpp"
+#include "drawing_point.hpp"
 #include <cmath>
 #include <bit>
 #include <type_traits>
@@ -161,6 +162,7 @@ std::size_t value_hash(ValueHashWork& work,const Value& value){
             if(complex_number_type(shape))return static_cast<std::uint32_t>(complex_hash_code(value));
             if(graph_planar_record(shape))return graph_planar_hash(*v);
             if(drawing_color_type(shape))return drawing_color_hash(*v);
+            if(drawing_point_type(shape))return drawing_point_hash(*v);
             if(kind==CompoundKind::record || kind==CompoundKind::tuple){std::size_t result=0;for(const auto& field:v->items)result=mix(result,value_hash(work,field->value));return result;}
             if(kind==CompoundKind::callable)return callable_hash(work.values.program,*v);
             if(kind==CompoundKind::sequence && v->sequence && (collection_sequence(v->sequence->provider) || v->sequence->provider==SequenceProvider::hash_set || dictionary_provider(v->sequence->provider)))return std::hash<const void*>{}(v->sequence->source.get());

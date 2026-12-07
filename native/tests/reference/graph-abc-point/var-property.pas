@@ -1,0 +1,1 @@
+uses GraphABC;procedure Change(var n:integer);begin n+=1;end;begin var p:=Pnt(1,2);Change(p.X);CloseWindow;end.

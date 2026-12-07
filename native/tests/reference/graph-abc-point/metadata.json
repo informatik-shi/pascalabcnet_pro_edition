@@ -1,0 +1,9 @@
+{
+  "compiler_sha256": "6971DFEC8892A3D5651990FF4B826192282E08BA54ED07A73530EDB0E0572020",
+  "library_sha256": "73D5B80A887B96C3E2061E9DD100DB42CDD32A57B36F74E598777B353B4B7D9F",
+  "positive_rows": 538,
+  "scope": "Closed Integer Drawing.Point, Pnt, zero/two-integer/packed-integer constructors, mutable X/Y, IsEmpty, Offset(int,int)/Offset(Point), formatting, Object Equals and XOR hashing; copies/boxes/saved methods, arrays, temporary properties, const local copies, mixed WPF overloads, user overload calls, hash collections and ordered property metadata",
+  "packed_matrix_rows": 512,
+  "source_interface_evidence": "The original Point exposes no interfaces; raw original.pas/.out records constructor, hash and interface inspection. Type.GetInterfaces is not implemented natively and is not included in the positive native fixture.",
+  "limitations": "Point.Empty, Size/PointF and tuple conversions, geometry operators, remaining static methods, interface enumeration, complete reflection/invocation and source interoperability are pending. Imported/user Pnt function-value coexistence has no complete profile. GraphABC and the standard library remain partial."
+}

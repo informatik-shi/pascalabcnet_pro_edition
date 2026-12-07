@@ -24,6 +24,7 @@
 #include "number_format.hpp"
 #include "graph_planar.hpp"
 #include "drawing_color.hpp"
+#include "drawing_point.hpp"
 #include "runtime_values.hpp"
 #include "interfaces.hpp"
 #include "ini_file.hpp"
@@ -199,6 +200,7 @@ class ObjectWriter {
         }
         else if(media_color_type(info))append(media_color_text(*object));
         else if(drawing_color_type(info))append(drawing_color_text(*object));
+        else if(drawing_point_type(info))append(drawing_point_text(*object,settings ? *settings : pabc_number_settings(values),location));
         else if(graph_planar_record(info))append(graph_planar_text(*object,settings ? *settings : pabc_number_settings(values),location));
         else if(ordinal_range_type(info))append(ordinal_range_text(object));
         else if(real_interval_type(info))append(real_interval_text(object,location));
@@ -387,6 +389,7 @@ class FrameworkWriter {
                 }
             if(media_color_type(shape)){append(media_color_text(*object));return;}
             if(drawing_color_type(shape)){append(drawing_color_text(*object));return;}
+            if(drawing_point_type(shape)){append(drawing_point_text(*object,format,location));return;}
             if(graph_planar_record(shape)){append(graph_planar_text(*object,format,location));return;}
             if(calendar_record(shape)){append(calendar_text(value,{},location));return;}
             if(guid_record_type(shape)){append(guid_text(value,{},location));return;}

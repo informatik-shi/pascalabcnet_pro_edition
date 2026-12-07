@@ -136,6 +136,7 @@ add_library(abc_core
     src/graph_planar.cpp
     src/drawing_color.cpp
     src/drawing_color_binding.cpp
+    src/drawing_point.cpp
     src/graphabc_runtime.cpp
     src/graphabc_binding.cpp
     src/collection_operations.cpp
@@ -570,6 +571,18 @@ if(BUILD_TESTING)
         target_compile_options(abc_drawing_color_tests PRIVATE /utf-8)
     endif()
     add_test(NAME drawing_color_types COMMAND abc_drawing_color_tests)
+    add_executable(abc_drawing_point_tests tests/drawing_point_tests.cpp)
+    target_link_libraries(abc_drawing_point_tests PRIVATE abc_core)
+    if(MSVC)
+        target_compile_options(abc_drawing_point_tests PRIVATE /utf-8)
+    endif()
+    add_test(NAME drawing_point_types COMMAND abc_drawing_point_tests)
+    foreach(profile point point-scope point-storage point-matrix point-shadow)
+        string(REPLACE "-" "_" test_name "${profile}")
+        add_test(NAME graph_abc_${test_name}_compatibility COMMAND ${CMAKE_COMMAND}
+            "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+            -DABC_FIXTURE_NAME=graph-abc-${profile}-compat -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdlib.cmake")
+    endforeach()
     add_executable(abc_graphabc_tests tests/graphabc_tests.cpp)
     target_link_libraries(abc_graphabc_tests PRIVATE abc_core)
     if(MSVC)

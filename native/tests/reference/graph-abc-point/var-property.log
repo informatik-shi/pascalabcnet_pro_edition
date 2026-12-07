@@ -1,0 +1,2 @@
+Compile errors:
+[1,93] var-property.pas: A var or const argument must be an assignable variable
