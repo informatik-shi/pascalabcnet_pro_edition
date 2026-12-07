@@ -136,6 +136,8 @@ add_library(abc_core
     src/graph_planar.cpp
     src/drawing_color.cpp
     src/drawing_color_binding.cpp
+    src/graphabc_runtime.cpp
+    src/graphabc_binding.cpp
     src/collection_operations.cpp
     src/matrix_construction.cpp
     src/list_operations.cpp
@@ -568,6 +570,12 @@ if(BUILD_TESTING)
         target_compile_options(abc_drawing_color_tests PRIVATE /utf-8)
     endif()
     add_test(NAME drawing_color_types COMMAND abc_drawing_color_tests)
+    add_executable(abc_graphabc_tests tests/graphabc_tests.cpp)
+    target_link_libraries(abc_graphabc_tests PRIVATE abc_core)
+    if(MSVC)
+        target_compile_options(abc_graphabc_tests PRIVATE /utf-8)
+    endif()
+    add_test(NAME graphabc_commands COMMAND abc_graphabc_tests)
     foreach(profile graph-abc-color graph-abc-color-values graph-abc-color-order graph-abc-color-reverse graph-abc-color-matrix graph-abc-palette graph-abc-palette-values graph-abc-palette-scope graph-abc-moneygreen graph-abc-moneygreen-scope graph-abc-moneygreen-values graph-abc-color-hashes graph-abc-color-hash-values graph-abc-color-equals graph-abc-color-equals-order graph-abc-color-equals-scope graph-abc-static-colors graph-abc-static-color-values graph-abc-static-color-scope graph-abc-fromargb graph-abc-fromargb-values graph-abc-fromargb-matrix graph-abc-fromargb-scope)
         string(REPLACE "-" "_" test_name "${profile}")
         add_test(NAME ${test_name}_compatibility COMMAND ${CMAKE_COMMAND}
@@ -2030,6 +2038,28 @@ if(ABC_BUILD_IDE)
         add_test(NAME qt_runtime_error COMMAND abc-ide --smoke-runtime-error -platform offscreen)
         add_test(NAME qt_type_properties COMMAND abc-ide --smoke-type-properties -platform offscreen)
         add_executable(abc_graph_wpf_qt_tests tests/graph_wpf_qt_tests.cpp)
+        add_executable(abc_graphabc_qt_tests tests/graphabc_qt_tests.cpp)
+        target_link_libraries(abc_graphabc_qt_tests PRIVATE Qt6::Gui)
+        add_dependencies(abc_graphabc_qt_tests abc-qt)
+        foreach(profile pixels pixel-values pixel-scope)
+            if(profile STREQUAL "pixels")
+                set(mode pixels)
+            elseif(profile STREQUAL "pixel-values")
+                set(mode values)
+            else()
+                set(mode mixed)
+            endif()
+            string(REPLACE "-" "_" test_name "${profile}")
+            add_test(NAME qt_graphabc_${test_name} COMMAND abc_graphabc_qt_tests
+                $<TARGET_FILE:abc-qt> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/graph-abc-${profile}-compat.pas" ${mode})
+            set_tests_properties(qt_graphabc_${test_name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 40)
+        endforeach()
+        add_executable(abc_graphabc_host_tests tests/graphabc_host_tests.cpp src/ide/qt_graph_host.cpp src/ide/qt_plot_chart.cpp
+            src/ide/message_dialog.cpp src/ide/theme.cpp src/graph3d_scene.cpp)
+        target_include_directories(abc_graphabc_host_tests PRIVATE src)
+        target_link_libraries(abc_graphabc_host_tests PRIVATE abc_core Qt6::Widgets)
+        add_test(NAME qt_graphabc_windows COMMAND abc_graphabc_host_tests)
+        set_tests_properties(qt_graphabc_windows PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 10)
         target_link_libraries(abc_graph_wpf_qt_tests PRIVATE Qt6::Gui)
         add_dependencies(abc_graph_wpf_qt_tests abc-qt)
         add_test(NAME qt_graph_wpf_image COMMAND abc_graph_wpf_qt_tests

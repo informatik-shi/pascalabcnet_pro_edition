@@ -3,6 +3,9 @@
 #include "../graph3d_scene.hpp"
 
 #include <QDialog>
+#include <QEventLoop>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QFileInfo>
 #include <QFont>
 #include <QFontMetricsF>
@@ -87,6 +90,11 @@ QImage make_canvas(int width, int height, SourceLocation location) {
 
 } // namespace
 
+QtGraphHost& QtGraphHost::abc_surface(){
+    if(!abc_)abc_=std::make_unique<QtGraphHost>(GraphSurface::abc);
+    return *abc_;
+}
+
 void QtGraphHost::ensure_image(SourceLocation location) {
     if(image_.isNull()) image_=make_canvas(800,600,location);
 }
@@ -118,6 +126,7 @@ const QImage& QtGraphHost::load_image(std::u16string_view path,SourceLocation lo
 }
 
 QImage QtGraphHost::rendered_canvas() const {
+    if(surface_==GraphSurface::abc)return image_.copy(0,0,view_width_,view_height_);
     if(!plot_root_.empty()){
         QImage result=image_;
         QPainter painter(&result);
@@ -176,6 +185,7 @@ QImage QtGraphHost::rendered_scene(int factor,SourceLocation location) const {
 }
 
 void QtGraphHost::save(std::u16string_view path, SourceLocation location) {
+    if(surface_==GraphSurface::abc){save_canvas(rendered_canvas(),path,location);return;}
     if(!plots_.empty())ensure_qt_application(location,"PlotWPF");
     auto canvas=rendered_canvas();
     const auto [x,y,scale,mathematical]=coordinates_;
@@ -201,19 +211,30 @@ void QtGraphHost::save_canvas(const QImage& canvas,std::u16string_view path,Sour
     const auto filename=QStringView(path).toString();
     const auto ext=QFileInfo(filename).suffix().toLower();
     QByteArray format="png";
-    if(ext=="jpg" || ext=="bmp" || ext=="gif" || ext=="tiff") format=ext.toLatin1();
+    if(surface_!=GraphSurface::abc && (ext=="jpg" || ext=="bmp" || ext=="gif" || ext=="tiff")) format=ext.toLatin1();
     QSaveFile file(filename);
     if(file.open(QIODevice::WriteOnly)) {
         QImageWriter writer(&file,format);
         if(writer.write(canvas) && file.commit()) return;
     }
-    throw Error("E_IO",location,"Cannot save the GraphWPF image",
-        "Не удалось сохранить изображение GraphWPF");
+    throw Error("E_IO",location,surface_==GraphSurface::abc ? "Cannot save the GraphABC image" : "Cannot save the GraphWPF image",
+        surface_==GraphSurface::abc ? "Не удалось сохранить изображение GraphABC" : "Не удалось сохранить изображение GraphWPF");
 }
 
 void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
+    if(command.surface==GraphSurface::abc && surface_!=GraphSurface::abc){abc_surface().submit(command,location);return;}
     using Kind=GraphCommand::Kind;
     switch(command.kind){
+    case Kind::canvas_init: {
+        const auto valid=[](double n){return std::isfinite(n) && n>=1 && n<=16384 && std::floor(n)==n;};
+        if(surface_!=GraphSurface::abc || !valid(command.x) || !valid(command.y) || !valid(command.a) || !valid(command.b)
+            || command.x*command.y>67108864)
+            throw Error("E_LIMIT",location,"Invalid GraphABC screen buffer size","Недопустимый размер экранного буфера GraphABC");
+        image_=make_canvas(static_cast<int>(command.x),static_cast<int>(command.y),location);
+        view_width_=static_cast<int>(command.a);view_height_=static_cast<int>(command.b);
+        coordinates_={};closed_=false;return;
+    }
+    case Kind::read_pixel: throw Error("E_GRAPHICS",location,"A pixel query is not a drawing command","Запрос пикселя не является командой рисования");
     case Kind::resize: resize(command.x,command.y,location); return;
     case Kind::caption: ensure_image(location); title_=QStringView(command.text).toString(); return;
     case Kind::turtle:
@@ -324,7 +345,7 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
     if(command.kind==Kind::text_out)ensure_qt_application(location,"GraphWPF");
 
     QPainter painter(&image_);
-    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setRenderHint(QPainter::Antialiasing,surface_!=GraphSurface::abc);
     const auto [origin_x,origin_y,scale,mathematical]=coordinates_;
     painter.translate(origin_x,origin_y);
     painter.scale(scale,mathematical ? -scale : scale);
@@ -442,23 +463,47 @@ GraphImageSize QtGraphHost::image_size(std::u16string_view path,SourceLocation l
 }
 
 GraphTextMetrics QtGraphHost::text_metrics(const GraphCommand& command,SourceLocation location){
+    if(command.surface==GraphSurface::abc && surface_!=GraphSurface::abc)return abc_surface().text_metrics(command,location);
     ensure_qt_application(location,"GraphWPF");
     ensure_image(location);
     return layout_text(command,image_).size;
 }
 
+GraphImageSize QtGraphHost::screen_size(SourceLocation location){
+    ensure_qt_application(location,"GraphABC");
+    const auto* screen=QGuiApplication::primaryScreen();
+    if(!screen)throw Error("E_GRAPHICS",location,"No screen is available for GraphABC","Для GraphABC недоступен экран");
+    const auto size=screen->geometry().size();return {size.width(),size.height()};
+}
+
+std::uint32_t QtGraphHost::pixel(const GraphCommand& command,SourceLocation location){
+    if(command.surface==GraphSurface::abc && surface_!=GraphSurface::abc)return abc_surface().pixel(command,location);
+    ensure_image(location);
+    if(!std::isfinite(command.x) || !std::isfinite(command.y) || command.x<0 || command.y<0
+        || command.x>=image_.width() || command.y>=image_.height())
+        throw Error("E_BOUNDS",location,"Pixel coordinates are outside the image","Координаты пикселя выходят за границы изображения");
+    return image_.pixelColor(static_cast<int>(command.x),static_cast<int>(command.y)).rgba();
+}
+
 void QtGraphHost::show() {
-    if(closed_ || image_.isNull()) return;
+    if(closed_)return;
+    std::vector<const QtGraphHost*> surfaces;
+    if(!image_.isNull())surfaces.push_back(this);
+    if(abc_ && !abc_->closed_ && !abc_->image_.isNull())surfaces.push_back(abc_.get());
+    if(surfaces.empty())return;
     ensure_qt_application({},plots_.empty() ? "GraphWPF" : "PlotWPF");
     std::cout.flush();
-    QDialog window;
-    window.setWindowTitle(title_);
-    auto* layout=new QVBoxLayout(&window);
-    layout->setContentsMargins(0,0,0,0);
-    auto* canvas=new QLabel(&window);
-    canvas->setPixmap(QPixmap::fromImage(scene_active_ ? rendered_scene(1,{}) : rendered_canvas()));
-    layout->addWidget(canvas);
-    window.exec();
+    QEventLoop loop;std::size_t remaining=surfaces.size();std::vector<std::unique_ptr<QDialog>> windows;
+    for(const auto* surface:surfaces){
+        auto window=std::make_unique<QDialog>();window->setWindowTitle(surface->title_);
+        auto* layout=new QVBoxLayout(window.get());layout->setContentsMargins(0,0,0,0);
+        auto* canvas=new QLabel(window.get());
+        canvas->setPixmap(QPixmap::fromImage(surface->scene_active_ ? surface->rendered_scene(1,{}) : surface->rendered_canvas()));
+        layout->addWidget(canvas);
+        QObject::connect(window.get(),&QDialog::finished,&loop,[&](int){if(!--remaining)loop.quit();});
+        window->show();windows.push_back(std::move(window));
+    }
+    loop.exec();
 }
 
 } // namespace abc

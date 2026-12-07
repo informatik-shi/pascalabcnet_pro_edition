@@ -1,0 +1,45 @@
+#include <QCoreApplication>
+#include <QFile>
+#include <QFileInfo>
+#include <QImage>
+#include <QProcess>
+#include <QTemporaryDir>
+#include <iostream>
+
+namespace {
+bool pixel(const QImage& image,int x,int y,QColor color){
+    if(image.pixelColor(x,y)==color)return true;
+    std::cerr<<"GraphABC pixel differs at "<<x<<','<<y<<": "<<image.pixelColor(x,y).name().toStdString()<<'\n';return false;
+}
+bool png(const QString& path){QFile file(path);return file.open(QIODevice::ReadOnly) && file.read(8)==QByteArray::fromHex("89504e470d0a1a0a");}
+}
+int main(int argc,char** argv){
+    QCoreApplication app(argc,argv);const auto arguments=app.arguments();
+    if(arguments.size()!=4)return 2;
+    QTemporaryDir directory;if(!directory.isValid())return 2;
+    QProcess runner;runner.setWorkingDirectory(directory.path());runner.setProgram(arguments[1]);
+    runner.setArguments({"run",arguments[2]});runner.start();
+    if(!runner.waitForStarted(10000) || !runner.waitForFinished(30000)){runner.kill();runner.waitForFinished();std::cerr<<"GraphABC runner timed out\n";return 1;}
+    if(runner.exitStatus()!=QProcess::NormalExit || (runner.exitCode()!=-1 && runner.exitCode()!=255)){
+        std::cerr<<"GraphABC CloseWindow exit differs: "<<runner.exitCode()<<'\n'<<runner.readAllStandardError().constData();return 1;
+    }
+    auto expected_path=arguments[2];expected_path.chop(4);expected_path+=".out";QFile expected(expected_path);
+    if(!expected.open(QIODevice::ReadOnly) || runner.readAllStandardOutput().replace("\r","")!=expected.readAll().replace("\r","")){
+        std::cerr<<"GraphABC output differs from original\n";return 1;
+    }
+    const auto profile=arguments[3];
+    if(profile=="pixels"){
+        const auto first=directory.filePath("graphabc-pixels.jpg"),second=directory.filePath("graphabc-pixels-image");
+        const QImage image(first),other(second);
+        if(!png(first) || !png(second) || image.size()!=QSize(640,480) || image!=other){std::cerr<<"GraphABC PNG format/crop differs\n";return 1;}
+        if(!pixel(image,1,1,QColor(95,159,63)) || !pixel(image,0,0,QColor(127,255,127)) || !pixel(image,639,479,QColor(127,255,127)))return 1;
+    }else if(profile=="values"){
+        const QImage image(directory.filePath("graphabc-saved.png"));
+        if(image.size()!=QSize(640,480) || !pixel(image,10,11,Qt::red) || !pixel(image,0,0,Qt::black))return 1;
+    }else if(profile=="mixed"){
+        const QImage drawing(directory.filePath("graphabc-mixed-abc.png")),wpf(directory.filePath("graphabc-mixed-wpf.png"));
+        if(drawing.size()!=QSize(640,480) || wpf.size()!=QSize(80,60))return 1;
+        if(!pixel(drawing,1,1,Qt::red) || !pixel(drawing,10,10,Qt::white) || !pixel(wpf,0,0,Qt::blue) || !pixel(wpf,10,10,Qt::green))return 1;
+    }else return 2;
+    std::cout<<"GraphABC source output and "<<profile.toStdString()<<" PNG profile passed\n";return 0;
+}

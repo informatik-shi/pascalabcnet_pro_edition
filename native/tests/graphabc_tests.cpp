@@ -1,0 +1,58 @@
+#include "abc/core.hpp"
+#include "abc/graph_command.hpp"
+#include <algorithm>
+#include <iostream>
+#include <sstream>
+
+namespace {
+int failures=0;
+void check(bool value,const char* message){if(!value){++failures;std::cerr<<message<<'\n';}}
+template<class F> void error(F action,std::string_view code){
+    try{action();check(false,"Expected GraphABC diagnostic");}
+    catch(const abc::Error& failure){check(failure.code==code && !failure.russian.empty(),"Wrong GraphABC diagnostic");}
+}
+}
+int main(){
+    unsigned initialized=0,pixels=0,queries=0,cleared=0,saved=0;
+    abc::ExecutionOptions options;
+    options.graph_screen_size=[](auto){return abc::GraphImageSize{800,600};};
+    options.graph=[&](const abc::GraphCommand& command,auto){
+        check(command.surface==abc::GraphSurface::abc,"GraphABC command escaped its surface");
+        using K=abc::GraphCommand::Kind;
+        if(command.kind==K::canvas_init){++initialized;check(command.x==800 && command.y==600 && command.a==640 && command.b==480,"Screen backing/view dimensions differ");}
+        else if(command.kind==K::pixel_cells){++pixels;check(command.x==1 && command.y==2 && command.pixels.size()==1 && command.pixels[0]==0xffff0000U,"Pixel payload was not consumed correctly");}
+        else if(command.kind==K::rectangle){++cleared;check(!command.stroke && command.fill && command.fill_argb==0xffffffffU && command.a==640 && command.b==480,"ClearWindow must fill only its view");}
+        else if(command.kind==K::save){++saved;check(command.text==u"image.png","Save path differs");}
+    };
+    options.graph_pixel=[&](const abc::GraphCommand& command,auto){++queries;
+        check(command.kind==abc::GraphCommand::Kind::read_pixel && command.surface==abc::GraphSurface::abc && command.x==1 && command.y==2,"Wrong pixel query");
+        return std::uint32_t{0xff112233};};
+    const auto program=abc::compile("uses GraphABC;begin SetPixel(1,2,clRed);PutPixel(-1,0,clBlue);"
+        "var pixel:=GetPixel(1,2);Writeln(pixel,'|',pixel.IsNamedColor);ClearWindow;SaveWindow('image.png');"
+        "Writeln(WindowWidth,'|',WindowHeight,'|',WindowCaption);end.");
+    const auto local=std::find_if(program.locals.begin(),program.locals.end(),[](const auto& value){return value.name=="pixel";});
+    check(local!=program.locals.end() && abc::compound(local->type)
+        && program.types[static_cast<unsigned>(local->type)-64].display_name=="System.Drawing.Color","GetPixel result type is not known at compile time");
+    for(unsigned n=0;n<2;++n){std::istringstream input;std::ostringstream output;
+        check(abc::execute(program,input,output,options)==0 && output.str()=="Color [A=255, R=17, G=34, B=51]|False\n640|480|GraphABC.NET\n","GraphABC result/state differs");}
+    check(initialized==2 && pixels==2 && queries==2 && cleared==2 && saved==2,"Graphics initialization, clipping or query count differs");
+    for(const auto body:{"SetPixel(1.0,2,clRed)","GetPixel(1.0,2)","ClearWindow(17)","SaveWindow(1)","WindowWidth(1)","SetPixel(1,2)","GetPixel(1,2,3)"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    (void)abc::compile("uses GraphABC,GraphWPF;begin var p:=SetPixel;p(1.5,2.5,GraphWPF.Colors.Red);end.");
+    (void)abc::compile("uses GraphWPF,GraphABC;begin var p:=SetPixel;p(1,2,GraphABC.clRed);end.");
+    error([&]{(void)abc::compile("uses GraphABC,GraphWPF;begin var p:=SetPixel;p(1,2,GraphABC.clRed);end.");},"E_TYPE");
+    error([&]{(void)abc::compile("uses GraphWPF,GraphABC;begin var p:=SetPixel;p(1,2,GraphWPF.Colors.Red);end.");},"E_TYPE");
+    for(const auto body:{"SetPixel(1,2,clRed)","GetPixel(1,2)","ScreenWidth"})
+        error([&]{std::istringstream input;std::ostringstream output;abc::execute(abc::compile("uses GraphABC;begin "+std::string(body)+";end."),input,output);},"E_GRAPHICS");
+    for(const auto body:{"GetPixel(-1,0)","GetPixel(800,0)","GetPixel(0,600)"})
+        error([&]{std::istringstream input;std::ostringstream output;abc::execute(abc::compile("uses GraphABC;begin "+std::string(body)+";end."),input,output,options);},"E_BOUNDS");
+    auto invalid=options;invalid.graph_screen_size=[](auto){return abc::GraphImageSize{0,600};};
+    error([&]{std::istringstream input;std::ostringstream output;abc::execute(program,input,output,invalid);},"E_LIMIT");
+    for(const auto body:{"SaveWindow('')","SaveWindow(nil)","SaveWindow('a'+#0+'b')"})
+        error([&]{std::istringstream input;std::ostringstream output;abc::execute(abc::compile("uses GraphABC;begin "+std::string(body)+";end."),input,output,options);},"E_ARGUMENT");
+    {std::istringstream input;std::ostringstream output;
+        check(abc::execute(abc::compile("uses GraphABC;begin Write('before');CloseWindow;Write('after');end."),input,output)==-1 && output.str()=="before","CloseWindow must stop only this execution with source exit code");}
+    {std::istringstream input;std::ostringstream output;const auto shadowed=abc::compile("uses GraphABC;procedure SetPixel(x,y:integer;c:Color);begin Writeln('user');end;begin SetPixel(1,2,clRed);end.");
+        check(abc::execute(shadowed,input,output)==0 && output.str()=="user\n","User graphics names must retain priority");}
+    if(failures)return 1;std::cout<<"GraphABC typed commands, screen/view state, one pixel query, clipping, reuse and diagnostics passed\n";return 0;
+}

@@ -3,6 +3,7 @@
 #include "hir.hpp"
 #include "drawing_color.hpp"
 #include "drawing_color_binding.hpp"
+#include "graphabc_binding.hpp"
 #include "generators.hpp"
 #include "random_sequence.hpp"
 #include "directory_sequence.hpp"
@@ -3229,6 +3230,74 @@ private:
         for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);return id;
     }
 
+    std::size_t graphabc_fromargb_factory(unsigned arity,SourceLocation at){
+        const auto key="$fromargb"+std::to_string(arity);
+        if(const auto found=graphabc_color_routines_.find(key);found!=graphabc_color_routines_.end())return found->second;
+        const auto constructor=graphabc_color_routine("argb",at),first=module_.locals.size();
+        const auto id=add_drawing_color_factory(module_,*graphabc_color_type_,constructor,arity,at);
+        graphabc_color_routines_.emplace(key,id);
+        for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);return id;
+    }
+
+    NativeExpr bind_graphabc_graphics(const SyntaxExpr& source,Type expected){
+        if(!imported_units_.contains("graphabc"))return {};
+        const auto name=source.token.text;const auto at=source.token.location;
+        const bool global=(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::call) && !metrics_shadowed(source.token);
+        const bool qualified=(source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call) && source.left
+            && source.left->kind==SyntaxExprKind::name && source.left->token.text=="graphabc" && !metrics_shadowed(source.left->token);
+        if((!global && !qualified) || (name!="setpixel" && name!="putpixel" && name!="getpixel" && name!="clearwindow"
+            && name!="savewindow" && name!="windowwidth" && name!="windowheight" && name!="windowcaption"
+            && name!="screenwidth" && name!="screenheight" && name!="closewindow"))return {};
+        if(!source.type_arguments.empty())throw Error("E_TYPE",at,"GraphABC graphics routines are not generic","Графические процедуры GraphABC не являются обобщёнными");
+        const bool value=source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field;
+        const auto count=value && callable_type(expected) ? info(expected,at).parameters.size() : source.arguments.size();
+        const bool clear_color=name=="clearwindow" && count==1;
+        const auto key=name+(name=="clearwindow" ? std::to_string(clear_color) : "");std::size_t id;
+        if(const auto found=graphabc_graph_routines_.find(key);found!=graphabc_graph_routines_.end())id=found->second;
+        else{
+            const auto color=graphabc_color_type(at);std::size_t pack=0,unpack=0;
+            if(name=="setpixel" || name=="putpixel" || clear_color)pack=graphabc_color_routine("toargb",at);
+            if(name=="getpixel")unpack=graphabc_fromargb_factory(1,at);
+            const auto first=module_.locals.size();id=add_graphabc_routine(module_,color,name,clear_color,pack,unpack,at);
+            graphabc_graph_routines_.emplace(key,id);for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+        }
+        std::vector<NativeExpr> selected_arguments;
+        if(global && name=="setpixel" && imported_units_.contains("graphwpf")){
+            std::size_t wpf;
+            if(const auto found=graphabc_graph_routines_.find("$wpf_setpixel");found!=graphabc_graph_routines_.end())wpf=found->second;
+            else{
+                const auto color=graph_color_type(at);const auto first=module_.locals.size();
+                const auto pack=graph_helper(graph_color_packer_,color,add_graph_color_packer,at);
+                wpf=add_graphabc_routine(module_,color,"$wpf_setpixel",false,pack,0,at);
+                graphabc_graph_routines_.emplace("$wpf_setpixel",wpf);
+                for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+            }
+            if(value && callable_type(expected)){
+                if(callable_matches(info(expected,at),module_.routines[wpf].signature))id=wpf;
+            }else if(value){
+                if(!graphabc_preferred_)id=wpf;
+            }else{
+                std::vector<MethodOverload> candidates;
+                for(const auto candidate:{id,wpf}){
+                    std::vector<CallableParameter> parameters;
+                    for(const auto& p:module_.routines[candidate].signature.parameters)parameters.push_back({p.type,p.by_reference,p.variadic});
+                    candidates.push_back({candidate,std::move(parameters),3});
+                }
+                id=choose_method_overload(std::move(candidates),source,selected_arguments,true);
+            }
+        }
+        const auto signature=module_.routines[id].signature;
+        if(value && (!signature.parameters.empty() || callable_type(expected)))return graph_routine_value(id,at,expected);
+        if(source.arguments.size()!=signature.parameters.size())throw Error("E_TYPE",at,"Wrong GraphABC graphics signature","Неподходящая сигнатура графической процедуры GraphABC");
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=signature.result;result->location=at;result->local=id;
+        for(std::size_t n=0;n<source.arguments.size();++n){
+            const auto target=signature.parameters[n].type;auto argument=selected_arguments.empty() ? expression(*source.arguments[n],target) : std::move(selected_arguments[n]);
+            if(integer_type(target) && integer_type(argument->type) && !can_widen(argument->type,target))argument=subrange_integer_cast(std::move(argument),target);
+            else argument=convert(std::move(argument),target);result->arguments.push_back(std::move(argument));
+        }
+        return result;
+    }
+
     NativeExpr graphabc_named_color_value(const DrawingNamedColor& named,SourceLocation at){
         auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->location=at;
         result->type=graphabc_color_type(at);result->local=graphabc_color_routine("$named",at);
@@ -3267,14 +3336,7 @@ private:
                 const auto arity=source.kind==SyntaxExprKind::field
                     ? (callable_type(expected) ? info(expected,at).parameters.size() : 1U) : source.arguments.size();
                 if(arity<1 || arity>4)throw Error("E_TYPE",at,"Wrong Color.FromArgb signature","Неподходящая сигнатура Color.FromArgb");
-                const auto key="$fromargb"+std::to_string(arity);std::size_t id;
-                if(const auto found=graphabc_color_routines_.find(key);found!=graphabc_color_routines_.end())id=found->second;
-                else{
-                    const auto constructor=graphabc_color_routine("argb",at),first=module_.locals.size();
-                    id=add_drawing_color_factory(module_,*graphabc_color_type_,constructor,static_cast<unsigned>(arity),at);
-                    graphabc_color_routines_.emplace(key,id);
-                    for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
-                }
+                const auto id=graphabc_fromargb_factory(static_cast<unsigned>(arity),at);
                 if(source.kind==SyntaxExprKind::field)return graph_routine_value(id,at,expected);
                 const auto signature=module_.routines[id].signature;
                 auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=*graphabc_color_type_;
@@ -12613,6 +12675,7 @@ private:
     ABC_PASCAL_NOINLINE std::unique_ptr<hir::Expr> expression(const SyntaxExpr& source,Type expected=Type::invalid,unsigned parentheses_used=0) {
         // Binary trees recurse through a small frame instead of expression_impl.
         if(source.kind==SyntaxExprKind::binary && source.type_arguments.empty() && !initializer_array(expected))return bind_binary_expression(source);
+        if(auto graphics=bind_graphabc_graphics(source,expected))return graphics;
         if(auto color=bind_graphabc_color(source,expected))return color;
         if(auto graph=bind_graph_expression(source,expected))return graph;
         if(auto plot=bind_plot_expression(source))return plot;
@@ -17472,6 +17535,7 @@ private:
     std::optional<std::size_t> graphabc_money_green_;
     SourceLocation graphabc_money_green_location_{};
     std::map<std::string,std::size_t> graphabc_color_routines_;
+    std::map<std::string,std::size_t> graphabc_graph_routines_;
     std::optional<std::size_t> graph_random_point_,graph_random_points_;
     std::array<std::optional<Type>,2> graph_text_enums_{};
     std::array<std::optional<Type>,3> graph_spatial_types_{};

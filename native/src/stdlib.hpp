@@ -1,6 +1,7 @@
 #pragma once
 #include "abc/core.hpp"
 #include "graph_state.hpp"
+#include "graphabc_runtime.hpp"
 #include <span>
 
 namespace abc { class FileContext; class RandomContext; class ConsoleInput; class TimeContext; class ProgramEnvironment; class SocketContext; struct SchoolContext; struct Values; struct NumberFormatSettings; }
@@ -38,7 +39,7 @@ enum class Function {
     matrix_eigen_finite,matrix_eigen_argument,matrix_eigen_convergence,
     matrix_pca_argument,matrix_pca_iterations,
     matrix_solver_lengths,matrix_solver_not_spd,matrix_cholesky_square,matrix_solver_singular,matrix_solver_argument,
-    metrics_argument, string_replace, drawing_color
+    metrics_argument, string_replace, drawing_color, graph_abc
 };
 inline bool typed_utils_eval(Function function) {
     return function>=Function::eval_int && function<=Function::eval_string;
@@ -72,6 +73,7 @@ struct Context {
     SocketContext& sockets;
     std::function<std::pair<const Value&,std::int32_t>()> client_server_address;
     GraphState graph{};
+    GraphABCState graph_abc{};
 };
 // One catalog is shared by the type checker, bytecode verifier and VM.
 std::span<const Signature> signatures();

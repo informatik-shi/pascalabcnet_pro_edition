@@ -657,6 +657,8 @@ struct ExecutionOptions {
     std::function<void(const GraphCommand&,SourceLocation)> graph;
     std::function<GraphTextMetrics(const GraphCommand&,SourceLocation)> graph_text_metrics;
     std::function<GraphImageSize(std::u16string_view,SourceLocation)> graph_image_size;
+    std::function<GraphImageSize(SourceLocation)> graph_screen_size;
+    std::function<std::uint32_t(const GraphCommand&,SourceLocation)> graph_pixel;
 };
 
 // Returns the native program exit code; Halt stops this execution, not the host.

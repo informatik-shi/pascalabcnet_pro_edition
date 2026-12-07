@@ -543,6 +543,14 @@ std::span<const Signature> signatures() {
         add("$drawing_color_argb",{Type::byte,Type::byte,Type::byte,Type::byte},Type::integer,Function::drawing_color);
         add("$drawing_color_name",{Type::byte,Type::byte,Type::byte,Type::byte,Type::integer,Type::string},Type::string,Function::drawing_color);
         add("$drawing_color_channel",{Type::integer,Type::integer},Type::byte,Function::drawing_color);
+        for(const auto name:{"$graphabc_width","$graphabc_height","$graphabc_screen_width","$graphabc_screen_height"})
+            add(name,{},Type::integer,Function::graph_abc);
+        add("$graphabc_caption",{},Type::string,Function::graph_abc);
+        add("$graphabc_set_pixel",{Type::integer,Type::integer,Type::integer},Type::unit,Function::graph_abc);
+        add("$graphabc_get_pixel",{Type::integer,Type::integer},Type::integer,Function::graph_abc);
+        add("$graphabc_clear",{Type::integer},Type::unit,Function::graph_abc);
+        add("$graphabc_save",{Type::string},Type::unit,Function::graph_abc);
+        add("$graphabc_close",{},Type::unit,Function::graph_abc);
         return entries;
     }();
     return catalog;
@@ -848,6 +856,11 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
             return static_cast<std::uint8_t>(random.range(0,256,location));
         auto value=invoke_graph_command(signature.name,arguments,context.options,context.graph,location);
         if(signature.name=="$graph_close")throw ProgramTermination{0};
+        return value;
+    }
+    if(function==Function::graph_abc){
+        auto value=invoke_graphabc(signature.name,arguments,context.options,context.graph_abc,location);
+        if(signature.name=="$graphabc_close")throw ProgramTermination{-1};
         return value;
     }
     if(function==Function::show_message){

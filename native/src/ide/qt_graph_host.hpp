@@ -7,17 +7,22 @@
 #include <QImage>
 #include <QString>
 #include <vector>
+#include <memory>
 
 namespace abc {
 
 class QtGraphHost {
 public:
+    explicit QtGraphHost(GraphSurface surface=GraphSurface::wpf):surface_(surface){}
     void submit(const GraphCommand& command, SourceLocation location);
     GraphTextMetrics text_metrics(const GraphCommand& command,SourceLocation location);
     GraphImageSize image_size(std::u16string_view path,SourceLocation location);
+    GraphImageSize screen_size(SourceLocation location);
+    std::uint32_t pixel(const GraphCommand&,SourceLocation);
     void show();
 
 private:
+    QtGraphHost& abc_surface();
     void ensure_image(SourceLocation location);
     void resize(double width, double height, SourceLocation location);
     void save(std::u16string_view path, SourceLocation location);
@@ -43,6 +48,9 @@ private:
     bool closed_=false;
     bool turtle_visible_=false;
     double turtle_x_=0, turtle_y_=0, turtle_angle_=0;
+    GraphSurface surface_=GraphSurface::wpf;
+    std::unique_ptr<QtGraphHost> abc_;
+    int view_width_=640,view_height_=480;
 };
 
 } // namespace abc

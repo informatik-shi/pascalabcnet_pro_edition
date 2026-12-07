@@ -1,0 +1,10 @@
+{
+  "compiler_sha256": "6971DFEC8892A3D5651990FF4B826192282E08BA54ED07A73530EDB0E0572020",
+  "library_sha256": "73D5B80A887B96C3E2061E9DD100DB42CDD32A57B36F74E598777B353B4B7D9F",
+  "graphabc_source_sha256": "EA17969D2C8B1B4FAB4C422ED37C60349279572771E107BAF59E481F782C203C",
+  "output_capture": "UTF-8 StreamWriter, flushed per row; GraphABC.CloseWindow terminates source execution with -1",
+  "positive_rows": 12,
+  "scope": "SetPixel/PutPixel/GetPixel, ClearWindow overloads, SaveWindow, default view/caption, screen buffer, CloseWindow and exact saved graphics signatures; mixed unqualified SetPixel selects Drawing versus Media Color overloads",
+  "image_checks": "PNG even for jpg/no extension; source-over alpha, viewport crop, screen backing reads outside the view, clipped writes and viewport-only clear; independent GraphABC/GraphWPF images",
+  "limitations": "Lazy native initialization and post-execution window display; no complete events, live animation, redirected IO or WinForms lifecycle. Native invalid save-path diagnostics are not an exact System.Drawing exception profile. Screen buffer has a 64M pixel/16384 side resource bound."
+}
