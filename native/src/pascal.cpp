@@ -1,6 +1,7 @@
 #include "mixed_array_concat.hpp"
 #include "object_payload.hpp"
 #include "hir.hpp"
+#include "drawing_color.hpp"
 #include "generators.hpp"
 #include "random_sequence.hpp"
 #include "directory_sequence.hpp"
@@ -3173,9 +3174,10 @@ private:
         std::vector<std::pair<Type,std::string>> parameters;Type result=color;
         if(reader){parameters.push_back({color,"color"});
             result=property ? member=="name" ? Type::string : member.starts_with("is") ? Type::boolean : Type::byte : Type::integer;
-        }else if(name=="rgb" || name=="argb"){
-            if(name=="argb")parameters.push_back({Type::byte,"a"});
+        }else if(name=="rgb" || name=="argb" || name=="$named"){
+            if(name!="rgb")parameters.push_back({Type::byte,"a"});
             for(const auto channel:{"r","g","b"})parameters.push_back({Type::byte,channel});
+            if(name=="$named"){parameters.push_back({Type::integer,"flags"});parameters.push_back({Type::string,"name"});}
         }else if(name!="clrandom")parameters.push_back({Type::byte,"intensity"});
         if(module_.routines.size()>=256 || module_.locals.size()+parameters.size()+3>4096)
             throw Error("E_LIMIT",at,"GraphABC color helper limit exceeded","Превышен лимит помощников цвета GraphABC");
@@ -3202,7 +3204,7 @@ private:
             const auto target=b.local(routine,color,"$color");
             for(unsigned channel=0;channel<4;++channel){
                 NativeExpr value=b.literal(Type::byte,std::uint8_t(channel ? 0 : 255));
-                if(name=="argb" || (name=="rgb" && channel))value=b.read(routine.signature.parameters[name=="argb" ? channel : channel-1].local);
+                if(name=="argb" || name=="$named" || (name=="rgb" && channel))value=b.read(routine.signature.parameters[name=="rgb" ? channel-1 : channel].local);
                 else if(name=="clrandom" && channel){
                     std::vector<NativeExpr> args;args.push_back(b.integer(255));
                     value=subrange_integer_cast(b.builtin("random",std::move(args)),Type::byte);
@@ -3210,7 +3212,8 @@ private:
                     value=b.read(routine.signature.parameters[0].local);
                 routine.body.statements.push_back(b.assign(field(target,channel),std::move(value)));
             }
-            routine.body.statements.push_back(b.assign(field(target,4),b.integer(2)));
+            routine.body.statements.push_back(b.assign(field(target,4),name=="$named" ? b.read(routine.signature.parameters[4].local) : b.integer(2)));
+            if(name=="$named")routine.body.statements.push_back(b.assign(field(target,5),b.read(routine.signature.parameters[5].local)));
             routine.body.statements.push_back(b.returned(b.read(target)));
         }
         const auto id=b.add(std::move(routine));graphabc_color_routines_.emplace(name,id);
@@ -3224,6 +3227,20 @@ private:
             && source.left->kind==SyntaxExprKind::name && source.left->token.text=="graphabc" && !metrics_shadowed(source.left->token);
         const bool global=(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::call) && !metrics_shadowed(source.token);
         if(!qualified && !global)return {};
+        if(const auto named=drawing_named_color(name)){
+            if((source.kind!=SyntaxExprKind::name && source.kind!=SyntaxExprKind::field) || !source.type_arguments.empty())
+                throw Error("E_TYPE",at,"A GraphABC color constant is not callable","Константа цвета GraphABC не является подпрограммой");
+            auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->location=at;
+            result->type=graphabc_color_type(at);result->local=graphabc_color_routine("$named",at);
+            for(const auto shift:{24,16,8,0})result->arguments.push_back(graph_literal(Type::byte,std::uint8_t(named->argb>>shift),at));
+            result->arguments.push_back(graph_literal(Type::integer,std::int32_t{1},at));
+            result->arguments.push_back(graph_literal(Type::string,std::u16string(named->name),at));return result;
+        }
+        if(name=="defaultwindowwidth" || name=="defaultwindowheight"){
+            if((source.kind!=SyntaxExprKind::name && source.kind!=SyntaxExprKind::field) || !source.type_arguments.empty())
+                throw Error("E_TYPE",at,"A GraphABC dimension constant is not callable","Константа размера GraphABC не является подпрограммой");
+            return graph_literal(Type::integer,std::int32_t(name=="defaultwindowwidth" ? 640 : 480),at);
+        }
         if(name!="rgb" && name!="argb" && name!="redcolor" && name!="greencolor" && name!="bluecolor" && name!="clrandom"
             && name!="getalpha" && name!="getred" && name!="getgreen" && name!="getblue"){
             static constexpr std::string_view exported[]{
@@ -16382,6 +16399,12 @@ private:
         for(auto& item:node.arguments)promote_constant_temporaries(*item);
     }
     bool constant_initializer(const hir::Expr& node) const {
+        if(graphabc_color_type_ && node.type==*graphabc_color_type_){
+            if(node.kind==hir::ExprKind::local)return constant_locals_.contains(node.local);
+            const auto named=graphabc_color_routines_.find("$named");
+            if(node.kind==hir::ExprKind::user_call && named!=graphabc_color_routines_.end() && node.local==named->second)
+                return std::all_of(node.arguments.begin(),node.arguments.end(),[&](const auto& item){return constant_initializer(*item);});
+        }
         if(node.kind==hir::ExprKind::empty_call && (static_cast<EmptyMethod>(node.local)==EmptyMethod::singleton || static_cast<EmptyMethod>(node.local)==EmptyMethod::convert))return std::all_of(node.arguments.begin(),node.arguments.end(),[&](const auto& x){return constant_initializer(*x);});
         if(node.kind==hir::ExprKind::new_set_call){
             if(node.operation=="$set_literal")return std::all_of(node.arguments.begin(),node.arguments.end(),[&](const auto& array){return array->kind==hir::ExprKind::array_literal && std::all_of(array->arguments.begin(),array->arguments.end(),[&](const auto& x){return constant_initializer(*x);});});
@@ -16803,7 +16826,8 @@ private:
             auto initial=constant_expression(*source.expression,annotation);
             const auto type=source.annotation ? annotation : initial->type;
             const bool array=initializer_array(type);
-            if ((compound(type) && !enumeration(type) && info(type,name.location).kind!=CompoundKind::new_set&&!array) || type==Type::text_file || type==Type::nil || type==Type::unit)
+            if ((compound(type) && !enumeration(type) && info(type,name.location).kind!=CompoundKind::new_set&&!array
+                && !(graphabc_color_type_ && type==*graphabc_color_type_)) || type==Type::text_file || type==Type::nil || type==Type::unit)
                 throw Error("E_UNSUPPORTED",name.location,"Only scalar const declarations are ported");
             if (const auto* range=source.annotation?subrange_shape(*source.annotation):nullptr) {
                 const auto value=hir::constant_value(*initial,module_.types,module_.fixed_arrays);

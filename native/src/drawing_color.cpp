@@ -5,6 +5,10 @@
 
 namespace abc {
 namespace {
+struct PaletteEntry {std::string_view key;std::uint32_t argb;std::u16string_view name;};
+constexpr PaletteEntry palette[]{
+#include "drawing_palette.inc"
+};
 std::uint32_t packed(std::span<const Value> fields){
     std::uint32_t result=0;
     for(unsigned n=0;n<4;++n)result=(result<<8U)|std::get<std::uint8_t>(fields[n]);
@@ -14,6 +18,10 @@ std::u16string decimal(unsigned value){
     char text[12];const auto end=std::to_chars(text,text+sizeof text,value).ptr;
     return std::u16string(text,end);
 }
+}
+std::optional<DrawingNamedColor> drawing_named_color(std::string_view name){
+    for(const auto& item:palette)if(item.key==name)return DrawingNamedColor{item.argb,item.name};
+    return {};
 }
 std::uint32_t drawing_color_argb(const Aggregate& value){
     std::uint32_t result=0;

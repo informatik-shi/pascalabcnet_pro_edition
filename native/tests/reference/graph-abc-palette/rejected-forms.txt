@@ -1,0 +1,12 @@
+constant_write.pas.log
+Compile errors:
+[1,39] constant_write.pas: Cannot assign to constant object
+palette_call.pas.log
+Compile errors:
+[1,28] palette_call.pas: Procedure or function name expected
+palette_write.pas.log
+Compile errors:
+[1,21] palette_write.pas: Cannot assign to constant object
+wrong_type.pas.log
+Compile errors:
+[1,45] wrong_type.pas: Incompatible types: 'System.Drawing.Color' and 'integer'
