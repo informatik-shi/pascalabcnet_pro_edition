@@ -1,0 +1,4 @@
+Compile errors:
+[2,13] stage240-moneygreen-original.pas: Constant expression expected
+Compile errors:
+[1,21] stage240-moneygreen-call-rejected.pas: Procedure or function name expected

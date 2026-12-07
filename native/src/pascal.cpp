@@ -1793,6 +1793,14 @@ public:
         module_.body.statements.push_back(statement(source.statements.back()));
         for (auto& statement:module_.body.statements) constant_initializers_.push_back(std::move(statement));
         module_.body.statements=std::move(constant_initializers_);
+        if(graphabc_money_green_){
+            hir::Stmt initial;initial.kind=hir::StmtKind::assign;initial.local=*graphabc_money_green_;initial.location=graphabc_money_green_location_;
+            initial.expression=std::make_unique<hir::Expr>();initial.expression->kind=hir::ExprKind::user_call;
+            initial.expression->type=*graphabc_color_type_;initial.expression->location=initial.location;
+            initial.expression->local=graphabc_color_routine("rgb",initial.location);
+            for(const auto channel:{192,220,192})initial.expression->arguments.push_back(graph_literal(Type::byte,std::uint8_t(channel),initial.location));
+            module_.body.statements.insert(module_.body.statements.begin(),std::move(initial));
+        }
         if(imported_units_.contains("turtlewpf")){
             hir::Stmt init;
             init.kind=hir::StmtKind::call;
@@ -3227,6 +3235,19 @@ private:
             && source.left->kind==SyntaxExprKind::name && source.left->token.text=="graphabc" && !metrics_shadowed(source.left->token);
         const bool global=(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::call) && !metrics_shadowed(source.token);
         if(!qualified && !global)return {};
+        if(name=="clmoneygreen"){
+            if((source.kind!=SyntaxExprKind::name && source.kind!=SyntaxExprKind::field) || !source.type_arguments.empty())
+                throw Error("E_TYPE",at,"A GraphABC color variable is not callable","Переменная цвета GraphABC не является подпрограммой");
+            const auto color=graphabc_color_type(at);
+            if(!graphabc_money_green_){
+                if(module_.locals.size()>=4096)throw Error("E_LIMIT",at,"Local limit exceeded","Превышен лимит переменных");
+                graphabc_money_green_=module_.locals.size();graphabc_money_green_location_=at;
+                module_.locals.push_back({"$graphabc.clmoneygreen",color,true});
+                (void)graphabc_color_routine("rgb",at);
+            }
+            auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::local;result->type=color;
+            result->location=at;result->local=*graphabc_money_green_;return result;
+        }
         if(const auto named=drawing_named_color(name)){
             if((source.kind!=SyntaxExprKind::name && source.kind!=SyntaxExprKind::field) || !source.type_arguments.empty())
                 throw Error("E_TYPE",at,"A GraphABC color constant is not callable","Константа цвета GraphABC не является подпрограммой");
@@ -17346,6 +17367,8 @@ private:
     bool graph_vector_preferred_=false;
     bool graphabc_preferred_=false;
     std::optional<Type> graphabc_color_type_;
+    std::optional<std::size_t> graphabc_money_green_;
+    SourceLocation graphabc_money_green_location_{};
     std::map<std::string,std::size_t> graphabc_color_routines_;
     std::optional<std::size_t> graph_random_point_,graph_random_points_;
     std::array<std::optional<Type>,2> graph_text_enums_{};

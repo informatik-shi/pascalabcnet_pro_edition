@@ -21,6 +21,13 @@ int main(){
     for(const auto body:{"clRed:=RGB(1,2,3)","clRed()","const saved=clRed;begin saved:=clBlue;end",
         "var c:integer:=GraphABC.clRed"})
         error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    error([&]{(void)abc::compile("uses GraphABC;const saved=clMoneyGreen;begin end.");},"E_TYPE");
+    error([&]{(void)abc::compile("uses GraphABC;begin clMoneyGreen();end.");},"E_TYPE");
+    const auto reused=abc::compile("uses GraphABC;function ReadColor:Color;begin Result:=clMoneyGreen;end;"
+        "begin Writeln(ReadColor);clMoneyGreen:=clRed;Writeln(ReadColor);end.");
+    for(unsigned n=0;n<2;++n){std::istringstream input;std::ostringstream output;
+        check(abc::execute(reused,input,output)==0 && output.str()=="Color [A=255, R=192, G=220, B=192]\nColor [Red]\n",
+            "GraphABC mutable color must be shared across calls and reset between executions");}
     const auto typed=abc::compile("uses GraphABC;begin var c:=RGB(1,2,3);var channel:=c.R;var extracted:=GetRed(c);Writeln(channel,'|',extracted);end.");
     const auto channel=std::find_if(typed.locals.begin(),typed.locals.end(),[](const auto& value){return value.name=="channel";});
     const auto extracted=std::find_if(typed.locals.begin(),typed.locals.end(),[](const auto& value){return value.name=="extracted";});
