@@ -1,0 +1,17 @@
+byte_function.pas.log
+Compile errors:
+[1,58] byte_function.pas: Incompatible types: 'System.Drawing.Color' and 'Func<byte,byte,byte,System.Drawing.Color>'
+five.pas.log
+Compile errors:
+[1,27] five.pas: No overloaded function FromArgb with same number of parameters
+nil_base.pas.log
+Compile errors:
+[1,38] nil_base.pas: Cannot convert nil-type to value type
+real.pas.log
+Compile errors:
+[1,36] real.pas: Incompatible types: 'real' and 'integer'
+zero.pas.log
+Compile errors:
+[1,27] zero.pas: No overloaded function FromArgb with same number of parameters
+Compile errors:
+[1,29] stage244-fromargb-const-probe.pas: Constant expression expected

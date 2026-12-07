@@ -54,6 +54,17 @@ std::uint32_t drawing_color_hash(const Aggregate& value){
     return state^drawing_color_argb(value);
 }
 Value drawing_color_info(std::span<const Value> args,SourceLocation at){
+    if(args.size()==2){
+        const auto value=std::get<std::int32_t>(args[0]),channel=std::get<std::int32_t>(args[1]);
+        if(channel<0 || channel>3)throw runtime_error(RuntimeError::invalid_bytecode,at);
+        if(value<0 || value>255){
+            constexpr std::string_view names[]{"alpha","red","green","blue"};
+            const auto name=std::string(names[channel]),text=std::to_string(value);
+            throw Error("E_ARGUMENT",at,"Value of '"+text+"' is not valid for '"+name+"'. '"+name+"' should be greater than or equal to 0 and less than or equal to 255.",
+                "Значение '"+text+"' недопустимо для '"+name+"'. '"+name+"' должно быть больше или равно 0 и меньше или равно 255.");
+        }
+        return static_cast<std::uint8_t>(value);
+    }
     if(args.size()!=4 && args.size()!=6)throw runtime_error(RuntimeError::invalid_bytecode,at);
     const auto value=packed(args);
     if(args.size()==4)return std::bit_cast<std::int32_t>(value);

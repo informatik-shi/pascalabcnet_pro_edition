@@ -2,6 +2,7 @@
 #include "object_payload.hpp"
 #include "hir.hpp"
 #include "drawing_color.hpp"
+#include "drawing_color_binding.hpp"
 #include "generators.hpp"
 #include "random_sequence.hpp"
 #include "directory_sequence.hpp"
@@ -3261,6 +3262,32 @@ private:
         if(source.left && (source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call)
             && graphabc_color_static_owner(*source.left,at)){
             const auto named=drawing_static_color(name);
+            if(name=="fromargb"){
+                if(!source.type_arguments.empty())throw Error("E_TYPE",at,"Color.FromArgb is not generic","Color.FromArgb не является обобщённым");
+                const auto arity=source.kind==SyntaxExprKind::field
+                    ? (callable_type(expected) ? info(expected,at).parameters.size() : 1U) : source.arguments.size();
+                if(arity<1 || arity>4)throw Error("E_TYPE",at,"Wrong Color.FromArgb signature","Неподходящая сигнатура Color.FromArgb");
+                const auto key="$fromargb"+std::to_string(arity);std::size_t id;
+                if(const auto found=graphabc_color_routines_.find(key);found!=graphabc_color_routines_.end())id=found->second;
+                else{
+                    const auto constructor=graphabc_color_routine("argb",at),first=module_.locals.size();
+                    id=add_drawing_color_factory(module_,*graphabc_color_type_,constructor,static_cast<unsigned>(arity),at);
+                    graphabc_color_routines_.emplace(key,id);
+                    for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+                }
+                if(source.kind==SyntaxExprKind::field)return graph_routine_value(id,at,expected);
+                const auto signature=module_.routines[id].signature;
+                auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=*graphabc_color_type_;
+                result->location=at;result->local=id;
+                for(std::size_t n=0;n<source.arguments.size();++n){
+                    const auto target=signature.parameters[n].type;auto value=expression(*source.arguments[n],target);
+                    if(target==Type::integer && integer_type(value->type) && !can_widen(value->type,target))
+                        value=subrange_integer_cast(std::move(value),target);
+                    else value=convert(std::move(value),target);
+                    result->arguments.push_back(std::move(value));
+                }
+                return result;
+            }
             if(name=="empty" || named){
                 if(source.kind!=SyntaxExprKind::field || !source.type_arguments.empty())
                     throw Error("E_TYPE",at,"A static Color value is not callable","Статическое значение Color не является подпрограммой");
@@ -10305,6 +10332,7 @@ private:
             if(linear_algebra_cast_owner(*base)!=Type::invalid)break;
             if(confusion_cast_owner(*base)!=Type::invalid)break;
             if(linear_algebra_static_owner(*base->left)!=Type::invalid)break;
+            if(imported_units_.contains("graphabc") && graphabc_color_static_owner(*base->left,base->token.location))break;
             if(metrics_receiver(*base->left))break;
             if(metrics_enum_owner(*base->left)!=Type::invalid || metrics_enum_owner(*base)!=Type::invalid || (!metrics_enum_group(base->token.text).empty() && metrics_namespace(*base->left)))break;
             if(base->token.text=="tickcount" && environment_tick_owner(*base->left))break;

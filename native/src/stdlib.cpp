@@ -542,6 +542,7 @@ std::span<const Signature> signatures() {
         add("$string_replace_target",{Type::string},Type::string,Function::string_replace);
         add("$drawing_color_argb",{Type::byte,Type::byte,Type::byte,Type::byte},Type::integer,Function::drawing_color);
         add("$drawing_color_name",{Type::byte,Type::byte,Type::byte,Type::byte,Type::integer,Type::string},Type::string,Function::drawing_color);
+        add("$drawing_color_channel",{Type::integer,Type::integer},Type::byte,Function::drawing_color);
         return entries;
     }();
     return catalog;

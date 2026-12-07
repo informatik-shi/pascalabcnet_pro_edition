@@ -38,6 +38,30 @@ int main(){
     for(const auto name:{"clAliceBlue","clAntiqueWhite","clAqua"})
         error([&]{(void)abc::compile("uses GraphABC;begin var c:="+std::string(name)+";end.");},"E_NAME");
     error([&]{(void)abc::compile("uses GraphABC,GraphWPF;begin var c:=Color.Red;end.");},"E_NAME");
+    struct ColorErrorCase {const char* expression;const char* english;const char* russian;};
+    const ColorErrorCase color_errors[]{
+#include "drawing_color_errors.inc"
+    };
+    for(const auto& item:color_errors){
+        const auto program=abc::compile("uses GraphABC;begin var c:="+std::string(item.expression)+";end.");
+        try{std::istringstream input;std::ostringstream output;abc::execute(program,input,output);check(false,"Expected Color.FromArgb range error");}
+        catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && std::string_view(failure.what())==item.english
+            && failure.russian==item.russian,"FromArgb bilingual message differs from original");}
+    }
+    for(const auto body:{"Color.FromArgb()","Color.FromArgb(1,2,3,4,5)","Color.FromArgb(1.0,2,3)","Color.FromArgb(1,nil)",
+        "var f:(byte,byte,byte)->Color:=Color.FromArgb"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    error([&]{(void)abc::compile("uses GraphABC;const c=Color.FromArgb(1,2,3);begin end.");},"E_TYPE");
+    const auto ordered=abc::compile("uses GraphABC;function Mark(i:integer):integer;begin Write(i);Result:=-1;end;"
+        "begin var c:=Color.FromArgb(Mark(0),Mark(1),Mark(2),Mark(3));end.");
+    {std::istringstream input;std::ostringstream output;
+        try{abc::execute(ordered,input,output);check(false,"Expected ordered FromArgb error");}
+        catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && output.str()=="0123"
+            && std::string_view(failure.what())==color_errors[3].english,"FromArgb validates before all arguments or in wrong channel order");}}
+    const auto saved_failure=abc::compile("uses GraphABC;\nvar create:(integer,integer,integer)->Color:=Color.FromArgb;\nbegin\n var c:=create(1,256,3);\nend.");
+    {std::istringstream input;std::ostringstream output;
+        try{abc::execute(saved_failure,input,output);check(false,"Expected saved FromArgb error");}
+        catch(const abc::Error& failure){check(failure.code=="E_ARGUMENT" && failure.location.line==4,"Saved FromArgb reports wrong invocation line");}}
     const auto hashing=abc::compile("uses GraphABC;begin for var i:=1 to 100 do Writeln(clRed.GetHashCode);end.");
     abc::ExecutionOptions hash_limit;hash_limit.instruction_limit=64;
     error([&]{std::istringstream input;std::ostringstream output;abc::execute(hashing,input,output,hash_limit);},"E_LIMIT");

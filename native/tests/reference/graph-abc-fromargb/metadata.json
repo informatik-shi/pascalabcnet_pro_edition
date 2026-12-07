@@ -1,0 +1,11 @@
+{
+  "compiler_sha256": "6971DFEC8892A3D5651990FF4B826192282E08BA54ED07A73530EDB0E0572020",
+  "library_sha256": "73D5B80A887B96C3E2061E9DD100DB42CDD32A57B36F74E598777B353B4B7D9F",
+  "graphabc_source_sha256": "EA17969D2C8B1B4FAB4C422ED37C60349279572771E107BAF59E481F782C203C",
+  "global_function_inventory": 148,
+  "output_capture": "UTF-8 StreamWriter captures source API values despite WinForms output redirection",
+  "scope": "All four Color.FromArgb overloads, known signatures, inferred packed factory, numeric narrowing, exact bilingual validation and saved-call locations",
+  "graphabc_positive_rows": 525,
+  "bilingual_error_rows": 18,
+  "limitations": "Remaining Color factories/methods, complete static/reflection metadata, Drawing.Point, rendering/window/event/IO lifecycle remain pending"
+}

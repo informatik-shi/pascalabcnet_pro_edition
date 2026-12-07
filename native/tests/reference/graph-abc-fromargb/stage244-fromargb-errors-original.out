@@ -1,0 +1,18 @@
+en-US|0|ArgumentException|Value of '-1' is not valid for 'red'. 'red' should be greater than or equal to 0 and less than or equal to 255.
+en-US|1|ArgumentException|Value of '-1' is not valid for 'green'. 'green' should be greater than or equal to 0 and less than or equal to 255.
+en-US|2|ArgumentException|Value of '-1' is not valid for 'blue'. 'blue' should be greater than or equal to 0 and less than or equal to 255.
+en-US|3|ArgumentException|Value of '-1' is not valid for 'alpha'. 'alpha' should be greater than or equal to 0 and less than or equal to 255.
+en-US|4|ArgumentException|Value of '256' is not valid for 'alpha'. 'alpha' should be greater than or equal to 0 and less than or equal to 255.
+en-US|5|ArgumentException|Value of '256' is not valid for 'red'. 'red' should be greater than or equal to 0 and less than or equal to 255.
+en-US|6|ArgumentException|Value of '256' is not valid for 'green'. 'green' should be greater than or equal to 0 and less than or equal to 255.
+en-US|7|ArgumentException|Value of '256' is not valid for 'blue'. 'blue' should be greater than or equal to 0 and less than or equal to 255.
+en-US|8|ArgumentException|Value of '-1' is not valid for 'red'. 'red' should be greater than or equal to 0 and less than or equal to 255.
+ru-RU|0|ArgumentException|Значение '-1' недопустимо для 'red'. 'red' должно быть больше или равно 0 и меньше или равно 255.
+ru-RU|1|ArgumentException|Значение '-1' недопустимо для 'green'. 'green' должно быть больше или равно 0 и меньше или равно 255.
+ru-RU|2|ArgumentException|Значение '-1' недопустимо для 'blue'. 'blue' должно быть больше или равно 0 и меньше или равно 255.
+ru-RU|3|ArgumentException|Значение '-1' недопустимо для 'alpha'. 'alpha' должно быть больше или равно 0 и меньше или равно 255.
+ru-RU|4|ArgumentException|Значение '256' недопустимо для 'alpha'. 'alpha' должно быть больше или равно 0 и меньше или равно 255.
+ru-RU|5|ArgumentException|Значение '256' недопустимо для 'red'. 'red' должно быть больше или равно 0 и меньше или равно 255.
+ru-RU|6|ArgumentException|Значение '256' недопустимо для 'green'. 'green' должно быть больше или равно 0 и меньше или равно 255.
+ru-RU|7|ArgumentException|Значение '256' недопустимо для 'blue'. 'blue' должно быть больше или равно 0 и меньше или равно 255.
+ru-RU|8|ArgumentException|Значение '-1' недопустимо для 'red'. 'red' должно быть больше или равно 0 и меньше или равно 255.
