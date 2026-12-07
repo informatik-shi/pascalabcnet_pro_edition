@@ -75,6 +75,14 @@ int main(){
     const auto extracted=std::find_if(typed.locals.begin(),typed.locals.end(),[](const auto& value){return value.name=="extracted";});
     check(channel!=typed.locals.end() && channel->type==abc::Type::byte,"Color.R must have a known Byte type");
     check(extracted!=typed.locals.end() && extracted->type==abc::Type::integer,"GetRed must have a known Integer type");
+    {const auto narrowed=abc::compile("uses GraphABC;var calls:=0;function Next:integer;begin calls+=1;Result:=256+calls;end;"
+        "begin var f:function(r,g,b:byte):Color:=RGB;var value:integer:=257;"
+        "Writeln(RGB(-1,256,257),'|',f(value,value,value));Writeln(RGB(Next(),Next(),Next()),'|',calls);end.");
+        std::istringstream input;std::ostringstream output;check(abc::execute(narrowed,input,output)==0
+            && output.str()=="Color [A=255, R=255, G=0, B=1]|Color [A=255, R=1, G=1, B=1]\nColor [A=255, R=1, G=2, B=3]|3\n",
+            "Integer color arguments must narrow once in source order without changing saved Byte signatures");}
+    for(const auto body:{"RGB(1.5,0,0)","RGB(Single(1.5),0,0)","RGB(BigInteger.Parse('1'),0,0)","RGB(true,0,0)","RGB('A',0,0)"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
     std::istringstream input;std::ostringstream output;check(abc::execute(typed,input,output)==0 && output.str()=="1|1\n","Typed color getters differ");
     abc::ExecutionOptions limited;limited.output_limit=1;error([&]{std::ostringstream sink;abc::execute(typed,input,sink,limited);},"E_LIMIT");
     abc::ExecutionOptions cancelled;cancelled.cancelled=[] {return true;};error([&]{std::ostringstream sink;abc::execute(typed,input,sink,cancelled);},"E_CANCELLED");

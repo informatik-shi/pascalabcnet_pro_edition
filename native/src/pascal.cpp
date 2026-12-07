@@ -3128,6 +3128,7 @@ private:
         for(std::size_t n=0;n<source.arguments.size();++n)result->arguments.push_back(convert(expression(*source.arguments[n],signature.parameters[n].type),signature.parameters[n].type));
         return result;
     }
+
     std::unique_ptr<hir::Expr> bind_linear_solver(const SyntaxExpr& source,Type expected){
         if(!imported_units_.contains("linearalgebraml") || !is_linear_solver_name(source.token.text))return {};
         const auto shadowed=[&](const Token& token){
@@ -3228,6 +3229,12 @@ private:
         }
         const auto id=b.add(std::move(routine));graphabc_color_routines_.emplace(name,id);
         for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);return id;
+    }
+
+    NativeExpr graph_color_channel_argument(const SyntaxExpr& source){
+        auto value=expression(source,Type::byte);
+        if(integer_type(value->type) && !can_widen(value->type,Type::byte))return subrange_integer_cast(std::move(value),Type::byte);
+        return convert(std::move(value),Type::byte);
     }
 
     std::size_t graphabc_fromargb_factory(unsigned arity,SourceLocation at){
@@ -3415,7 +3422,11 @@ private:
             && (!signature.parameters.empty() || callable_type(expected)))return graph_routine_value(id,at,expected);
         if(source.arguments.size()!=signature.parameters.size())throw Error("E_TYPE",at,"Wrong GraphABC color signature","Неподходящая сигнатура функции цвета GraphABC");
         auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->location=at;result->type=signature.result;result->local=id;
-        for(std::size_t n=0;n<source.arguments.size();++n)result->arguments.push_back(convert(expression(*source.arguments[n],signature.parameters[n].type),signature.parameters[n].type));
+        for(std::size_t n=0;n<source.arguments.size();++n){
+            const auto target=signature.parameters[n].type;
+            result->arguments.push_back(target==Type::byte ? graph_color_channel_argument(*source.arguments[n])
+                : convert(expression(*source.arguments[n],target),target));
+        }
         return result;
     }
 
@@ -4952,7 +4963,7 @@ private:
             std::vector<std::unique_ptr<hir::Expr>> channels;
             if(rgb)channels.push_back(graph_literal(Type::byte,std::uint8_t{255},location));
             for(const auto& argument:source.arguments)
-                channels.push_back(convert(expression(*argument,Type::byte),Type::byte));
+                channels.push_back(graph_color_channel_argument(*argument));
             return graph_color_call(std::move(channels),location);
         }
         const auto color_word=[&](const SyntaxExpr& input){

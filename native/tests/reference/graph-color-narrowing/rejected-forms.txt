@@ -1,0 +1,15 @@
+RGB(1.5,0,0)
+Compile errors:
+[1,36] rejected-0.pas: Incompatible types: 'real' and 'byte'
+RGB(Single(1.5),0,0)
+Compile errors:
+[1,43] rejected-1.pas: Incompatible types: 'single' and 'byte'
+RGB(BigInteger.Parse('1'),0,0)
+Compile errors:
+[1,47] rejected-2.pas: Incompatible types: 'System.Numerics.BigInteger' and 'byte'
+RGB(true,0,0)
+Compile errors:
+[1,36] rejected-3.pas: Incompatible types: 'boolean' and 'byte'
+RGB('A',0,0)
+Compile errors:
+[1,36] rejected-4.pas: Incompatible types: 'char' and 'byte'

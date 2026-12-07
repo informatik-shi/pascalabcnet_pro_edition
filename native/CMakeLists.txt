@@ -576,7 +576,7 @@ if(BUILD_TESTING)
         target_compile_options(abc_graphabc_tests PRIVATE /utf-8)
     endif()
     add_test(NAME graphabc_commands COMMAND abc_graphabc_tests)
-    foreach(profile graph-abc-color graph-abc-color-values graph-abc-color-order graph-abc-color-reverse graph-abc-color-matrix graph-abc-palette graph-abc-palette-values graph-abc-palette-scope graph-abc-moneygreen graph-abc-moneygreen-scope graph-abc-moneygreen-values graph-abc-color-hashes graph-abc-color-hash-values graph-abc-color-equals graph-abc-color-equals-order graph-abc-color-equals-scope graph-abc-static-colors graph-abc-static-color-values graph-abc-static-color-scope graph-abc-fromargb graph-abc-fromargb-values graph-abc-fromargb-matrix graph-abc-fromargb-scope)
+    foreach(profile graph-color-narrowing graph-color-narrowing-matrix graph-abc-color graph-abc-color-values graph-abc-color-order graph-abc-color-reverse graph-abc-color-matrix graph-abc-palette graph-abc-palette-values graph-abc-palette-scope graph-abc-moneygreen graph-abc-moneygreen-scope graph-abc-moneygreen-values graph-abc-color-hashes graph-abc-color-hash-values graph-abc-color-equals graph-abc-color-equals-order graph-abc-color-equals-scope graph-abc-static-colors graph-abc-static-color-values graph-abc-static-color-scope graph-abc-fromargb graph-abc-fromargb-values graph-abc-fromargb-matrix graph-abc-fromargb-scope)
         string(REPLACE "-" "_" test_name "${profile}")
         add_test(NAME ${test_name}_compatibility COMMAND ${CMAKE_COMMAND}
             "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"

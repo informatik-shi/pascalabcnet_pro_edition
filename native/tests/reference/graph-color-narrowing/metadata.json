@@ -1,0 +1,10 @@
+{
+  "compiler_sha256": "6971DFEC8892A3D5651990FF4B826192282E08BA54ED07A73530EDB0E0572020",
+  "graphabc_library_sha256": "73D5B80A887B96C3E2061E9DD100DB42CDD32A57B36F74E598777B353B4B7D9F",
+  "graphwpf_library_sha256": "5DDE9B36D729C8B9A8A6C9EA66193095716CB854492B2EB252CD0AAF057DB07E",
+  "graphwpf_source_sha256": "A0C98077575D25BAC0F66F4715BA2348D833A4DE5FC82D8EDA526EC3866028A7",
+  "positive_rows": 525,
+  "rejected_forms": 5,
+  "scope": "Integral low-eight-bit conversion in GraphABC RGB/ARGB/RedColor/GreenColor/BlueColor and GraphWPF RGB/ARGB; all eight integer types, negative/large constants, exact Byte saved signatures and argument evaluation once in source order",
+  "limitations": "No change to the checked Integer-channel Color.FromArgb overloads or to callable signatures. Real/Single/BigInteger/Boolean/Char arguments remain rejected. Complete graphics color APIs and module lifecycle remain pending."
+}

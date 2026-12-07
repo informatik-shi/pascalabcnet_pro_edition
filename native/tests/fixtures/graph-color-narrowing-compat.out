@@ -1,0 +1,13 @@
+-1|Color [A=255, R=255, G=255, B=255]|#FFFFFFFF
+0|Color [A=255, R=0, G=0, B=0]|#FF000000
+255|Color [A=255, R=255, G=255, B=255]|#FFFFFFFF
+256|Color [A=255, R=0, G=0, B=0]|#FF000000
+257|Color [A=255, R=1, G=1, B=1]|#FF010101
+-2147483648|Color [A=255, R=0, G=0, B=0]|#FF000000
+2147483647|Color [A=255, R=255, G=255, B=255]|#FFFFFFFF
+Color [A=255, R=255, G=0, B=1]|#FFFF0001
+Color [A=255, R=0, G=255, B=255]|#FF00FFFF
+Color [A=255, R=255, G=0, B=0]|Color [A=255, R=0, G=0, B=0]|Color [A=255, R=0, G=0, B=1]
+Color [A=255, R=128, G=0, B=255]
+Color [A=255, R=1, G=1, B=1]
+Color [A=255, R=1, G=2, B=3]|3
