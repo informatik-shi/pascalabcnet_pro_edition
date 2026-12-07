@@ -7,6 +7,7 @@
 #include "cell_references.hpp"
 #include "callable_identity.hpp"
 #include "binary_file.hpp"
+#include "drawing_color.hpp"
 #include <span>
 #include <functional>
 #include <algorithm>
@@ -123,7 +124,7 @@ struct Values {
             if (info.kind == CompoundKind::linked_list && constructed) aggregate->links = std::make_unique<LinkedLinks>();
             if (endpoint && constructed) aggregate->ends=std::make_unique<EndpointStorage>();
             if (info.kind == CompoundKind::record || (object && constructed))
-                for (const auto& field : info.fields) aggregate->items.push_back(cell(field.type, zero(field.type,false,generic || object || key_value_pair_type(info) || dictionary_enumerator_type(info) || collection_enumerator_type(info))));
+                for (const auto& field : info.fields) aggregate->items.push_back(cell(field.type, zero(field.type,false,generic || object || drawing_color_type(info) || key_value_pair_type(info) || dictionary_enumerator_type(info) || collection_enumerator_type(info))));
             if ((object || iterator || dictionary || endpoint || info.kind==CompoundKind::list || info.kind==CompoundKind::hash_set || info.kind==CompoundKind::sorted_set) && constructed && observe_object) observe_object(aggregate);
             return aggregate;
         }

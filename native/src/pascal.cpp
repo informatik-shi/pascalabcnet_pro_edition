@@ -3228,7 +3228,16 @@ private:
         for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);return id;
     }
 
+    NativeExpr graphabc_named_color_value(const DrawingNamedColor& named,SourceLocation at){
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->location=at;
+        result->type=graphabc_color_type(at);result->local=graphabc_color_routine("$named",at);
+        for(const auto shift:{24,16,8,0})result->arguments.push_back(graph_literal(Type::byte,std::uint8_t(named.argb>>shift),at));
+        result->arguments.push_back(graph_literal(Type::integer,std::int32_t{1},at));
+        result->arguments.push_back(graph_literal(Type::string,std::u16string(named.name),at));return result;
+    }
+
     bool graphabc_color_static_owner(const SyntaxExpr& target,SourceLocation at){
+        if(!target.type_arguments.empty())return false;
         if(target.kind==SyntaxExprKind::name && !lookup(target.token) && !routine_names_.contains(target.token.text)){
             for(auto owner=current_owner_;compound(owner);owner=class_parent(module_.types,owner))
                 if(declared_member(owner,target.token.text))return false;
@@ -3239,7 +3248,8 @@ private:
             }
         }
         if(target.kind==SyntaxExprKind::field && target.token.text=="color" && target.left
-            && target.left->kind==SyntaxExprKind::name && target.left->token.text=="graphabc" && !metrics_shadowed(target.left->token)){
+            && target.left->kind==SyntaxExprKind::name && target.left->type_arguments.empty()
+            && target.left->token.text=="graphabc" && !metrics_shadowed(target.left->token)){
             (void)graphabc_color_type(at);return true;
         }
         return false;
@@ -3248,16 +3258,26 @@ private:
     std::unique_ptr<hir::Expr> bind_graphabc_color(const SyntaxExpr& source,Type expected){
         if(!imported_units_.contains("graphabc"))return {};
         const auto name=source.token.text;const auto at=source.token.location;
-        if(name=="equals" && source.left && (source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call)
+        if(source.left && (source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call)
             && graphabc_color_static_owner(*source.left,at)){
-            if(!source.type_arguments.empty())throw Error("E_TYPE",at,"Color.Equals is not generic","Color.Equals не является обобщённым");
-            const auto id=object_static_equals_routine(at);
-            if(source.kind==SyntaxExprKind::field)return graph_routine_value(id,at,expected);
-            if(source.arguments.size()!=2)throw Error("E_TYPE",at,"Static Color.Equals requires two arguments","Статический Color.Equals требует два аргумента");
-            auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=Type::boolean;
-            result->location=at;result->local=id;const auto object=object_type(at);
-            for(const auto& argument:source.arguments)result->arguments.push_back(convert(expression(*argument,object),object));
-            return result;
+            const auto named=drawing_static_color(name);
+            if(name=="empty" || named){
+                if(source.kind!=SyntaxExprKind::field || !source.type_arguments.empty())
+                    throw Error("E_TYPE",at,"A static Color value is not callable","Статическое значение Color не является подпрограммой");
+                if(named)return graphabc_named_color_value(*named,at);
+                auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::default_value;
+                result->type=graphabc_color_type(at);result->location=at;result->operation="default";return result;
+            }
+            if(name=="equals"){
+                if(!source.type_arguments.empty())throw Error("E_TYPE",at,"Color.Equals is not generic","Color.Equals не является обобщённым");
+                const auto id=object_static_equals_routine(at);
+                if(source.kind==SyntaxExprKind::field)return graph_routine_value(id,at,expected);
+                if(source.arguments.size()!=2)throw Error("E_TYPE",at,"Static Color.Equals requires two arguments","Статический Color.Equals требует два аргумента");
+                auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=Type::boolean;
+                result->location=at;result->local=id;const auto object=object_type(at);
+                for(const auto& argument:source.arguments)result->arguments.push_back(convert(expression(*argument,object),object));
+                return result;
+            }
         }
         const bool qualified=(source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call) && source.left
             && source.left->kind==SyntaxExprKind::name && source.left->token.text=="graphabc" && !metrics_shadowed(source.left->token);
@@ -3279,11 +3299,7 @@ private:
         if(const auto named=drawing_named_color(name)){
             if((source.kind!=SyntaxExprKind::name && source.kind!=SyntaxExprKind::field) || !source.type_arguments.empty())
                 throw Error("E_TYPE",at,"A GraphABC color constant is not callable","Константа цвета GraphABC не является подпрограммой");
-            auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->location=at;
-            result->type=graphabc_color_type(at);result->local=graphabc_color_routine("$named",at);
-            for(const auto shift:{24,16,8,0})result->arguments.push_back(graph_literal(Type::byte,std::uint8_t(named->argb>>shift),at));
-            result->arguments.push_back(graph_literal(Type::integer,std::int32_t{1},at));
-            result->arguments.push_back(graph_literal(Type::string,std::u16string(named->name),at));return result;
+            return graphabc_named_color_value(*named,at);
         }
         if(name=="defaultwindowwidth" || name=="defaultwindowheight"){
             if((source.kind!=SyntaxExprKind::name && source.kind!=SyntaxExprKind::field) || !source.type_arguments.empty())
@@ -16478,6 +16494,7 @@ private:
     }
     bool constant_initializer(const hir::Expr& node) const {
         if(graphabc_color_type_ && node.type==*graphabc_color_type_){
+            if(node.kind==hir::ExprKind::default_value)return true;
             if(node.kind==hir::ExprKind::local)return constant_locals_.contains(node.local);
             const auto named=graphabc_color_routines_.find("$named");
             if(node.kind==hir::ExprKind::user_call && named!=graphabc_color_routines_.end() && node.local==named->second)

@@ -1,0 +1,24 @@
+empty_write.pas.log
+Compile errors:
+[1,27] empty_write.pas: A readonly field cannot be assigned to
+media_color_property.pas.log
+Compile errors:
+[1,43] media_color_property.pas: The type 'System.Windows.Media.Color' does not contain a definition for 'Red'
+missing_global_antique.pas.log
+Compile errors:
+[1,28] missing_global_antique.pas: Undefined name reference 'clAntiqueWhite'
+missing_global_aqua.pas.log
+Compile errors:
+[1,28] missing_global_aqua.pas: Undefined name reference 'clAqua'
+missing_global.pas.log
+Compile errors:
+[1,28] missing_global.pas: Undefined name reference 'clAliceBlue'
+property_call.pas.log
+Compile errors:
+[1,34] property_call.pas: Procedure or function name expected
+property_function.pas.log
+Compile errors:
+[1,44] property_function.pas: Incompatible types: 'System.Drawing.Color' and 'Func<System.Drawing.Color>'
+property_write.pas.log
+Compile errors:
+[1,21] property_write.pas: The property 'Red' can not write-accessor

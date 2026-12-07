@@ -33,6 +33,11 @@ int main(){
     for(const auto body:{"c.Equals()","c.Equals(c,c)","var f:Color->boolean:=c.Equals","Color.Equals(c)",
         "var f:(Color,Color)->boolean:=Color.Equals"})
         error([&]{(void)abc::compile("uses GraphABC;begin var c:=clRed;"+std::string(body)+";end.");},"E_TYPE");
+    for(const auto body:{"Color.Red:=clBlue","Color.Red()","Color.Empty:=clRed","var f:()->Color:=Color.Red"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    for(const auto name:{"clAliceBlue","clAntiqueWhite","clAqua"})
+        error([&]{(void)abc::compile("uses GraphABC;begin var c:="+std::string(name)+";end.");},"E_NAME");
+    error([&]{(void)abc::compile("uses GraphABC,GraphWPF;begin var c:=Color.Red;end.");},"E_NAME");
     const auto hashing=abc::compile("uses GraphABC;begin for var i:=1 to 100 do Writeln(clRed.GetHashCode);end.");
     abc::ExecutionOptions hash_limit;hash_limit.instruction_limit=64;
     error([&]{std::istringstream input;std::ostringstream output;abc::execute(hashing,input,output,hash_limit);},"E_LIMIT");

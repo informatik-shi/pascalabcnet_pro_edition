@@ -20,7 +20,20 @@ std::u16string decimal(unsigned value){
 }
 }
 std::optional<DrawingNamedColor> drawing_named_color(std::string_view name){
+    if(name.empty())return {};
     for(const auto& item:palette)if(item.key==name)return DrawingNamedColor{item.argb,item.name};
+    return {};
+}
+std::optional<DrawingNamedColor> drawing_static_color(std::string_view name){
+    for(const auto& item:palette){
+        if(item.name.size()!=name.size())continue;
+        bool matches=true;
+        for(std::size_t n=0;n<name.size();++n){
+            const auto c=item.name[n];const auto lower=c>=u'A' && c<=u'Z' ? c+32 : c;
+            if(lower!=static_cast<unsigned char>(name[n])){matches=false;break;}
+        }
+        if(matches)return DrawingNamedColor{item.argb,item.name};
+    }
     return {};
 }
 std::uint32_t drawing_color_argb(const Aggregate& value){

@@ -137,3 +137,6 @@
 { "clwhitesmoke", 0xFFF5F5F5U, u"WhiteSmoke", 165 },
 { "clyellow", 0xFFFFFF00U, u"Yellow", 166 },
 { "clyellowgreen", 0xFF9ACD32U, u"YellowGreen", 167 },
+{ "", 0xFFF0F8FFU, u"AliceBlue", 28 },
+{ "", 0xFFFAEBD7U, u"AntiqueWhite", 29 },
+{ "", 0xFF00FFFFU, u"Aqua", 30 },
