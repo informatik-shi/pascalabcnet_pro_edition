@@ -1,0 +1,9 @@
+Color [Black]|1|0|0|True
+Color [Fuchsia]|True|False
+Color [A=1, R=2, G=3, B=4]|False
+16777216
+-3
+0
+-2147483648|2147483647
+False
+True

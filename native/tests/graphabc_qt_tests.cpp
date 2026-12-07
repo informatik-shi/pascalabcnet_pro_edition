@@ -36,6 +36,8 @@ int main(int argc,char** argv){
     }else if(profile=="values"){
         const QImage image(directory.filePath("graphabc-saved.png"));
         if(image.size()!=QSize(640,480) || !pixel(image,10,11,Qt::red) || !pixel(image,0,0,Qt::black))return 1;
+    }else if(profile=="pen"){
+        // This profile checks independent pen positions without drawing an image.
     }else if(profile=="title"){
         const QImage image(directory.filePath("graphabc-title.png"));
         if(image.size()!=QSize(640,480) || !pixel(image,0,0,Qt::white))return 1;

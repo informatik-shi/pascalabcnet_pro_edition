@@ -552,6 +552,14 @@ std::span<const Signature> signatures() {
         add("$graphabc_save",{Type::string},Type::unit,Function::graph_abc);
         add("$graphabc_close",{},Type::unit,Function::graph_abc);
         add("$graphabc_set_caption",{Type::string},Type::unit,Function::graph_abc);
+        for(const auto name:{"$graphabc_pen_argb","$graphabc_pen_flags","$graphabc_pen_x","$graphabc_pen_y"})add(name,{},Type::integer,Function::graph_abc);
+        add("$graphabc_pen_name",{},Type::string,Function::graph_abc);
+        add("$graphabc_pen_width",{},Type::real,Function::graph_abc);
+        add("$graphabc_smoothing",{},Type::boolean,Function::graph_abc);
+        add("$graphabc_set_pen_color",{Type::integer,Type::integer,Type::string},Type::unit,Function::graph_abc);
+        add("$graphabc_set_pen_width",{Type::integer},Type::unit,Function::graph_abc);
+        add("$graphabc_set_smoothing",{Type::boolean},Type::unit,Function::graph_abc);
+        for(const auto name:{"$graphabc_move_to","$graphabc_move_rel"})add(name,{Type::integer,Type::integer},Type::unit,Function::graph_abc);
         return entries;
     }();
     return catalog;

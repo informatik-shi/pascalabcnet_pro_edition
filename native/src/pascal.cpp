@@ -3342,7 +3342,9 @@ private:
         if((!global && !qualified) || (name!="setpixel" && name!="putpixel" && name!="getpixel" && name!="clearwindow"
             && name!="savewindow" && name!="windowwidth" && name!="windowheight" && name!="windowcaption"
             && name!="screenwidth" && name!="screenheight" && name!="closewindow" && name!="windowtitle"
-            && name!="setwindowtitle" && name!="setwindowcaption"))return {};
+            && name!="setwindowtitle" && name!="setwindowcaption" && name!="pencolor" && name!="setpencolor"
+            && name!="penwidth" && name!="setpenwidth" && name!="penx" && name!="peny" && name!="moveto" && name!="moverel"
+            && name!="smoothingison" && name!="setsmoothing" && name!="setsmoothingon" && name!="setsmoothingoff"))return {};
         if(!source.type_arguments.empty())throw Error("E_TYPE",at,"GraphABC graphics routines are not generic","Графические процедуры GraphABC не являются обобщёнными");
         const bool value=source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field;
         const auto count=value && callable_type(expected) ? info(expected,at).parameters.size() : source.arguments.size();
@@ -3351,20 +3353,21 @@ private:
         if(const auto found=graphabc_graph_routines_.find(key);found!=graphabc_graph_routines_.end())id=found->second;
         else{
             const auto color=graphabc_color_type(at);std::size_t pack=0,unpack=0;
-            if(name=="setpixel" || name=="putpixel" || clear_color)pack=graphabc_color_routine("toargb",at);
-            if(name=="getpixel")unpack=graphabc_fromargb_factory(1,at);
+            if(name=="setpixel" || name=="putpixel" || name=="setpencolor" || clear_color)pack=graphabc_color_routine("toargb",at);
+            if(name=="getpixel" || name=="pencolor")unpack=graphabc_fromargb_factory(1,at);
             const auto first=module_.locals.size();id=add_graphabc_routine(module_,color,name,clear_color,pack,unpack,at);
             graphabc_graph_routines_.emplace(key,id);for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
         }
         std::vector<NativeExpr> selected_arguments;
-        if(global && name=="setpixel" && imported_units_.contains("graphwpf")){
+        if(global && (name=="setpixel" || name=="moveto" || name=="moverel") && imported_units_.contains("graphwpf")){
             std::size_t wpf;
-            if(const auto found=graphabc_graph_routines_.find("$wpf_setpixel");found!=graphabc_graph_routines_.end())wpf=found->second;
+            const auto wpf_key="$wpf_"+name;
+            if(const auto found=graphabc_graph_routines_.find(wpf_key);found!=graphabc_graph_routines_.end())wpf=found->second;
             else{
                 const auto color=graph_color_type(at);const auto first=module_.locals.size();
-                const auto pack=graph_helper(graph_color_packer_,color,add_graph_color_packer,at);
-                wpf=add_graphabc_routine(module_,color,"$wpf_setpixel",false,pack,0,at);
-                graphabc_graph_routines_.emplace("$wpf_setpixel",wpf);
+                const auto pack=name=="setpixel" ? graph_helper(graph_color_packer_,color,add_graph_color_packer,at) : 0;
+                wpf=add_graphabc_routine(module_,color,wpf_key,false,pack,0,at);
+                graphabc_graph_routines_.emplace(wpf_key,wpf);
                 for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
             }
             if(value && callable_type(expected)){
@@ -3376,7 +3379,7 @@ private:
                 for(const auto candidate:{id,wpf}){
                     std::vector<CallableParameter> parameters;
                     for(const auto& p:module_.routines[candidate].signature.parameters)parameters.push_back({p.type,p.by_reference,p.variadic});
-                    candidates.push_back({candidate,std::move(parameters),3});
+                    candidates.push_back({candidate,std::move(parameters),name=="setpixel" ? 3U : 2U});
                 }
                 id=choose_method_overload(std::move(candidates),source,selected_arguments,true);
             }

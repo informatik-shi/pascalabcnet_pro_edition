@@ -23,9 +23,31 @@ void initialize_graphabc(const ExecutionOptions& options,GraphABCState& state,So
 }
 }
 Value invoke_graphabc(std::string_view name,std::span<const Value> args,const ExecutionOptions& options,GraphABCState& state,SourceLocation at){
+    if((name=="$graphabc_pen_argb" || name=="$graphabc_pen_flags" || name=="$graphabc_pen_name") && state.pen_flags==0){
+        state.pen_flags=2;state.pen_name=NilString{};
+    }
     if(name=="$graphabc_width")return state.width;
     if(name=="$graphabc_height")return state.height;
     if(name=="$graphabc_caption")return state.caption;
+    if(name=="$graphabc_pen_argb")return std::bit_cast<std::int32_t>(state.pen_argb);
+    if(name=="$graphabc_pen_flags")return state.pen_flags;
+    if(name=="$graphabc_pen_name")return state.pen_name;
+    if(name=="$graphabc_pen_width")return static_cast<double>(state.pen_width);
+    if(name=="$graphabc_pen_x")return state.pen_x;
+    if(name=="$graphabc_pen_y")return state.pen_y;
+    if(name=="$graphabc_smoothing")return state.smoothing;
+    if(name=="$graphabc_set_pen_color"){
+        state.pen_argb=std::bit_cast<std::uint32_t>(std::get<std::int32_t>(args[0]));state.pen_flags=std::get<std::int32_t>(args[1]);state.pen_name=args[2];return std::int32_t{0};
+    }
+    if(name=="$graphabc_set_pen_width"){state.pen_width=static_cast<float>(std::get<std::int32_t>(args[0]));return std::int32_t{0};}
+    if(name=="$graphabc_set_smoothing"){state.smoothing=std::get<bool>(args[0]);return std::int32_t{0};}
+    if(name=="$graphabc_move_to" || name=="$graphabc_move_rel"){
+        const auto x=std::get<std::int32_t>(args[0]),y=std::get<std::int32_t>(args[1]);
+        if(name=="$graphabc_move_to"){state.pen_x=x;state.pen_y=y;}
+        else{state.pen_x=std::bit_cast<std::int32_t>(std::bit_cast<std::uint32_t>(state.pen_x)+std::bit_cast<std::uint32_t>(x));
+            state.pen_y=std::bit_cast<std::int32_t>(std::bit_cast<std::uint32_t>(state.pen_y)+std::bit_cast<std::uint32_t>(y));}
+        return std::int32_t{0};
+    }
     if(name=="$graphabc_close"){
         if(state.initialized && options.graph){GraphCommand close{GraphCommand::Kind::close};close.surface=GraphSurface::abc;options.graph(close,at);}
         return std::int32_t{0};

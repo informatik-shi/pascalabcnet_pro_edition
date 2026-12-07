@@ -1,0 +1,10 @@
+{
+  "compiler_sha256": "6971DFEC8892A3D5651990FF4B826192282E08BA54ED07A73530EDB0E0572020",
+  "library_sha256": "73D5B80A887B96C3E2061E9DD100DB42CDD32A57B36F74E598777B353B4B7D9F",
+  "positive_rows": 18,
+  "data_rows": 14,
+  "mixed_qt_rows": 4,
+  "scope": "Pen colors retain Drawing.Color state/name and GDI+ Empty refresh; Single width precision; Integer move/relative wrap; smoothing state; exact saved routines and mixed Integer GraphABC/Real GraphWPF movement overloads with independent positions",
+  "native_policy": "State-only routines work without a GUI; state resets for each execution. Existing native bilingual overflow diagnostics are used for out-of-range PenWidth reads.",
+  "limitations": "Drawing with this state, pen styles/caps and GraphABC.Pen object, full metadata/events and source lifecycle are pending."
+}

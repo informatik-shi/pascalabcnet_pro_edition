@@ -68,5 +68,15 @@ int main(){
     {std::istringstream input;std::ostringstream output;
         check(abc::execute(abc::compile("uses GraphABC;function WindowTitle:string:='user';begin Writeln(WindowTitle,'|',GraphABC.WindowTitle);end."),input,output)==0
             && output.str()=="user|GraphABC.NET\n","Local title reader must retain priority");}
+    {const auto state=abc::compile("uses GraphABC;begin Writeln(PenColor.ToString,'|',PenWidth,'|',PenX,'|',PenY,'|',SmoothingIsOn);"
+        "SetPenColor(clFuchsia);Writeln(PenColor=clFuchsia,'|',PenColor=clMagenta);SetPenColor(Color.Empty);Writeln(PenColor.IsEmpty,'|',PenColor=ARGB(0,0,0,0));"
+        "SetPenWidth(16777217);MoveTo(integer.MaxValue,integer.MinValue);MoveRel(1,-1);SetSmoothingOff;Writeln(PenWidth,'|',PenX,'|',PenY,'|',SmoothingIsOn);end.");
+        for(unsigned n=0;n<2;++n){std::istringstream input;std::ostringstream output;
+            check(abc::execute(state,input,output)==0 && output.str()=="Color [Black]|1|0|0|True\nTrue|False\nFalse|True\n16777216|-2147483648|2147483647|False\n",
+                "Pen color state, Single width, wrapped position or per-execution reset differs");}}
+    for(const auto body:{"SetPenColor(1)","SetPenWidth(1.5)","MoveTo(1.5,2)","SetSmoothing(1)","PenX(1)","var f:()->real:=PenWidth"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    error([&]{std::istringstream input;std::ostringstream output;abc::execute(abc::compile("uses GraphABC;begin SetPenWidth(integer.MaxValue);Writeln(PenWidth);end."),input,output);},"E_OVERFLOW");
+    (void)abc::compile("uses GraphWPF,GraphABC;begin var move:=MoveTo;move(1,2);end.");
     if(failures)return 1;std::cout<<"GraphABC typed commands, screen/view state, one pixel query, clipping, reuse and diagnostics passed\n";return 0;
 }

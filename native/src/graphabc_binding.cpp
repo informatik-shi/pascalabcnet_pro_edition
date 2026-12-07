@@ -14,6 +14,15 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,std::string name
     else if(name=="setwindowtitle" || name=="setwindowcaption")parameters.push_back({Type::string,"s"});
     else if(name=="windowcaption" || name=="windowtitle")result=Type::string;
     else if(name=="windowwidth" || name=="windowheight" || name=="screenwidth" || name=="screenheight")result=Type::integer;
+    else if(name=="pencolor")result=color;
+    else if(name=="setpencolor")parameters.push_back({color,"c"});
+    else if(name=="penwidth" || name=="penx" || name=="peny")result=Type::integer;
+    else if(name=="setpenwidth")parameters.push_back({Type::integer,"width"});
+    else if(name=="moveto" || name=="moverel")parameters={{Type::integer,"x"},{Type::integer,"y"}};
+    else if(name=="smoothingison")result=Type::boolean;
+    else if(name=="setsmoothing")parameters.push_back({Type::boolean,"value"});
+    else if(name=="setsmoothingon" || name=="setsmoothingoff"){}
+    else if(name=="$wpf_moveto" || name=="$wpf_moverel")parameters={{Type::real,"x"},{Type::real,"y"}};
     else if(name!="closewindow")throw Error("E_HIR",at,"Unknown native GraphABC routine","Неизвестная нативная процедура GraphABC");
     if(module.routines.size()>=256 || module.locals.size()+parameters.size()+1>4096)
         throw Error("E_LIMIT",at,"GraphABC helper limit exceeded","Превышен лимит помощников GraphABC");
@@ -39,6 +48,30 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,std::string name
         args.push_back(b.read(routine.signature.parameters[0].local));call=b.builtin("$graphabc_save",std::move(args));
     }else if(name=="setwindowtitle" || name=="setwindowcaption"){
         args.push_back(b.read(routine.signature.parameters[0].local));call=b.builtin("$graphabc_set_caption",std::move(args));
+    }else if(name=="pencolor"){
+        const auto output=routine.signature.result_local;
+        auto value=b.node(hir::ExprKind::user_call,color);value->local=unpack_color;value->arguments.push_back(b.builtin("$graphabc_pen_argb"));
+        routine.body.statements.push_back(b.assign(b.read(output),std::move(value)));
+        for(unsigned field=4;field<6;++field){auto target=b.node(hir::ExprKind::field,field==4 ? Type::integer : Type::string);target->left=b.read(output);target->local=field;
+            routine.body.statements.push_back(b.assign(std::move(target),b.builtin(field==4 ? "$graphabc_pen_flags" : "$graphabc_pen_name")));}
+        call=b.read(output);
+    }else if(name=="setpencolor"){
+        const auto self=routine.signature.parameters[0].local;args.push_back(packed(b.read(self)));
+        for(unsigned field=4;field<6;++field){auto value=b.node(hir::ExprKind::field,field==4 ? Type::integer : Type::string);value->left=b.read(self);value->local=field;args.push_back(std::move(value));}
+        call=b.builtin("$graphabc_set_pen_color",std::move(args));
+    }else if(name=="penwidth"){
+        args.push_back(b.builtin("$graphabc_pen_width"));call=b.builtin("round",std::move(args));
+    }else if(name=="penx" || name=="peny" || name=="smoothingison"){
+        call=b.builtin(name=="penx" ? "$graphabc_pen_x" : name=="peny" ? "$graphabc_pen_y" : "$graphabc_smoothing");
+    }else if(name=="setsmoothing" || name=="setsmoothingon" || name=="setsmoothingoff"){
+        args.push_back(name=="setsmoothing" ? b.read(routine.signature.parameters[0].local) : b.literal(Type::boolean,name=="setsmoothingon"));
+        call=b.builtin("$graphabc_set_smoothing",std::move(args));
+    }else if(name=="setpenwidth" || name=="moveto" || name=="moverel"){
+        for(const auto& parameter:routine.signature.parameters)args.push_back(b.read(parameter.local));
+        call=b.builtin(name=="setpenwidth" ? "$graphabc_set_pen_width" : name=="moveto" ? "$graphabc_move_to" : "$graphabc_move_rel",std::move(args));
+    }else if(name=="$wpf_moveto" || name=="$wpf_moverel"){
+        for(const auto& parameter:routine.signature.parameters)args.push_back(b.read(parameter.local));args.push_back(b.integer(name=="$wpf_moverel" ? 1 : 0));
+        call=b.builtin("$graph_pen_motion",std::move(args));
     }else{
         const auto builtin=name=="windowwidth" ? "$graphabc_width" : name=="windowheight" ? "$graphabc_height"
             : (name=="windowcaption" || name=="windowtitle") ? "$graphabc_caption" : name=="screenwidth" ? "$graphabc_screen_width"
