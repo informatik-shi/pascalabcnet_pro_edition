@@ -1,0 +1,12 @@
+Point.Empty:=Pnt(1,2);
+Compile errors:
+[1,27] rejected-0.pas: A readonly field cannot be assigned to
+Point.Empty();
+Compile errors:
+[1,27] rejected-1.pas: Procedure or function name expected
+Point.Equals(Pnt(1,2));
+Compile errors:
+[1,27] rejected-2.pas: An object reference is required for the nonstatic field, method, or property 'Equals'
+var f:(Point,Point)->boolean:=Point.Equals;
+Compile errors:
+[1,57] rejected-3.pas: Incompatible types: 'boolean' and 'Func<System.Drawing.Point,System.Drawing.Point,boolean>'

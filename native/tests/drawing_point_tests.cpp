@@ -26,6 +26,15 @@ int main(){
     error([&]{(void)abc::compile("uses GraphABC;function Pnt(x,y:integer):string:='user';begin var p:=Pnt(1,2);end.");},"E_TYPE");
     error([&]{(void)abc::compile("uses GraphABC;procedure Change(var n:integer);begin n+=1;end;begin var p:=Pnt(1,2);Change(p.X);end.");},"E_TYPE");
     (void)abc::compile("uses GraphWPF,GraphABC;begin var make:=Pnt;var p:GraphABC.Point:=make(1,2);end.");
+    {const auto statics=abc::compile("uses GraphABC;type Pixel=Point;const zero=Pixel.Empty;begin var p:=Point.Empty;p.X:=7;"
+        "var same:(object,object)->boolean:=Pixel.Equals;var standard:(object,object)->boolean:=object.Equals;"
+        "Writeln(zero.ToString,'|',Point.Empty.X,'|',p.X,'|',same.Equals(standard),'|',same(zero,new Point));end.");
+        std::istringstream input;std::ostringstream output;check(abc::execute(statics,input,output)==0
+            && output.str()=="{X=0,Y=0}|0|7|True|True\n","Point.Empty copies, constant aliases or inherited static Equals differ");}
+    for(const auto body:{"Point.Empty:=Pnt(1,2)","Point.Empty()","Point.Equals(Pnt(1,2))","var f:(Point,Point)->boolean:=Point.Equals"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    error([&]{(void)abc::compile("uses GraphABC;const zero=new Point;begin end.");},"E_TYPE");
+    error([&]{(void)abc::compile("uses GraphABC;const zero=new Point(1,2);begin end.");},"E_TYPE");
     {const auto metadata=abc::compile("uses GraphABC;begin var properties:=typeof(Point).GetProperties;"
         "var x:=typeof(Point).GetProperty('X');Writeln(properties.Length,'|',x.CanWrite,'|',x.PropertyType);end.");
         std::istringstream input;std::ostringstream output;check(abc::execute(metadata,input,output)==0 && output.str()=="3|True|System.Int32\n",

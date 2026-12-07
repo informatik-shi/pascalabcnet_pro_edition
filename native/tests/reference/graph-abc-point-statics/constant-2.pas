@@ -1,0 +1,1 @@
+uses GraphABC;const saved=default(Point);begin CloseWindow;end.

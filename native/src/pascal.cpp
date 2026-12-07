@@ -3209,7 +3209,7 @@ private:
             }
         }
         if(factory && value)return graph_routine_value(id,at,expected);
-        if(!factory && source.arguments.empty()){auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::default_value;result->type=point;result->location=at;return result;}
+        if(!factory && source.arguments.empty()){auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::default_value;result->type=point;result->location=at;result->operation="new";return result;}
         if(!factory && source.arguments.size()==1)id=drawing_point_binding_->packed_factory;
         const auto signature=module_.routines[id].signature;
         if(source.arguments.size()!=signature.parameters.size())throw Error("E_TYPE",at,"Wrong Drawing.Point constructor or Pnt signature","Неподходящая сигнатура конструктора Drawing.Point или Pnt");
@@ -3217,8 +3217,36 @@ private:
         for(std::size_t n=0;n<source.arguments.size();++n)result->arguments.push_back(convert_callable_argument(arguments.empty() ? expression(*source.arguments[n],signature.parameters[n].type) : std::move(arguments[n]),signature.parameters[n].type,true));
         return result;
     }
+    bool drawing_point_static_owner(const SyntaxExpr& target,SourceLocation at){
+        if(!target.type_arguments.empty())return false;
+        if(target.kind==SyntaxExprKind::name && !lookup(target.token) && !routine_names_.contains(target.token.text)){
+            for(auto owner=current_owner_;compound(owner);owner=class_parent(module_.types,owner))if(declared_member(owner,target.token.text))return false;
+            if(const auto alias=aliases_.find(target.token.text);alias!=aliases_.end())return graphabc_point_type_ && alias->second==*graphabc_point_type_;
+            if(target.token.text=="point" && (!imported_units_.contains("graphwpf") || graphabc_preferred_)){(void)graphabc_point_type(at);return true;}
+        }
+        if(target.kind==SyntaxExprKind::field && target.token.text=="point" && target.left && target.left->kind==SyntaxExprKind::name
+            && target.left->type_arguments.empty() && target.left->token.text=="graphabc" && !metrics_shadowed(target.left->token)){
+            (void)graphabc_point_type(at);return true;
+        }
+        return false;
+    }
     NativeExpr bind_drawing_point_factory(const SyntaxExpr& source,Type expected){
-        if(!imported_units_.contains("graphabc") || source.token.text!="pnt")return {};
+        if(!imported_units_.contains("graphabc"))return {};
+        const auto at=source.token.location;
+        if((source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call) && source.left
+            && (source.token.text=="empty" || source.token.text=="equals") && drawing_point_static_owner(*source.left,at)){
+            if(source.token.text=="empty"){
+                if(source.kind!=SyntaxExprKind::field || !source.type_arguments.empty())throw Error("E_TYPE",at,"Point.Empty is a read-only value","Point.Empty является значением только для чтения");
+                auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::default_value;result->type=graphabc_point_type(at);result->location=at;result->operation="default";return result;
+            }
+            if(!source.type_arguments.empty())throw Error("E_TYPE",at,"Point.Equals is not generic","Point.Equals не является обобщённым методом");
+            const auto id=object_static_equals_routine(at);
+            if(source.kind==SyntaxExprKind::field)return graph_routine_value(id,at,expected);
+            if(source.arguments.size()!=2)throw Error("E_TYPE",at,"Point.Equals requires two objects","Point.Equals требует два объекта");
+            auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=Type::boolean;result->location=at;result->local=id;
+            const auto object=object_type(at);for(const auto& argument:source.arguments)result->arguments.push_back(convert(expression(*argument,object),object));return result;
+        }
+        if(source.token.text!="pnt")return {};
         const bool global=(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::call) && !metrics_shadowed(source.token);
         const bool qualified=(source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call) && source.left
             && source.left->kind==SyntaxExprKind::name && source.left->token.text=="graphabc" && !metrics_shadowed(source.left->token);
@@ -10495,7 +10523,8 @@ private:
             if(linear_algebra_cast_owner(*base)!=Type::invalid)break;
             if(confusion_cast_owner(*base)!=Type::invalid)break;
             if(linear_algebra_static_owner(*base->left)!=Type::invalid)break;
-            if(imported_units_.contains("graphabc") && graphabc_color_static_owner(*base->left,base->token.location))break;
+            if(imported_units_.contains("graphabc") && (graphabc_color_static_owner(*base->left,base->token.location)
+                || drawing_point_static_owner(*base->left,base->token.location)))break;
             if(metrics_receiver(*base->left))break;
             if(metrics_enum_owner(*base->left)!=Type::invalid || metrics_enum_owner(*base)!=Type::invalid || (!metrics_enum_group(base->token.text).empty() && metrics_namespace(*base->left)))break;
             if(base->token.text=="tickcount" && environment_tick_owner(*base->left))break;
@@ -16690,6 +16719,10 @@ private:
         for(auto& item:node.arguments)promote_constant_temporaries(*item);
     }
     bool constant_initializer(const hir::Expr& node) const {
+        if(graphabc_point_type_ && node.type==*graphabc_point_type_){
+            if(node.kind==hir::ExprKind::default_value)return node.operation!="new";
+            if(node.kind==hir::ExprKind::local)return constant_locals_.contains(node.local);
+        }
         if(graphabc_color_type_ && node.type==*graphabc_color_type_){
             if(node.kind==hir::ExprKind::default_value)return true;
             if(node.kind==hir::ExprKind::local)return constant_locals_.contains(node.local);
@@ -17119,7 +17152,7 @@ private:
             const auto type=source.annotation ? annotation : initial->type;
             const bool array=initializer_array(type);
             if ((compound(type) && !enumeration(type) && info(type,name.location).kind!=CompoundKind::new_set&&!array
-                && !(graphabc_color_type_ && type==*graphabc_color_type_)) || type==Type::text_file || type==Type::nil || type==Type::unit)
+                && !(graphabc_color_type_ && type==*graphabc_color_type_) && !(graphabc_point_type_ && type==*graphabc_point_type_)) || type==Type::text_file || type==Type::nil || type==Type::unit)
                 throw Error("E_UNSUPPORTED",name.location,"Only scalar const declarations are ported");
             if (const auto* range=source.annotation?subrange_shape(*source.annotation):nullptr) {
                 const auto value=hir::constant_value(*initial,module_.types,module_.fixed_arrays);

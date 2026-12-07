@@ -1,0 +1,9 @@
+{
+  "compiler_sha256": "6971DFEC8892A3D5651990FF4B826192282E08BA54ED07A73530EDB0E0572020",
+  "library_sha256": "73D5B80A887B96C3E2061E9DD100DB42CDD32A57B36F74E598777B353B4B7D9F",
+  "positive_rows": 11,
+  "rejected_forms": 4,
+  "scope": "Point.Empty through qualified names, aliases and import order; constant copies, default(Point), boxing, mutable copies, local shadowing and inherited static Object.Equals with exact saved signatures and argument evaluation behavior",
+  "constant_evidence": "Point.Empty and default(Point) are accepted in constants; new Point and new Point(1,2) are rejected",
+  "limitations": "Static Empty field reflection, ReferenceEquals, Size/PointF and tuple conversions, geometry operators, remaining static methods and complete reflection/source interoperability remain pending"
+}

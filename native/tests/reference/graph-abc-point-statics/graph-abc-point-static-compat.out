@@ -1,0 +1,8 @@
+{X=0,Y=0}|{X=0,Y=0}|True
+True|0
+0|7
+True|True|False
+True|True
+True|{X=3,Y=4}|1
+False|{X=3,Y=4}|2
+True|0

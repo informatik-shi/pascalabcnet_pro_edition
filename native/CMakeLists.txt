@@ -577,7 +577,7 @@ if(BUILD_TESTING)
         target_compile_options(abc_drawing_point_tests PRIVATE /utf-8)
     endif()
     add_test(NAME drawing_point_types COMMAND abc_drawing_point_tests)
-    foreach(profile point point-scope point-storage point-matrix point-shadow)
+    foreach(profile point point-scope point-storage point-matrix point-shadow point-static point-static-scope)
         string(REPLACE "-" "_" test_name "${profile}")
         add_test(NAME graph_abc_${test_name}_compatibility COMMAND ${CMAKE_COMMAND}
             "-DABC_RUNNER=$<TARGET_FILE:abc>" "-DABC_FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
