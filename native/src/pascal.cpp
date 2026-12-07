@@ -3291,6 +3291,28 @@ private:
         if(!graphabc_color_type_ || receiver.left->type!=*graphabc_color_type_)return {};
         const auto name=source.token.text;const auto at=source.token.location;
         if(name=="tostring" && source.arguments.empty() && source.type_arguments.empty())return object_to_string_member(source,std::move(receiver.left),expected);
+        if(name=="gethashcode"){
+            if(!source.arguments.empty() || !source.type_arguments.empty())
+                throw Error("E_TYPE",at,"Color.GetHashCode takes no arguments","Color.GetHashCode не принимает аргументов");
+            const auto owner=*graphabc_color_type_;
+            if(!class_methods_.contains(owner) || !class_methods_.at(owner).contains(name)){
+                if(module_.routines.size()>=256 || module_.locals.size()+2>4096)
+                    throw Error("E_LIMIT",at,"Color hash helper limit exceeded","Превышен лимит помощников хэша цвета");
+                const auto first=module_.locals.size();
+                const auto comparer=comparison_type(CompoundKind::equality_comparer,owner);
+                const auto contract=comparison_type(CompoundKind::equality_comparer_interface,owner);
+                NativeClassBuilder b{module_,at,owner,Type::invalid,Type::invalid,0,0};b.prefix="graphabc.color";
+                auto routine=b.routine(name,Type::integer,{});routine.signature.parameters[0].by_reference=true;
+                auto policy=b.node(hir::ExprKind::comparer_create,comparer);
+                auto call=b.node(hir::ExprKind::interface_call,Type::integer);call->operation_type=contract;call->local=1;
+                call->left=convert(std::move(policy),contract);call->arguments.push_back(b.read(routine.signature.parameters[0].local));
+                routine.body.statements.push_back(b.returned(std::move(call)));
+                const auto id=b.add(std::move(routine));class_methods_[owner][name]=id;class_method_overloads_[owner][name].push_back(id);
+                for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+            }
+            auto result=std::make_unique<hir::Expr>();result->location=at;result->left=std::move(receiver.left);
+            return class_member(std::move(result),source,expected);
+        }
         const bool method=name=="toargb";
         const bool property=name=="a" || name=="r" || name=="g" || name=="b" || name=="name" || name=="isempty"
             || name=="isknowncolor" || name=="isnamedcolor" || name=="issystemcolor";

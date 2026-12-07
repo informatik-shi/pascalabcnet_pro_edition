@@ -5,7 +5,7 @@
 
 namespace abc {
 namespace {
-struct PaletteEntry {std::string_view key;std::uint32_t argb;std::u16string_view name;};
+struct PaletteEntry {std::string_view key;std::uint32_t argb;std::u16string_view name;std::uint16_t known;};
 constexpr PaletteEntry palette[]{
 #include "drawing_palette.inc"
 };
@@ -27,6 +27,18 @@ std::uint32_t drawing_color_argb(const Aggregate& value){
     std::uint32_t result=0;
     for(unsigned n=0;n<4;++n)result=(result<<8U)|std::get<std::uint8_t>(value.items[n]->value);
     return result;
+}
+std::uint32_t drawing_color_hash(const Aggregate& value){
+    const auto flags=static_cast<std::uint16_t>(std::get<std::int32_t>(value.items[4]->value));
+    const auto state=std::uint32_t(flags)|(std::uint32_t(flags)<<16U);
+    if(flags&1){
+        const auto& name=string_text(value.items[5]->value);
+        for(const auto& item:palette)if(item.name==name){
+            const auto known=std::uint32_t(item.known);return state^known^(known<<16U);
+        }
+        return state;
+    }
+    return state^drawing_color_argb(value);
 }
 Value drawing_color_info(std::span<const Value> args,SourceLocation at){
     if(args.size()!=4 && args.size()!=6)throw runtime_error(RuntimeError::invalid_bytecode,at);

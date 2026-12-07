@@ -7,7 +7,11 @@ int failures=0;
 void check(bool value,const char* message){if(!value){++failures;std::cerr<<message<<'\n';}}
 template<class F> void error(F action,std::string_view code){
     try{action();check(false,"Expected drawing color error");}
-    catch(const abc::Error& failure){check(failure.code==code && !failure.russian.empty(),"Wrong drawing color diagnostic");}
+    catch(const abc::Error& failure){
+        if(failure.code!=code || failure.russian.empty()){
+            ++failures;std::cerr<<"Expected "<<code<<", received "<<failure.code<<": "<<failure.what()<<'\n';
+        }
+    }
 }
 }
 int main(){
@@ -23,6 +27,12 @@ int main(){
         error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
     error([&]{(void)abc::compile("uses GraphABC;const saved=clMoneyGreen;begin end.");},"E_TYPE");
     error([&]{(void)abc::compile("uses GraphABC;begin clMoneyGreen();end.");},"E_TYPE");
+    for(const auto body:{"c.GetHashCode(1)","var f:integer->integer:=c.GetHashCode"})
+        error([&]{(void)abc::compile("uses GraphABC;begin var c:=clRed;"+std::string(body)+";end.");},"E_TYPE");
+    error([&]{(void)abc::compile("uses GraphABC;begin var c:=clRed;c.GetHashCode&<integer>();end.");},"E_UNSUPPORTED");
+    const auto hashing=abc::compile("uses GraphABC;begin for var i:=1 to 100 do Writeln(clRed.GetHashCode);end.");
+    abc::ExecutionOptions hash_limit;hash_limit.instruction_limit=64;
+    error([&]{std::istringstream input;std::ostringstream output;abc::execute(hashing,input,output,hash_limit);},"E_LIMIT");
     const auto reused=abc::compile("uses GraphABC;function ReadColor:Color;begin Result:=clMoneyGreen;end;"
         "begin Writeln(ReadColor);clMoneyGreen:=clRed;Writeln(ReadColor);end.");
     for(unsigned n=0;n<2;++n){std::istringstream input;std::ostringstream output;

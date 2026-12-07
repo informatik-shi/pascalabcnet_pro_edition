@@ -14,6 +14,7 @@ inline bool drawing_color_type(const TypeInfo& shape){
         && shape.fields[4].type==Type::integer && shape.fields[5].type==Type::string;
 }
 std::uint32_t drawing_color_argb(const Aggregate&);
+std::uint32_t drawing_color_hash(const Aggregate&);
 Value drawing_color_info(std::span<const Value>,SourceLocation);
 std::u16string drawing_color_text(const Aggregate&);
 std::u16string media_color_text(const Aggregate&);

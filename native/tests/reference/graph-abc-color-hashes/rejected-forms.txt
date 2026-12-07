@@ -1,0 +1,9 @@
+hash_count.pas.log
+Compile errors:
+[1,36] hash_count.pas: Wrong number of function parameters
+hash_function.pas.log
+Compile errors:
+[1,60] hash_function.pas: Incompatible types: 'integer' and 'Func<integer,integer>'
+hash_generic.pas.log
+Compile errors:
+[1,36] hash_generic.pas: Non-generic methods cannot be used with type arguments
