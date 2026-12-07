@@ -30,6 +30,9 @@ int main(){
     for(const auto body:{"c.GetHashCode(1)","var f:integer->integer:=c.GetHashCode"})
         error([&]{(void)abc::compile("uses GraphABC;begin var c:=clRed;"+std::string(body)+";end.");},"E_TYPE");
     error([&]{(void)abc::compile("uses GraphABC;begin var c:=clRed;c.GetHashCode&<integer>();end.");},"E_UNSUPPORTED");
+    for(const auto body:{"c.Equals()","c.Equals(c,c)","var f:Color->boolean:=c.Equals","Color.Equals(c)",
+        "var f:(Color,Color)->boolean:=Color.Equals"})
+        error([&]{(void)abc::compile("uses GraphABC;begin var c:=clRed;"+std::string(body)+";end.");},"E_TYPE");
     const auto hashing=abc::compile("uses GraphABC;begin for var i:=1 to 100 do Writeln(clRed.GetHashCode);end.");
     abc::ExecutionOptions hash_limit;hash_limit.instruction_limit=64;
     error([&]{std::istringstream input;std::ostringstream output;abc::execute(hashing,input,output,hash_limit);},"E_LIMIT");

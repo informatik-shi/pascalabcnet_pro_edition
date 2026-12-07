@@ -3228,9 +3228,37 @@ private:
         for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);return id;
     }
 
+    bool graphabc_color_static_owner(const SyntaxExpr& target,SourceLocation at){
+        if(target.kind==SyntaxExprKind::name && !lookup(target.token) && !routine_names_.contains(target.token.text)){
+            for(auto owner=current_owner_;compound(owner);owner=class_parent(module_.types,owner))
+                if(declared_member(owner,target.token.text))return false;
+            if(const auto alias=aliases_.find(target.token.text);alias!=aliases_.end())
+                return graphabc_color_type_ && alias->second==*graphabc_color_type_;
+            if(target.token.text=="color" && (!imported_units_.contains("graphwpf") || graphabc_preferred_)){
+                (void)graphabc_color_type(at);return true;
+            }
+        }
+        if(target.kind==SyntaxExprKind::field && target.token.text=="color" && target.left
+            && target.left->kind==SyntaxExprKind::name && target.left->token.text=="graphabc" && !metrics_shadowed(target.left->token)){
+            (void)graphabc_color_type(at);return true;
+        }
+        return false;
+    }
+
     std::unique_ptr<hir::Expr> bind_graphabc_color(const SyntaxExpr& source,Type expected){
         if(!imported_units_.contains("graphabc"))return {};
         const auto name=source.token.text;const auto at=source.token.location;
+        if(name=="equals" && source.left && (source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call)
+            && graphabc_color_static_owner(*source.left,at)){
+            if(!source.type_arguments.empty())throw Error("E_TYPE",at,"Color.Equals is not generic","Color.Equals не является обобщённым");
+            const auto id=object_static_equals_routine(at);
+            if(source.kind==SyntaxExprKind::field)return graph_routine_value(id,at,expected);
+            if(source.arguments.size()!=2)throw Error("E_TYPE",at,"Static Color.Equals requires two arguments","Статический Color.Equals требует два аргумента");
+            auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=Type::boolean;
+            result->location=at;result->local=id;const auto object=object_type(at);
+            for(const auto& argument:source.arguments)result->arguments.push_back(convert(expression(*argument,object),object));
+            return result;
+        }
         const bool qualified=(source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call) && source.left
             && source.left->kind==SyntaxExprKind::name && source.left->token.text=="graphabc" && !metrics_shadowed(source.left->token);
         const bool global=(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::call) && !metrics_shadowed(source.token);
@@ -3285,31 +3313,38 @@ private:
         return result;
     }
 
+    void prepare_graphabc_identity(const std::string& name,SourceLocation at){
+        const auto owner=*graphabc_color_type_;const bool hash=name=="gethashcode";
+        if(class_methods_.contains(owner) && class_methods_.at(owner).contains(name))return;
+        if(module_.routines.size()>=256 || module_.locals.size()+3>4096)
+            throw Error("E_LIMIT",at,"Color identity helper limit exceeded","Превышен лимит помощников сравнения цвета");
+        const auto first=module_.locals.size();const auto payload=hash ? owner : object_type(at);
+        const auto comparer=comparison_type(CompoundKind::equality_comparer,payload);
+        const auto contract=comparison_type(CompoundKind::equality_comparer_interface,payload);
+        NativeClassBuilder b{module_,at,owner,Type::invalid,Type::invalid,0,0};b.prefix="graphabc.color";
+        auto routine=b.routine(name,hash ? Type::integer : Type::boolean,
+            hash ? std::vector<std::pair<Type,std::string>>{} : std::vector<std::pair<Type,std::string>>{{payload,"other"}});
+        routine.signature.parameters[0].by_reference=true;
+        auto policy=b.node(hir::ExprKind::comparer_create,comparer);
+        auto call=b.node(hir::ExprKind::interface_call,routine.signature.result);call->operation_type=contract;call->local=hash ? 1 : 0;
+        call->left=convert(std::move(policy),contract);
+        for(const auto& parameter:routine.signature.parameters)call->arguments.push_back(convert(b.read(parameter.local),payload));
+        routine.body.statements.push_back(b.returned(std::move(call)));
+        const auto id=b.add(std::move(routine));class_methods_[owner][name]=id;class_method_overloads_[owner][name].push_back(id);
+        for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+    }
+
     std::unique_ptr<hir::Expr> graphabc_color_member(hir::Expr& receiver,const SyntaxExpr& source,Type expected){
         if(graph_color_type_ && receiver.left->type==*graph_color_type_ && source.token.text=="tostring"
             && source.arguments.empty() && source.type_arguments.empty())return object_to_string_member(source,std::move(receiver.left),expected);
         if(!graphabc_color_type_ || receiver.left->type!=*graphabc_color_type_)return {};
         const auto name=source.token.text;const auto at=source.token.location;
         if(name=="tostring" && source.arguments.empty() && source.type_arguments.empty())return object_to_string_member(source,std::move(receiver.left),expected);
-        if(name=="gethashcode"){
-            if(!source.arguments.empty() || !source.type_arguments.empty())
-                throw Error("E_TYPE",at,"Color.GetHashCode takes no arguments","Color.GetHashCode не принимает аргументов");
-            const auto owner=*graphabc_color_type_;
-            if(!class_methods_.contains(owner) || !class_methods_.at(owner).contains(name)){
-                if(module_.routines.size()>=256 || module_.locals.size()+2>4096)
-                    throw Error("E_LIMIT",at,"Color hash helper limit exceeded","Превышен лимит помощников хэша цвета");
-                const auto first=module_.locals.size();
-                const auto comparer=comparison_type(CompoundKind::equality_comparer,owner);
-                const auto contract=comparison_type(CompoundKind::equality_comparer_interface,owner);
-                NativeClassBuilder b{module_,at,owner,Type::invalid,Type::invalid,0,0};b.prefix="graphabc.color";
-                auto routine=b.routine(name,Type::integer,{});routine.signature.parameters[0].by_reference=true;
-                auto policy=b.node(hir::ExprKind::comparer_create,comparer);
-                auto call=b.node(hir::ExprKind::interface_call,Type::integer);call->operation_type=contract;call->local=1;
-                call->left=convert(std::move(policy),contract);call->arguments.push_back(b.read(routine.signature.parameters[0].local));
-                routine.body.statements.push_back(b.returned(std::move(call)));
-                const auto id=b.add(std::move(routine));class_methods_[owner][name]=id;class_method_overloads_[owner][name].push_back(id);
-                for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
-            }
+        if(name=="gethashcode" || name=="equals"){
+            if(!source.type_arguments.empty())throw Error("E_TYPE",at,"Color identity methods are not generic","Методы сравнения Color не являются обобщёнными");
+            if(name=="equals" && source.kind==SyntaxExprKind::field && !callable_type(expected))
+                expected=graph_inferred_callable(Type::boolean,{{object_type(at),false,false}},at);
+            prepare_graphabc_identity(name,at);
             auto result=std::make_unique<hir::Expr>();result->location=at;result->left=std::move(receiver.left);
             return class_member(std::move(result),source,expected);
         }

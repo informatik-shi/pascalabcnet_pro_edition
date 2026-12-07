@@ -1,0 +1,15 @@
+instance_two.pas.log
+Compile errors:
+[1,34] instance_two.pas: Static member 'Equals' cannot be accessed wia an instance reference
+instance_zero.pas.log
+Compile errors:
+[1,36] instance_zero.pas: No overloaded function Equals with same number of parameters
+static_one.pas.log
+Compile errors:
+[1,40] static_one.pas: An object reference is required for the nonstatic field, method, or property 'Equals'
+typed_instance.pas.log
+Compile errors:
+[1,58] typed_instance.pas: Incompatible types: 'boolean' and 'Func<System.Drawing.Color,boolean>'
+typed_static.pas.log
+Compile errors:
+[1,57] typed_static.pas: Incompatible types: 'boolean' and 'Func<System.Drawing.Color,System.Drawing.Color,boolean>'
