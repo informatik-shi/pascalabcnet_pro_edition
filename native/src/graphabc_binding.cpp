@@ -2,14 +2,14 @@
 #include "native_class_builder.hpp"
 
 namespace abc {
-std::size_t add_graphabc_routine(hir::Module& module,Type color,std::string name,bool clear_color,
+std::size_t add_graphabc_routine(hir::Module& module,Type color,std::string name,bool color_argument,
     std::size_t pack_color,std::size_t unpack_color,SourceLocation at){
     std::vector<std::pair<Type,std::string>> parameters;Type result=Type::unit;
     if(name=="setpixel" || name=="putpixel" || name=="getpixel" || name=="$wpf_setpixel"){
         const auto coordinate=name=="$wpf_setpixel" ? Type::real : Type::integer;
         parameters={{coordinate,"x"},{coordinate,"y"}};
         if(name=="getpixel")result=color;else parameters.push_back({color,"c"});
-    }else if(name=="clearwindow"){if(clear_color)parameters.push_back({color,"c"});}
+    }else if(name=="clearwindow"){if(color_argument)parameters.push_back({color,"c"});}
     else if(name=="savewindow")parameters.push_back({Type::string,"fname"});
     else if(name=="setwindowtitle" || name=="setwindowcaption")parameters.push_back({Type::string,"s"});
     else if(name=="windowcaption" || name=="windowtitle")result=Type::string;
@@ -19,6 +19,10 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,std::string name
     else if(name=="penwidth" || name=="penx" || name=="peny")result=Type::integer;
     else if(name=="setpenwidth")parameters.push_back({Type::integer,"width"});
     else if(name=="moveto" || name=="moverel")parameters={{Type::integer,"x"},{Type::integer,"y"}};
+    else if(name=="lineto" || name=="linerel"){
+        parameters={{Type::integer,"x"},{Type::integer,"y"}};
+        if(color_argument)parameters.push_back({color,"c"});
+    }
     else if(name=="smoothingison")result=Type::boolean;
     else if(name=="setsmoothing")parameters.push_back({Type::boolean,"value"});
     else if(name=="setsmoothingon" || name=="setsmoothingoff"){}
@@ -42,7 +46,7 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,std::string name
         for(const auto& parameter:routine.signature.parameters)args.push_back(b.read(parameter.local));
         call=b.node(hir::ExprKind::user_call,color);call->local=unpack_color;call->arguments.push_back(b.builtin("$graphabc_get_pixel",std::move(args)));
     }else if(name=="clearwindow"){
-        args.push_back(clear_color ? packed(b.read(routine.signature.parameters[0].local)) : b.integer(-1));
+        args.push_back(color_argument ? packed(b.read(routine.signature.parameters[0].local)) : b.integer(-1));
         call=b.builtin("$graphabc_clear",std::move(args));
     }else if(name=="savewindow"){
         args.push_back(b.read(routine.signature.parameters[0].local));call=b.builtin("$graphabc_save",std::move(args));
@@ -69,6 +73,12 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,std::string name
     }else if(name=="setpenwidth" || name=="moveto" || name=="moverel"){
         for(const auto& parameter:routine.signature.parameters)args.push_back(b.read(parameter.local));
         call=b.builtin(name=="setpenwidth" ? "$graphabc_set_pen_width" : name=="moveto" ? "$graphabc_move_to" : "$graphabc_move_rel",std::move(args));
+    }else if(name=="lineto" || name=="linerel"){
+        args.push_back(b.read(routine.signature.parameters[0].local));
+        args.push_back(b.read(routine.signature.parameters[1].local));
+        if(color_argument)args.push_back(packed(b.read(routine.signature.parameters[2].local)));
+        call=b.builtin(name=="lineto" ? (color_argument ? "$graphabc_line_to_color" : "$graphabc_line_to_pen")
+            : (color_argument ? "$graphabc_line_rel_color" : "$graphabc_line_rel_pen"),std::move(args));
     }else if(name=="$wpf_moveto" || name=="$wpf_moverel"){
         for(const auto& parameter:routine.signature.parameters)args.push_back(b.read(parameter.local));args.push_back(b.integer(name=="$wpf_moverel" ? 1 : 0));
         call=b.builtin("$graph_pen_motion",std::move(args));

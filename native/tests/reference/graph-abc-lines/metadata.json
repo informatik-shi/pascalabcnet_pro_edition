@@ -1,0 +1,14 @@
+{
+  "compiler_sha256": "B73CE38E98790B661DCC812D0114260F2C97AF9883279D244CB6CD3CC12C234B",
+  "graphabc_sha256": "EA17969D2C8B1B4FAB4C422ED37C60349279572771E107BAF59E481F782C203C",
+  "helper_sha256": "ED213D052A53B33ECDC36CD78EC2CB5F9198E121C145EC75F7C644513015A9EF",
+  "fixture": "native/tests/fixtures/graph-abc-lines-compat.pas",
+  "original_png_sha256": "DFE03D79992D9AF769423646A5C707ED4DD8EFB456AFC1179974AA22A2A8378E",
+  "original_pixels_argb": {
+    "15,10": "FFFF0000",
+    "20,15": "FF0000FF",
+    "25,15": "FFFFFFFF"
+  },
+  "scope": "LineTo and LineRel with current or explicit Color, pen width, smoothing, position update and saved typed routine",
+  "limitations": "Other Line overloads, pen styles, caps and complete pixel equivalence across graphics backends remain pending."
+}

@@ -79,6 +79,7 @@ struct GraphCommand {
     std::uint32_t stroke_argb=0xff000000, fill_argb=0xffffffff;
     double width=1;
     bool round_cap=false;
+    bool antialias=false;
     bool visible=false;
     bool scaled=false;
     double start_angle=0, sweep_angle=0;

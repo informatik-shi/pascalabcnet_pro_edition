@@ -38,6 +38,10 @@ int main(int argc,char** argv){
         if(image.size()!=QSize(640,480) || !pixel(image,10,11,Qt::red) || !pixel(image,0,0,Qt::black))return 1;
     }else if(profile=="pen"){
         // This profile checks independent pen positions without drawing an image.
+    }else if(profile=="lines"){
+        const QImage image(directory.filePath("graphabc-lines.png"));
+        if(!png(directory.filePath("graphabc-lines.png")) || image.size()!=QSize(640,480))return 1;
+        if(!pixel(image,15,10,Qt::red) || !pixel(image,20,15,Qt::blue) || !pixel(image,25,15,Qt::white))return 1;
     }else if(profile=="title"){
         const QImage image(directory.filePath("graphabc-title.png"));
         if(image.size()!=QSize(640,480) || !pixel(image,0,0,Qt::white))return 1;

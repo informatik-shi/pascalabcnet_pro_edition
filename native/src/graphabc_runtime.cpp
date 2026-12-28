@@ -61,6 +61,24 @@ Value invoke_graphabc(std::string_view name,std::span<const Value> args,const Ex
     }
     if(name=="$graphabc_screen_width")return state.screen_width;
     if(name=="$graphabc_screen_height")return state.screen_height;
+    if(name=="$graphabc_line_to_pen" || name=="$graphabc_line_to_color"
+        || name=="$graphabc_line_rel_pen" || name=="$graphabc_line_rel_color"){
+        const bool relative=name=="$graphabc_line_rel_pen" || name=="$graphabc_line_rel_color";
+        const bool explicit_color=name=="$graphabc_line_to_color" || name=="$graphabc_line_rel_color";
+        auto x=std::get<std::int32_t>(args[0]),y=std::get<std::int32_t>(args[1]);
+        if(relative){
+            x=std::bit_cast<std::int32_t>(std::bit_cast<std::uint32_t>(state.pen_x)+std::bit_cast<std::uint32_t>(x));
+            y=std::bit_cast<std::int32_t>(std::bit_cast<std::uint32_t>(state.pen_y)+std::bit_cast<std::uint32_t>(y));
+        }
+        GraphCommand line{GraphCommand::Kind::line};line.surface=GraphSurface::abc;
+        line.x=state.pen_x;line.y=state.pen_y;line.a=x;line.b=y;
+        line.stroke_argb=explicit_color ? std::bit_cast<std::uint32_t>(std::get<std::int32_t>(args[2])) : state.pen_argb;
+        line.argb=line.stroke_argb;line.width=explicit_color ? 1 : state.pen_width;
+        line.antialias=state.smoothing;
+        options.graph(line,at);
+        state.pen_x=x;state.pen_y=y;
+        return std::int32_t{0};
+    }
     GraphCommand command{GraphCommand::Kind::pixel_cells};command.surface=GraphSurface::abc;
     if(name=="$graphabc_set_pixel" || name=="$graphabc_get_pixel"){
         const auto x=std::get<std::int32_t>(args[0]),y=std::get<std::int32_t>(args[1]);

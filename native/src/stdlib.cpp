@@ -560,6 +560,8 @@ std::span<const Signature> signatures() {
         add("$graphabc_set_pen_width",{Type::integer},Type::unit,Function::graph_abc);
         add("$graphabc_set_smoothing",{Type::boolean},Type::unit,Function::graph_abc);
         for(const auto name:{"$graphabc_move_to","$graphabc_move_rel"})add(name,{Type::integer,Type::integer},Type::unit,Function::graph_abc);
+        for(const auto name:{"$graphabc_line_to_pen","$graphabc_line_rel_pen"})add(name,{Type::integer,Type::integer},Type::unit,Function::graph_abc);
+        for(const auto name:{"$graphabc_line_to_color","$graphabc_line_rel_color"})add(name,{Type::integer,Type::integer,Type::integer},Type::unit,Function::graph_abc);
         return entries;
     }();
     return catalog;

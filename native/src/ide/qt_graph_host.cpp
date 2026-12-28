@@ -345,11 +345,11 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
     if(command.kind==Kind::text_out)ensure_qt_application(location,"GraphWPF");
 
     QPainter painter(&image_);
-    painter.setRenderHint(QPainter::Antialiasing,surface_!=GraphSurface::abc);
+    painter.setRenderHint(QPainter::Antialiasing,surface_!=GraphSurface::abc || command.antialias);
     const auto [origin_x,origin_y,scale,mathematical]=coordinates_;
     painter.translate(origin_x,origin_y);
     painter.scale(scale,mathematical ? -scale : scale);
-    if(command.stroke && command.width>0) {
+    if(command.stroke && (command.width>0 || (surface_==GraphSurface::abc && command.width==0))) {
         QPen pen(QColor::fromRgba(command.stroke_argb),command.width);
         pen.setCapStyle(command.round_cap ? Qt::RoundCap : Qt::FlatCap);
         pen.setJoinStyle(Qt::RoundJoin);

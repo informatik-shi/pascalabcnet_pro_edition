@@ -78,5 +78,25 @@ int main(){
         error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
     error([&]{std::istringstream input;std::ostringstream output;abc::execute(abc::compile("uses GraphABC;begin SetPenWidth(integer.MaxValue);Writeln(PenWidth);end."),input,output);},"E_OVERFLOW");
     (void)abc::compile("uses GraphWPF,GraphABC;begin var move:=MoveTo;move(1,2);end.");
+    {std::vector<abc::GraphCommand> lines;auto line_options=options;
+        line_options.graph=[&](const abc::GraphCommand& command,auto){if(command.kind==abc::GraphCommand::Kind::line)lines.push_back(command);};
+        const auto drawing=abc::compile("uses GraphABC;begin MoveTo(1,2);SetPenColor(clRed);SetPenWidth(3);SetSmoothingOff;"
+            "LineTo(4,5);LineRel(2,-1,clBlue);var colored:procedure(x,y:integer;c:Color):=LineTo;colored(8,9,clGreen);"
+            "Writeln(PenX,'|',PenY,'|',PenColor.ToString,'|',PenWidth);end.");
+        for(unsigned n=0;n<2;++n){std::istringstream input;std::ostringstream output;
+            check(abc::execute(drawing,input,output,line_options)==0 && output.str()=="8|9|Color [Red]|3\n",
+                "GraphABC line motion, color override or execution reset differs");}
+        check(lines.size()==6,"GraphABC line count differs");
+        if(lines.size()==6)for(unsigned n=0;n<2;++n){const auto& first=lines[n*3];const auto& second=lines[n*3+1];const auto& third=lines[n*3+2];
+            check(first.surface==abc::GraphSurface::abc && first.x==1 && first.y==2 && first.a==4 && first.b==5
+                && first.stroke_argb==0xffff0000U && first.width==3 && !first.antialias,"LineTo did not use current pen");
+            check(second.x==4 && second.y==5 && second.a==6 && second.b==4 && second.stroke_argb==0xff0000ffU
+                && second.width==1 && !second.antialias,"Colored LineRel did not use independent one-pixel pen");
+            check(third.x==6 && third.y==4 && third.a==8 && third.b==9 && third.stroke_argb==0xff008000U
+                && third.width==1,"Saved colored LineTo did not draw from updated position");
+        }
+    }
+    for(const auto body:{"LineTo(1.5,2)","LineRel(1)","LineTo(1,2,3)","LineRel(1,2,clRed,clBlue)"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
     if(failures)return 1;std::cout<<"GraphABC typed commands, screen/view state, one pixel query, clipping, reuse and diagnostics passed\n";return 0;
 }
