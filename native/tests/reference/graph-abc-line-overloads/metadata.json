@@ -1,0 +1,16 @@
+{
+  "compiler_sha256": "B73CE38E98790B661DCC812D0114260F2C97AF9883279D244CB6CD3C12C234B",
+  "graphabc_sha256": "EA17969D2C8B1B4FAB4C422ED37C60349279572771E107BAF59E481F782C203C",
+  "helper_sha256": "ED213D052A53B33ECDC36CD78EC2CB5F9198E121C145EC75F7C644513015A9EF",
+  "fixture": "native/tests/fixtures/graph-abc-line-overloads-compat.pas",
+  "original_png_sha256": "7B733BB5AF31FBABCE7F075808ED4F371E2A32824AEDB3A6CD83BFA8F36F9D56",
+  "original_pixels_argb": {
+    "15,10": "FFFF0000",
+    "15,20": "FF0000FF",
+    "15,30": "FFFF0000",
+    "15,40": "FF008000",
+    "25,15": "FFFFFFFF"
+  },
+  "scope": "Line with four Integer coordinates or two Point values, current pen or explicit Color, without changing pen position",
+  "limitations": "Mixed global GraphWPF.Line name/color resolution, pen styles and caps, exact cross-backend raster equivalence and complete GraphABC remain pending."
+}

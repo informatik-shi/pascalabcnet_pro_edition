@@ -3344,19 +3344,22 @@ private:
             && name!="screenwidth" && name!="screenheight" && name!="closewindow" && name!="windowtitle"
             && name!="setwindowtitle" && name!="setwindowcaption" && name!="pencolor" && name!="setpencolor"
             && name!="penwidth" && name!="setpenwidth" && name!="penx" && name!="peny" && name!="moveto" && name!="moverel"
-            && name!="lineto" && name!="linerel"
+            && name!="lineto" && name!="linerel" && name!="line"
             && name!="smoothingison" && name!="setsmoothing" && name!="setsmoothingon" && name!="setsmoothingoff"))return {};
+        if(name=="line" && global && imported_units_.contains("graphwpf") && !graphabc_preferred_)return {};
         if(!source.type_arguments.empty())throw Error("E_TYPE",at,"GraphABC graphics routines are not generic","Графические процедуры GraphABC не являются обобщёнными");
         const bool value=source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field;
         const auto count=value && callable_type(expected) ? info(expected,at).parameters.size() : source.arguments.size();
-        const bool color_argument=(name=="clearwindow" && count==1) || ((name=="lineto" || name=="linerel") && count==3);
-        const auto key=name+((name=="clearwindow" || name=="lineto" || name=="linerel") ? std::to_string(color_argument) : "");std::size_t id;
+        const bool point_arguments=name=="line" && (count==2 || count==3);
+        const bool color_argument=(name=="clearwindow" && count==1) || ((name=="lineto" || name=="linerel" || name=="line") && (count==3 || count==5));
+        const auto key=name+((name=="clearwindow" || name=="lineto" || name=="linerel" || name=="line") ? std::to_string(count) : "");std::size_t id;
         if(const auto found=graphabc_graph_routines_.find(key);found!=graphabc_graph_routines_.end())id=found->second;
         else{
             const auto color=graphabc_color_type(at);std::size_t pack=0,unpack=0;
             if(name=="setpixel" || name=="putpixel" || name=="setpencolor" || color_argument)pack=graphabc_color_routine("toargb",at);
             if(name=="getpixel" || name=="pencolor")unpack=graphabc_fromargb_factory(1,at);
-            const auto first=module_.locals.size();id=add_graphabc_routine(module_,color,name,color_argument,pack,unpack,at);
+            const auto point=point_arguments ? graphabc_point_type(at) : Type::invalid;
+            const auto first=module_.locals.size();id=add_graphabc_routine(module_,color,point,name,color_argument,point_arguments,pack,unpack,at);
             graphabc_graph_routines_.emplace(key,id);for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
         }
         std::vector<NativeExpr> selected_arguments;
@@ -3367,7 +3370,7 @@ private:
             else{
                 const auto color=graph_color_type(at);const auto first=module_.locals.size();
                 const auto pack=name=="setpixel" ? graph_helper(graph_color_packer_,color,add_graph_color_packer,at) : 0;
-                wpf=add_graphabc_routine(module_,color,wpf_key,false,pack,0,at);
+                wpf=add_graphabc_routine(module_,color,Type::invalid,wpf_key,false,false,pack,0,at);
                 graphabc_graph_routines_.emplace(wpf_key,wpf);
                 for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
             }

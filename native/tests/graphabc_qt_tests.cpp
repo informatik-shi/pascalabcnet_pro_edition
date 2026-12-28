@@ -42,6 +42,12 @@ int main(int argc,char** argv){
         const QImage image(directory.filePath("graphabc-lines.png"));
         if(!png(directory.filePath("graphabc-lines.png")) || image.size()!=QSize(640,480))return 1;
         if(!pixel(image,15,10,Qt::red) || !pixel(image,20,15,Qt::blue) || !pixel(image,25,15,Qt::white))return 1;
+    }else if(profile=="line-overloads"){
+        const QImage image(directory.filePath("graphabc-line-overloads.png"));
+        if(!png(directory.filePath("graphabc-line-overloads.png")) || image.size()!=QSize(640,480))return 1;
+        if(!pixel(image,15,10,Qt::red) || !pixel(image,15,20,Qt::blue)
+            || !pixel(image,15,30,Qt::red) || !pixel(image,15,40,Qt::darkGreen)
+            || !pixel(image,25,15,Qt::white))return 1;
     }else if(profile=="title"){
         const QImage image(directory.filePath("graphabc-title.png"));
         if(image.size()!=QSize(640,480) || !pixel(image,0,0,Qt::white))return 1;

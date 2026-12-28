@@ -98,5 +98,31 @@ int main(){
     }
     for(const auto body:{"LineTo(1.5,2)","LineRel(1)","LineTo(1,2,3)","LineRel(1,2,clRed,clBlue)"})
         error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    {std::vector<abc::GraphCommand> lines;auto line_options=options;
+        line_options.graph=[&](const abc::GraphCommand& command,auto){if(command.kind==abc::GraphCommand::Kind::line)lines.push_back(command);};
+        const auto drawing=abc::compile("uses GraphABC;begin MoveTo(100,200);SetPenColor(clRed);SetPenWidth(3);SetSmoothingOff;"
+            "Line(1,2,4,5);Line(2,3,7,9,clBlue);Line(Pnt(10,11),Pnt(15,16));Line(Pnt(20,21),Pnt(25,26),clGreen);"
+            "Writeln(PenX,'|',PenY,'|',PenColor.ToString,'|',PenWidth);end.");
+        for(unsigned n=0;n<2;++n){std::istringstream input;std::ostringstream output;
+            check(abc::execute(drawing,input,output,line_options)==0 && output.str()=="100|200|Color [Red]|3\n",
+                "GraphABC Line changed the current pen state or failed on reuse");}
+        check(lines.size()==8,"GraphABC Line overload count differs");
+        if(lines.size()==8)for(unsigned n=0;n<2;++n){
+            const auto& base=lines[n*4];const auto& colored=lines[n*4+1];
+            const auto& point=lines[n*4+2];const auto& point_colored=lines[n*4+3];
+            check(base.x==1 && base.y==2 && base.a==4 && base.b==5 && base.stroke_argb==0xffff0000U && base.width==3 && !base.antialias,
+                "Four-integer Line did not use the current pen");
+            check(colored.x==2 && colored.y==3 && colored.a==7 && colored.b==9 && colored.stroke_argb==0xff0000ffU && colored.width==1,
+                "Colored four-integer Line did not use a separate pen");
+            check(point.x==10 && point.y==11 && point.a==15 && point.b==16 && point.stroke_argb==0xffff0000U && point.width==3,
+                "Two-Point Line coordinates differ");
+            check(point_colored.x==20 && point_colored.y==21 && point_colored.a==25 && point_colored.b==26
+                && point_colored.stroke_argb==0xff008000U && point_colored.width==1,"Colored two-Point Line differs");
+        }
+    }
+    for(const auto body:{"Line(1,2)","Line(1,2,3)","Line(1,2,3,4,5)","Line(Pnt(1,2),Pnt(3,4),5)"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    (void)abc::compile("uses GraphABC,GraphWPF;begin GraphWPF.Line(1,2,3,4,GraphWPF.Colors.Red);GraphABC.Line(1,2,3,4);end.");
+    (void)abc::compile("uses GraphWPF,GraphABC;begin Line(1,2,3,4,clRed);GraphWPF.Line(1,2,3,4,Colors.Red);end.");
     if(failures)return 1;std::cout<<"GraphABC typed commands, screen/view state, one pixel query, clipping, reuse and diagnostics passed\n";return 0;
 }

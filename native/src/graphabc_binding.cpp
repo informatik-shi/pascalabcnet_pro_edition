@@ -2,7 +2,7 @@
 #include "native_class_builder.hpp"
 
 namespace abc {
-std::size_t add_graphabc_routine(hir::Module& module,Type color,std::string name,bool color_argument,
+std::size_t add_graphabc_routine(hir::Module& module,Type color,Type point,std::string name,bool color_argument,bool point_arguments,
     std::size_t pack_color,std::size_t unpack_color,SourceLocation at){
     std::vector<std::pair<Type,std::string>> parameters;Type result=Type::unit;
     if(name=="setpixel" || name=="putpixel" || name=="getpixel" || name=="$wpf_setpixel"){
@@ -21,6 +21,11 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,std::string name
     else if(name=="moveto" || name=="moverel")parameters={{Type::integer,"x"},{Type::integer,"y"}};
     else if(name=="lineto" || name=="linerel"){
         parameters={{Type::integer,"x"},{Type::integer,"y"}};
+        if(color_argument)parameters.push_back({color,"c"});
+    }
+    else if(name=="line"){
+        parameters=point_arguments ? std::vector<std::pair<Type,std::string>>{{point,"p1"},{point,"p2"}}
+            : std::vector<std::pair<Type,std::string>>{{Type::integer,"x1"},{Type::integer,"y1"},{Type::integer,"x2"},{Type::integer,"y2"}};
         if(color_argument)parameters.push_back({color,"c"});
     }
     else if(name=="smoothingison")result=Type::boolean;
@@ -79,6 +84,15 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,std::string name
         if(color_argument)args.push_back(packed(b.read(routine.signature.parameters[2].local)));
         call=b.builtin(name=="lineto" ? (color_argument ? "$graphabc_line_to_color" : "$graphabc_line_to_pen")
             : (color_argument ? "$graphabc_line_rel_color" : "$graphabc_line_rel_pen"),std::move(args));
+    }else if(name=="line"){
+        if(point_arguments){
+            for(unsigned parameter=0;parameter<2;++parameter)for(unsigned axis=0;axis<2;++axis){
+                auto field=b.node(hir::ExprKind::field,Type::integer);
+                field->left=b.read(routine.signature.parameters[parameter].local);field->local=axis;args.push_back(std::move(field));
+            }
+        }else for(unsigned parameter=0;parameter<4;++parameter)args.push_back(b.read(routine.signature.parameters[parameter].local));
+        if(color_argument)args.push_back(packed(b.read(routine.signature.parameters[point_arguments ? 2 : 4].local)));
+        call=b.builtin(color_argument ? "$graphabc_line_color" : "$graphabc_line_pen",std::move(args));
     }else if(name=="$wpf_moveto" || name=="$wpf_moverel"){
         for(const auto& parameter:routine.signature.parameters)args.push_back(b.read(parameter.local));args.push_back(b.integer(name=="$wpf_moverel" ? 1 : 0));
         call=b.builtin("$graph_pen_motion",std::move(args));

@@ -79,6 +79,16 @@ Value invoke_graphabc(std::string_view name,std::span<const Value> args,const Ex
         state.pen_x=x;state.pen_y=y;
         return std::int32_t{0};
     }
+    if(name=="$graphabc_line_pen" || name=="$graphabc_line_color"){
+        const bool explicit_color=name=="$graphabc_line_color";
+        GraphCommand line{GraphCommand::Kind::line};line.surface=GraphSurface::abc;
+        line.x=std::get<std::int32_t>(args[0]);line.y=std::get<std::int32_t>(args[1]);
+        line.a=std::get<std::int32_t>(args[2]);line.b=std::get<std::int32_t>(args[3]);
+        line.stroke_argb=explicit_color ? std::bit_cast<std::uint32_t>(std::get<std::int32_t>(args[4])) : state.pen_argb;
+        line.argb=line.stroke_argb;line.width=explicit_color ? 1 : state.pen_width;
+        line.antialias=state.smoothing;options.graph(line,at);
+        return std::int32_t{0};
+    }
     GraphCommand command{GraphCommand::Kind::pixel_cells};command.surface=GraphSurface::abc;
     if(name=="$graphabc_set_pixel" || name=="$graphabc_get_pixel"){
         const auto x=std::get<std::int32_t>(args[0]),y=std::get<std::int32_t>(args[1]);
