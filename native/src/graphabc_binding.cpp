@@ -28,6 +28,7 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,Type point,std::
             : std::vector<std::pair<Type,std::string>>{{Type::integer,"x1"},{Type::integer,"y1"},{Type::integer,"x2"},{Type::integer,"y2"}};
         if(color_argument)parameters.push_back({color,"c"});
     }
+    else if(name=="drawrectangle")parameters={{Type::integer,"x1"},{Type::integer,"y1"},{Type::integer,"x2"},{Type::integer,"y2"}};
     else if(name=="smoothingison")result=Type::boolean;
     else if(name=="setsmoothing")parameters.push_back({Type::boolean,"value"});
     else if(name=="setsmoothingon" || name=="setsmoothingoff"){}
@@ -93,6 +94,9 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,Type point,std::
         }else for(unsigned parameter=0;parameter<4;++parameter)args.push_back(b.read(routine.signature.parameters[parameter].local));
         if(color_argument)args.push_back(packed(b.read(routine.signature.parameters[point_arguments ? 2 : 4].local)));
         call=b.builtin(color_argument ? "$graphabc_line_color" : "$graphabc_line_pen",std::move(args));
+    }else if(name=="drawrectangle"){
+        for(const auto& parameter:routine.signature.parameters)args.push_back(b.read(parameter.local));
+        call=b.builtin("$graphabc_draw_rectangle",std::move(args));
     }else if(name=="$wpf_moveto" || name=="$wpf_moverel"){
         for(const auto& parameter:routine.signature.parameters)args.push_back(b.read(parameter.local));args.push_back(b.integer(name=="$wpf_moverel" ? 1 : 0));
         call=b.builtin("$graph_pen_motion",std::move(args));

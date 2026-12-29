@@ -1,0 +1,18 @@
+{
+  "compiler_sha256": "B73CE38E98790B661DCC812D0114260F2C97AF9883279D244CB6CD3CC12C234B",
+  "graphabc_sha256": "EA17969D2C8B1B4FAB4C422ED37C60349279572771E107BAF59E481F782C203C",
+  "helper_sha256": "ED213D052A53B33ECDC36CD78EC2CB5F9198E121C145EC75F7C644513015A9EF",
+  "fixture": "native/tests/fixtures/graph-abc-draw-rectangle-compat.pas",
+  "original_png_sha256": "3781A8A4BCD3D38B33602CF021A4B39BE92757BED7FB46E78599E937181F173B",
+  "original_pixels_argb": {
+    "10,15": "FFFF0000",
+    "19,15": "FFFF0000",
+    "20,15": "FFFFFFFF",
+    "30,35": "FFFF0000",
+    "39,35": "FFFF0000",
+    "40,35": "FFFFFFFF",
+    "15,15": "FFFFFFFF"
+  },
+  "scope": "DrawRectangle normal and swapped corners, current pen, exclusive right/bottom pixels, unchanged pen position",
+  "limitations": "Pen styles/caps, negative or overflowed extents, exact cross-backend raster equivalence and complete GraphABC remain pending."
+}

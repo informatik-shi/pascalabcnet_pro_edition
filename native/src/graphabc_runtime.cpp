@@ -2,6 +2,7 @@
 #include "abc/graph_command.hpp"
 #include "runtime_values.hpp"
 #include <array>
+#include <algorithm>
 #include <bit>
 
 namespace abc {
@@ -88,6 +89,19 @@ Value invoke_graphabc(std::string_view name,std::span<const Value> args,const Ex
         line.argb=line.stroke_argb;line.width=explicit_color ? 1 : state.pen_width;
         line.antialias=state.smoothing;options.graph(line,at);
         return std::int32_t{0};
+    }
+    if(name=="$graphabc_draw_rectangle"){
+        const auto x1=std::get<std::int32_t>(args[0]),y1=std::get<std::int32_t>(args[1]);
+        const auto x2=std::get<std::int32_t>(args[2]),y2=std::get<std::int32_t>(args[3]);
+        const auto left=std::min(x1,x2),top=std::min(y1,y2);
+        const auto right=std::max(x1,x2),bottom=std::max(y1,y2);
+        GraphCommand rectangle{GraphCommand::Kind::rectangle};rectangle.surface=GraphSurface::abc;
+        rectangle.x=left;rectangle.y=top;
+        rectangle.a=std::bit_cast<std::int32_t>(std::bit_cast<std::uint32_t>(right)-std::bit_cast<std::uint32_t>(left)-1U);
+        rectangle.b=std::bit_cast<std::int32_t>(std::bit_cast<std::uint32_t>(bottom)-std::bit_cast<std::uint32_t>(top)-1U);
+        rectangle.stroke_argb=state.pen_argb;rectangle.argb=state.pen_argb;
+        rectangle.width=state.pen_width;rectangle.antialias=state.smoothing;
+        options.graph(rectangle,at);return std::int32_t{0};
     }
     GraphCommand command{GraphCommand::Kind::pixel_cells};command.surface=GraphSurface::abc;
     if(name=="$graphabc_set_pixel" || name=="$graphabc_get_pixel"){

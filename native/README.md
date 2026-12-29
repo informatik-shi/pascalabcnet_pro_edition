@@ -163,6 +163,14 @@ PNG-пикселям и проверены в нативных тестах.
 с исходным компилятором.
 Пример: `examples/graphabc-lines.pas`.
 Пример четырёх перегрузок `Line`: `examples/graphabc-line-overloads.pas`.
+`DrawRectangle(x1,y1,x2,y2)` рисует только рамку текущим пером. Координаты
+углов можно подавать в любом порядке; правая и нижняя границы получаются на
+`x2-1` и `y2-1`, как у исходной GraphABC. `PenX` и `PenY` не меняются.
+Цветовая перегрузка отсутствует и в исходном публичном интерфейсе.
+При одновременном импорте GraphABC и GraphWPF можно явно выбрать
+`GraphABC.DrawRectangle` или `GraphWPF.DrawRectangle`. Для варианта GraphWPF
+при таком импорте пока используйте квалифицированное имя.
+Пример: `examples/graphabc-draw-rectangle.pas`.
 
 Проверка переноса `Line` воспроизводится в Windows из корня репозитория.
 Сначала исходный `bin/pabcnetc.exe` компилирует
@@ -176,6 +184,10 @@ PNG-пикселям и проверены в нативных тестах.
 -C Release -R graphabc --output-on-failure` с `QT_QPA_PLATFORM=offscreen`.
 Qt-тест сам запускает ту же фикстуру через `abc-qt`, сравнивает вывод и
 контрольные пиксели PNG с исходной версией. Общие команды сборки Qt приведены ниже.
+Для `DrawRectangle` аналогично используется
+`native/tests/fixtures/graph-abc-draw-rectangle-compat.pas`; исходный хеш PNG
+и семь контрольных пикселей находятся в
+`native/tests/reference/graph-abc-draw-rectangle/metadata.json`.
 Перенесена основа целочисленного `GraphABC.Point`: `Pnt`, нулевой конструктор,
 конструкторы по двум координатам и упакованному `integer`, изменяемые `X/Y`,
 `IsEmpty`, обе перегрузки `Offset`, текст, равенство и хеширование.

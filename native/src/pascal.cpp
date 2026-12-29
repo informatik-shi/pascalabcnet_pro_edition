@@ -3344,9 +3344,9 @@ private:
             && name!="screenwidth" && name!="screenheight" && name!="closewindow" && name!="windowtitle"
             && name!="setwindowtitle" && name!="setwindowcaption" && name!="pencolor" && name!="setpencolor"
             && name!="penwidth" && name!="setpenwidth" && name!="penx" && name!="peny" && name!="moveto" && name!="moverel"
-            && name!="lineto" && name!="linerel" && name!="line"
+            && name!="lineto" && name!="linerel" && name!="line" && name!="drawrectangle"
             && name!="smoothingison" && name!="setsmoothing" && name!="setsmoothingon" && name!="setsmoothingoff"))return {};
-        if(name=="line" && global && imported_units_.contains("graphwpf") && !graphabc_preferred_)return {};
+        if((name=="line" || name=="drawrectangle") && global && imported_units_.contains("graphwpf") && !graphabc_preferred_)return {};
         if(!source.type_arguments.empty())throw Error("E_TYPE",at,"GraphABC graphics routines are not generic","Графические процедуры GraphABC не являются обобщёнными");
         const bool value=source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field;
         const auto count=value && callable_type(expected) ? info(expected,at).parameters.size() : source.arguments.size();

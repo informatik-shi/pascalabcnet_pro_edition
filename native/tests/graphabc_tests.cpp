@@ -124,5 +124,26 @@ int main(){
         error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
     (void)abc::compile("uses GraphABC,GraphWPF;begin GraphWPF.Line(1,2,3,4,GraphWPF.Colors.Red);GraphABC.Line(1,2,3,4);end.");
     (void)abc::compile("uses GraphWPF,GraphABC;begin Line(1,2,3,4,clRed);GraphWPF.Line(1,2,3,4,Colors.Red);end.");
+    {std::vector<abc::GraphCommand> rectangles;auto rectangle_options=options;
+        rectangle_options.graph=[&](const abc::GraphCommand& command,auto){if(command.kind==abc::GraphCommand::Kind::rectangle)rectangles.push_back(command);};
+        const auto drawing=abc::compile("uses GraphABC;begin SetPenColor(clRed);SetPenWidth(3);SetSmoothingOff;MoveTo(100,200);"
+            "DrawRectangle(20,20,10,10);DrawRectangle(30,40,40,50);Writeln(PenX,'|',PenY,'|',PenWidth);end.");
+        for(unsigned n=0;n<2;++n){std::istringstream input;std::ostringstream output;
+            check(abc::execute(drawing,input,output,rectangle_options)==0 && output.str()=="100|200|3\n",
+                "DrawRectangle changed the pen position or failed on reuse");}
+        check(rectangles.size()==4,"GraphABC rectangle count differs");
+        if(rectangles.size()==4)for(unsigned n=0;n<2;++n){
+            const auto& reversed=rectangles[n*2];const auto& ordered=rectangles[n*2+1];
+            check(reversed.surface==abc::GraphSurface::abc && reversed.x==10 && reversed.y==10 && reversed.a==9 && reversed.b==9
+                && reversed.stroke && !reversed.fill && reversed.stroke_argb==0xffff0000U && reversed.width==3 && !reversed.antialias,
+                "DrawRectangle did not normalize reversed corners or use current pen");
+            check(ordered.x==30 && ordered.y==40 && ordered.a==9 && ordered.b==9 && ordered.stroke_argb==0xffff0000U,
+                "DrawRectangle dimensions differ for ordered corners");
+        }
+    }
+    for(const auto body:{"DrawRectangle(1,2,3)","DrawRectangle(1,2,3,4,clRed)","DrawRectangle(1.5,2,3,4)"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    (void)abc::compile("uses GraphABC,GraphWPF;begin GraphWPF.DrawRectangle(1,2,3,4,GraphWPF.Colors.Red);GraphABC.DrawRectangle(1,2,3,4);end.");
+    (void)abc::compile("uses GraphWPF,GraphABC;begin DrawRectangle(1,2,3,4);GraphWPF.DrawRectangle(1,2,3,4,Colors.Red);end.");
     if(failures)return 1;std::cout<<"GraphABC typed commands, screen/view state, one pixel query, clipping, reuse and diagnostics passed\n";return 0;
 }
