@@ -67,7 +67,7 @@ struct GraphCoordinateTransform {
 // Coordinates and image paths are supplied by the executing Pascal program.
 // The GUI host consumes the text, vertices and pixels during the callback.
 struct GraphCommand {
-    enum class Kind { line, rectangle, ellipse, clear, resize, caption, save, close, turtle, arc, sector, polyline, polygon, image,
+    enum class Kind { line, rectangle, rounded_rectangle, ellipse, clear, resize, caption, save, close, turtle, arc, sector, polyline, polygon, image,
         camera_3d, background_3d, box_3d, ellipsoid_3d, hide_guides_3d, save_3d, update_solid_3d,
         plot_create, plot_title, plot_range, plot_line, plot_markers, plot_change, plot_color, plot_thickness, plot_marker,
         plot_grid_create, plot_grid_resize, truncated_cone_3d, triangle_3d, text_out, coordinates, pixels, pixel_cells, canvas_init, read_pixel };
@@ -83,6 +83,7 @@ struct GraphCommand {
     bool visible=false;
     bool scaled=false;
     double start_angle=0, sweep_angle=0;
+    double corner_width=0, corner_height=0;
     std::span<const GraphPoint> vertices{};
     std::span<const std::uint32_t> pixels{};
     GraphCoordinateTransform coordinates;

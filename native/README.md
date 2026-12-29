@@ -245,6 +245,19 @@ Pop-Location
 его `bin/pabcnetc.exe`, запустите из каталога фикстуры и сравните PNG с
 `native/tests/reference/graph-abc-angular-shapes/metadata.json`.
 Тот же `ctest -R graphabc` проверяет 22 выбранных пикселя Qt-версии.
+`DrawRoundRect`, `FillRoundRect` и `RoundRect` строят скруглённый путь по
+двум противоположным углам и размерам углового эллипса `w,h`.
+`RoundRect` сначала заполняет фигуру кистью, затем рисует её контур пером.
+Для размеров скругления `w,h` нужны положительные значения; крайние и
+вырожденные размеры пока не сверены с исходным движком.
+Пример: `examples/graphabc-rounded-rects.pas`.
+Для сверки соберите исходным `bin/pabcnetc.exe` программу
+`native/tests/fixtures/graph-abc-rounded-rects-compat.pas`, запустите её
+из каталога фикстуры и сравните PNG с
+`native/tests/reference/graph-abc-rounded-rects/metadata.json`.
+Команда `ctest -R graphabc` проверяет те же 24 точки в Qt-версии.
+На изгибе GDI+ и Qt выбирают граничные пиксели по-разному; проверяемые
+точки совпадают у обоих движков, но побайтовое равенство PNG не заявляется.
 Перенесена основа целочисленного `GraphABC.Point`: `Pnt`, нулевой конструктор,
 конструкторы по двум координатам и упакованному `integer`, изменяемые `X/Y`,
 `IsEmpty`, обе перегрузки `Offset`, текст, равенство и хеширование.

@@ -88,6 +88,28 @@ Value invoke_graphabc(std::string_view name,std::span<const Value> args,const Ex
         invoke_graphabc("$graphabc_draw_pie",args,options,state,at);
         return std::int32_t{0};
     }
+    if(name=="$graphabc_round_rect"){
+        invoke_graphabc("$graphabc_fill_round_rect",args,options,state,at);
+        invoke_graphabc("$graphabc_draw_round_rect",args,options,state,at);
+        return std::int32_t{0};
+    }
+    if(name=="$graphabc_draw_round_rect" || name=="$graphabc_fill_round_rect"){
+        const auto w=std::get<std::int32_t>(args[4]),h=std::get<std::int32_t>(args[5]);
+        if(w<=0 || h<=0)
+            throw Error("E_ARGUMENT",at,"Rounded rectangle corner dimensions must be positive",
+                "Размеры скругления прямоугольника должны быть положительными");
+        const auto x1=std::get<std::int32_t>(args[0]),y1=std::get<std::int32_t>(args[1]);
+        const auto x2=std::get<std::int32_t>(args[2]),y2=std::get<std::int32_t>(args[3]);
+        const auto fill=name=="$graphabc_fill_round_rect";
+        GraphCommand command{GraphCommand::Kind::rounded_rectangle};command.surface=GraphSurface::abc;
+        command.x=std::min(x1,x2);command.y=std::min(y1,y2);
+        command.a=std::max(x1,x2);command.b=std::max(y1,y2);
+        command.corner_width=w;command.corner_height=h;
+        command.stroke=!fill;command.fill=fill;
+        if(fill)command.fill_argb=state.brush_argb;
+        else{command.stroke_argb=state.pen_argb;command.argb=state.pen_argb;command.width=state.pen_width;}
+        command.antialias=state.smoothing;options.graph(command,at);return std::int32_t{0};
+    }
     if(name=="$graphabc_arc" || name=="$graphabc_fill_pie" || name=="$graphabc_draw_pie"){
         const auto wrap=[](std::uint32_t value){return std::bit_cast<std::int32_t>(value);};
         auto first=wrap(360U-std::bit_cast<std::uint32_t>(std::get<std::int32_t>(args[3])));

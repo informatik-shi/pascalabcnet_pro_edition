@@ -96,6 +96,18 @@ int main(int argc,char** argv){
         for(const auto point:{QPoint(20,20),QPoint(10,20),QPoint(20,30),QPoint(60,20),
             QPoint(70,20),QPoint(105,15),QPoint(140,30)})
             if(!pixel(image,point.x(),point.y(),Qt::white))return 1;
+    }else if(profile=="rounded-rects"){
+        const auto path=directory.filePath("graphabc-rounded-rects.png");const QImage image(path);
+        if(!png(path) || image.size()!=QSize(640,480))return 1;
+        for(const auto point:{QPoint(16,10),QPoint(49,20),QPoint(20,39),QPoint(10,20),
+            QPoint(136,10),QPoint(130,20),QPoint(169,20),QPoint(140,39)})
+            if(!pixel(image,point.x(),point.y(),Qt::blue))return 1;
+        for(const auto point:{QPoint(78,10),QPoint(70,20),QPoint(90,20),QPoint(108,20),QPoint(90,38),
+            QPoint(140,20),QPoint(160,20)})
+            if(!pixel(image,point.x(),point.y(),Qt::red))return 1;
+        for(const auto point:{QPoint(20,20),QPoint(10,10),QPoint(50,20),QPoint(20,40),
+            QPoint(70,10),QPoint(110,20),QPoint(90,39),QPoint(130,10),QPoint(170,20)})
+            if(!pixel(image,point.x(),point.y(),Qt::white))return 1;
     }else if(profile=="title"){
         const QImage image(directory.filePath("graphabc-title.png"));
         if(image.size()!=QSize(640,480) || !pixel(image,0,0,Qt::white))return 1;

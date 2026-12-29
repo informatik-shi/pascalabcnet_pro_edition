@@ -391,6 +391,24 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
     case Kind::rectangle:
         painter.drawRect(QRectF(command.x,command.y,command.a,command.b));
         break;
+    case Kind::rounded_rectangle: {
+        const auto x1=command.x,y1=command.y,x2=command.a,y2=command.b;
+        const auto w=command.corner_width,h=command.corner_height;
+        const auto xx=std::trunc(w/2),yy=std::trunc(h/2);
+        QPainterPath path;
+        path.moveTo(x1+xx,y1);
+        path.lineTo(x2-xx,y1);
+        path.arcTo(QRectF(x2-w-1,y1,w,h),90,-90);
+        path.lineTo(x2-1,y1+yy);
+        path.arcTo(QRectF(x2-w-1,y2-h-1,w,h),0,-90);
+        path.lineTo(x2-xx,y2-1);
+        path.arcTo(QRectF(x1,y2-h-1,w,h),-90,-90);
+        path.lineTo(x1,y2-yy);
+        path.arcTo(QRectF(x1,y1,w,h),180,-90);
+        path.closeSubpath();
+        painter.drawPath(path);
+        break;
+    }
     case Kind::ellipse:
         painter.drawEllipse(QPointF(command.x,command.y),command.a,command.b);
         break;

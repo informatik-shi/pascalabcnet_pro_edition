@@ -280,5 +280,39 @@ int main(){
     for(const auto body:{"Arc(1,2,3,4)","FillPie(1,2,3,4,5,clRed)","DrawPie(1.5,2,3,4,5)","Pie(1,2,3)"})
         error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
     (void)abc::compile("uses GraphABC,GraphWPF;begin GraphABC.Arc(1,2,3,4,5);GraphABC.Pie(1,2,3,4,5);end.");
+    {std::vector<abc::GraphCommand> rounded;auto rounded_options=options;
+        rounded_options.graph=[&](const abc::GraphCommand& command,auto){
+            if(command.kind==abc::GraphCommand::Kind::rounded_rectangle)rounded.push_back(command);
+        };
+        const auto drawing=abc::compile("uses GraphABC;begin SetBrushColor(clRed);SetPenColor(clBlue);SetPenWidth(2);"
+            "SetSmoothingOff;MoveTo(100,200);DrawRoundRect(20,20,10,10,6,6);"
+            "FillRoundRect(30,10,50,30,8,8);RoundRect(60,10,80,30,8,8);"
+            "Writeln(PenX,'|',PenY,'|',PenColor.ToString,'|',BrushColor.ToString);end.");
+        for(unsigned n=0;n<2;++n){std::istringstream input;std::ostringstream output;
+            check(abc::execute(drawing,input,output,rounded_options)==0
+                && output.str()=="100|200|Color [Blue]|Color [Red]\n",
+                "Rounded rectangles changed pen or brush state");}
+        check(rounded.size()==8,"Rounded rectangle command count differs");
+        if(rounded.size()==8)for(unsigned n=0;n<2;++n){
+            const auto& outline=rounded[n*4];const auto& fill=rounded[n*4+1];
+            const auto& combined_fill=rounded[n*4+2];const auto& combined_outline=rounded[n*4+3];
+            check(outline.surface==abc::GraphSurface::abc && outline.x==10 && outline.y==10
+                && outline.a==20 && outline.b==20 && outline.corner_width==6 && outline.corner_height==6
+                && outline.stroke && !outline.fill && outline.stroke_argb==0xff0000ffU && outline.width==2 && !outline.antialias,
+                "DrawRoundRect corner normalization or pen differs");
+            check(fill.x==30 && fill.y==10 && fill.a==50 && fill.b==30 && fill.corner_width==8
+                && !fill.stroke && fill.fill && fill.fill_argb==0xffff0000U,
+                "FillRoundRect geometry or brush differs");
+            check(combined_fill.x==60 && combined_fill.fill && !combined_fill.stroke
+                && combined_outline.x==60 && combined_outline.stroke && !combined_outline.fill,
+                "RoundRect must fill before stroking");
+        }
+    }
+    for(const auto body:{"DrawRoundRect(1,2,3,4,5)","FillRoundRect(1,2,3,4,5,6,clRed)",
+        "RoundRect(1.5,2,3,4,5,6)"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    error([&]{std::istringstream input;std::ostringstream output;
+        abc::execute(abc::compile("uses GraphABC;begin RoundRect(1,2,3,4,0,6);end."),input,output,options);},"E_ARGUMENT");
+    (void)abc::compile("uses GraphABC,GraphWPF;begin GraphABC.DrawRoundRect(1,2,3,4,5,6);GraphABC.RoundRect(1,2,3,4,5,6);end.");
     if(failures)return 1;std::cout<<"GraphABC typed commands, screen/view state, one pixel query, clipping, reuse and diagnostics passed\n";return 0;
 }
