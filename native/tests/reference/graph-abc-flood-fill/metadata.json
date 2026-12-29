@@ -1,0 +1,22 @@
+{
+  "compiler_sha256": "B73CE38E98790B661DCC812D0114260F2C97AF9883279D244CB6CD3CC12C234B",
+  "graphabc_sha256": "EA17969D2C8B1B4FAB4C422ED37C60349279572771E107BAF59E481F782C203C",
+  "fixture_sha256": "DBFB6CDA02761B9EBBEFF2E2C87D76BD6CCF2F864F05344E32428860D018F777",
+  "fixture": "native/tests/fixtures/graph-abc-flood-fill-compat.pas",
+  "original_png_sha256": "1A26DFE13F796C375F3F7A6EB6F8344DDDC9C3F48464A2E52C1F753F166A82D1",
+  "original_pixels_argb": {
+    "0,0": "FF008000",
+    "9,20": "FF008000",
+    "30,20": "FF008000",
+    "100,50": "FF008000",
+    "639,479": "FF008000",
+    "20,20": "FFFF0000",
+    "11,11": "FFFF0000",
+    "28,28": "FFFF0000",
+    "10,20": "FF0000FF",
+    "20,10": "FF0000FF",
+    "29,20": "FF0000FF"
+  },
+  "scope": "FloodFill four-connected region, repeated same-color fill, exterior fill, preserved border and pen state",
+  "limitations": "Out-of-bounds fill reports E_BOUNDS in the native version; the original unchecked bitmap routine can fail. Alpha blending and exact edge antialiasing remain to be compared."
+}

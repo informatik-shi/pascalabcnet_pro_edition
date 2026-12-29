@@ -108,6 +108,15 @@ int main(int argc,char** argv){
         for(const auto point:{QPoint(20,20),QPoint(10,10),QPoint(50,20),QPoint(20,40),
             QPoint(70,10),QPoint(110,20),QPoint(90,39),QPoint(130,10),QPoint(170,20)})
             if(!pixel(image,point.x(),point.y(),Qt::white))return 1;
+    }else if(profile=="flood-fill"){
+        const auto path=directory.filePath("graphabc-flood-fill.png");const QImage image(path);
+        if(!png(path) || image.size()!=QSize(640,480))return 1;
+        for(const auto point:{QPoint(0,0),QPoint(9,20),QPoint(30,20),QPoint(100,50),QPoint(639,479)})
+            if(!pixel(image,point.x(),point.y(),Qt::darkGreen))return 1;
+        for(const auto point:{QPoint(20,20),QPoint(11,11),QPoint(28,28)})
+            if(!pixel(image,point.x(),point.y(),Qt::red))return 1;
+        for(const auto point:{QPoint(10,20),QPoint(20,10),QPoint(29,20)})
+            if(!pixel(image,point.x(),point.y(),Qt::blue))return 1;
     }else if(profile=="title"){
         const QImage image(directory.filePath("graphabc-title.png"));
         if(image.size()!=QSize(640,480) || !pixel(image,0,0,Qt::white))return 1;

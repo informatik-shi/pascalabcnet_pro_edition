@@ -314,5 +314,29 @@ int main(){
     error([&]{std::istringstream input;std::ostringstream output;
         abc::execute(abc::compile("uses GraphABC;begin RoundRect(1,2,3,4,0,6);end."),input,output,options);},"E_ARGUMENT");
     (void)abc::compile("uses GraphABC,GraphWPF;begin GraphABC.DrawRoundRect(1,2,3,4,5,6);GraphABC.RoundRect(1,2,3,4,5,6);end.");
+    {std::vector<abc::GraphCommand> fills;auto fill_options=options;
+        fill_options.graph=[&](const abc::GraphCommand& command,auto){
+            if(command.kind==abc::GraphCommand::Kind::flood_fill)fills.push_back(command);
+        };
+        const auto drawing=abc::compile("uses GraphABC;begin MoveTo(100,50);SetPenColor(clBlue);"
+            "FloodFill(20,20,clRed);var saved:procedure(x,y:integer;c:Color):=FloodFill;"
+            "saved(0,0,clGreen);Writeln(PenX,'|',PenY,'|',PenColor.ToString);end.");
+        for(unsigned n=0;n<2;++n){std::istringstream input;std::ostringstream output;
+            check(abc::execute(drawing,input,output,fill_options)==0
+                && output.str()=="100|50|Color [Blue]\n","FloodFill changed pen state or failed on reuse");}
+        check(fills.size()==4,"FloodFill command count differs");
+        if(fills.size()==4)for(unsigned n=0;n<2;++n){
+            check(fills[n*2].surface==abc::GraphSurface::abc && fills[n*2].x==20 && fills[n*2].y==20
+                && fills[n*2].argb==0xffff0000U,"FloodFill point or color differs");
+            check(fills[n*2+1].x==0 && fills[n*2+1].y==0 && fills[n*2+1].argb==0xff008000U,
+                "Saved FloodFill color differs");
+        }
+    }
+    for(const auto body:{"FloodFill(1,2)","FloodFill(1.5,2,clRed)","FloodFill(1,2,3)","FloodFill(1,2,clRed,4)"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    for(const auto body:{"FloodFill(-1,0,clRed)","FloodFill(0,9999,clRed)"})
+        error([&]{std::istringstream input;std::ostringstream output;
+            abc::execute(abc::compile("uses GraphABC;begin "+std::string(body)+";end."),input,output,options);},"E_BOUNDS");
+    (void)abc::compile("uses GraphABC,GraphWPF;begin GraphABC.FloodFill(1,2,clRed);end.");
     if(failures)return 1;std::cout<<"GraphABC typed commands, screen/view state, one pixel query, clipping, reuse and diagnostics passed\n";return 0;
 }

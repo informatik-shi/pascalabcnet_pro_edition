@@ -66,6 +66,15 @@ Value invoke_graphabc(std::string_view name,std::span<const Value> args,const Ex
         return std::int32_t{0};
     }
     initialize_graphabc(options,state,at);
+    if(name=="$graphabc_flood_fill"){
+        const auto x=std::get<std::int32_t>(args[0]),y=std::get<std::int32_t>(args[1]);
+        if(x<0 || y<0 || x>=state.screen_width || y>=state.screen_height)
+            throw Error("E_BOUNDS",at,"GraphABC fill point is outside the screen buffer",
+                "Точка заливки GraphABC находится вне экранного буфера");
+        GraphCommand command{GraphCommand::Kind::flood_fill};command.surface=GraphSurface::abc;
+        command.x=x;command.y=y;command.argb=std::bit_cast<std::uint32_t>(std::get<std::int32_t>(args[2]));
+        options.graph(command,at);return std::int32_t{0};
+    }
     if(name=="$graphabc_rectangle" || name=="$graphabc_ellipse" || name=="$graphabc_circle"){
         if(name=="$graphabc_rectangle"){
             const auto x1=std::get<std::int32_t>(args[0]),y1=std::get<std::int32_t>(args[1]);

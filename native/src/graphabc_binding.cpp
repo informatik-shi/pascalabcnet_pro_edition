@@ -18,6 +18,7 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,Type point,std::
     else if(name=="setpencolor")parameters.push_back({color,"c"});
     else if(name=="brushcolor")result=color;
     else if(name=="setbrushcolor")parameters.push_back({color,"c"});
+    else if(name=="floodfill")parameters={{Type::integer,"x"},{Type::integer,"y"},{color,"c"}};
     else if(name=="penwidth" || name=="penx" || name=="peny")result=Type::integer;
     else if(name=="setpenwidth")parameters.push_back({Type::integer,"width"});
     else if(name=="moveto" || name=="moverel")parameters={{Type::integer,"x"},{Type::integer,"y"}};
@@ -53,13 +54,14 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,Type point,std::
     const auto packed=[&](NativeExpr color_value){auto call=b.node(hir::ExprKind::user_call,Type::integer);call->local=pack_color;
         call->arguments.push_back(std::move(color_value));return call;};
     std::vector<NativeExpr> args;NativeExpr call;
-    if(name=="setpixel" || name=="putpixel" || name=="$wpf_setpixel"){
+    if(name=="setpixel" || name=="putpixel" || name=="floodfill" || name=="$wpf_setpixel"){
         args.push_back(b.read(routine.signature.parameters[0].local));args.push_back(b.read(routine.signature.parameters[1].local));
         if(name=="$wpf_setpixel"){
             auto value=b.node(hir::ExprKind::user_call,Type::int64);value->local=pack_color;
             value->arguments.push_back(b.read(routine.signature.parameters[2].local));args.push_back(std::move(value));
         }else args.push_back(packed(b.read(routine.signature.parameters[2].local)));
-        call=b.builtin(name=="$wpf_setpixel" ? "$graph_pixel" : "$graphabc_set_pixel",std::move(args));
+        call=b.builtin(name=="$wpf_setpixel" ? "$graph_pixel"
+            : name=="floodfill" ? "$graphabc_flood_fill" : "$graphabc_set_pixel",std::move(args));
     }else if(name=="getpixel"){
         for(const auto& parameter:routine.signature.parameters)args.push_back(b.read(parameter.local));
         call=b.node(hir::ExprKind::user_call,color);call->local=unpack_color;call->arguments.push_back(b.builtin("$graphabc_get_pixel",std::move(args)));

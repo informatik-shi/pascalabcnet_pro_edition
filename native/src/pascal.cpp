@@ -3339,7 +3339,7 @@ private:
         const bool global=(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::call) && !metrics_shadowed(source.token);
         const bool qualified=(source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call) && source.left
             && source.left->kind==SyntaxExprKind::name && source.left->token.text=="graphabc" && !metrics_shadowed(source.left->token);
-        if((!global && !qualified) || (name!="setpixel" && name!="putpixel" && name!="getpixel" && name!="clearwindow"
+        if((!global && !qualified) || (name!="setpixel" && name!="putpixel" && name!="getpixel" && name!="floodfill" && name!="clearwindow"
             && name!="savewindow" && name!="windowwidth" && name!="windowheight" && name!="windowcaption"
             && name!="screenwidth" && name!="screenheight" && name!="closewindow" && name!="windowtitle"
             && name!="setwindowtitle" && name!="setwindowcaption" && name!="pencolor" && name!="setpencolor"
@@ -3366,7 +3366,7 @@ private:
         if(const auto found=graphabc_graph_routines_.find(key);found!=graphabc_graph_routines_.end())id=found->second;
         else{
             const auto color=graphabc_color_type(at);std::size_t pack=0,unpack=0;
-            if(name=="setpixel" || name=="putpixel" || name=="setpencolor" || name=="setbrushcolor" || color_argument)
+            if(name=="setpixel" || name=="putpixel" || name=="floodfill" || name=="setpencolor" || name=="setbrushcolor" || color_argument)
                 pack=graphabc_color_routine("toargb",at);
             if(name=="getpixel" || name=="pencolor" || name=="brushcolor")unpack=graphabc_fromargb_factory(1,at);
             const auto point=point_arguments ? graphabc_point_type(at) : Type::invalid;

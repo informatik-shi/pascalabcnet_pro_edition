@@ -25,6 +25,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <iostream>
+#include <vector>
 
 namespace abc {
 namespace {
@@ -337,6 +338,37 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
     ensure_image(location);
     if(command.kind==Kind::save) {save(command.text,location);return;}
     if(command.kind==Kind::clear) {image_.fill(QColor::fromRgba(command.argb));return;}
+    if(command.kind==Kind::flood_fill){
+        const auto sx=static_cast<int>(command.x),sy=static_cast<int>(command.y);
+        if(sx<0 || sy<0 || sx>=image_.width() || sy>=image_.height())
+            throw Error("E_BOUNDS",location,"GraphABC fill point is outside the screen buffer",
+                "Точка заливки GraphABC находится вне экранного буфера");
+        const auto old=image_.pixel(sx,sy),replacement=qPremultiply(command.argb);
+        if(old==replacement)return;
+        std::vector<QPoint> pending{{sx,sy}};
+        while(!pending.empty()){
+            const auto point=pending.back();pending.pop_back();
+            const auto y=point.y();
+            if(image_.pixel(point.x(),y)!=old)continue;
+            auto left=point.x();
+            while(left>0 && image_.pixel(left-1,y)==old)--left;
+            bool above=false,below=false;
+            for(auto x=left;x<image_.width() && image_.pixel(x,y)==old;++x){
+                image_.setPixel(x,y,replacement);
+                if(y>0){
+                    const auto match=image_.pixel(x,y-1)==old;
+                    if(match && !above)pending.emplace_back(x,y-1);
+                    above=match;
+                }
+                if(y+1<image_.height()){
+                    const auto match=image_.pixel(x,y+1)==old;
+                    if(match && !below)pending.emplace_back(x,y+1);
+                    below=match;
+                }
+            }
+        }
+        return;
+    }
     if(command.kind==Kind::coordinates){
         coordinates_=command.coordinates;
         image_.fill(Qt::white);

@@ -580,6 +580,7 @@ std::span<const Signature> signatures() {
             add(name,{Type::integer,Type::integer,Type::integer,Type::integer,Type::integer},Type::unit,Function::graph_abc);
         for(const auto name:{"$graphabc_draw_round_rect","$graphabc_fill_round_rect","$graphabc_round_rect"})
             add(name,{Type::integer,Type::integer,Type::integer,Type::integer,Type::integer,Type::integer},Type::unit,Function::graph_abc);
+        add("$graphabc_flood_fill",{Type::integer,Type::integer,Type::integer},Type::unit,Function::graph_abc);
         return entries;
     }();
     return catalog;
