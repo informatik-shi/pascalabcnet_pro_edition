@@ -30,8 +30,9 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,Type point,std::
             : std::vector<std::pair<Type,std::string>>{{Type::integer,"x1"},{Type::integer,"y1"},{Type::integer,"x2"},{Type::integer,"y2"}};
         if(color_argument)parameters.push_back({color,"c"});
     }
-    else if(name=="drawrectangle" || name=="drawellipse")parameters={{Type::integer,"x1"},{Type::integer,"y1"},{Type::integer,"x2"},{Type::integer,"y2"}};
-    else if(name=="drawcircle")parameters={{Type::integer,"x"},{Type::integer,"y"},{Type::integer,"r"}};
+    else if(name=="drawrectangle" || name=="drawellipse" || name=="rectangle" || name=="ellipse")
+        parameters={{Type::integer,"x1"},{Type::integer,"y1"},{Type::integer,"x2"},{Type::integer,"y2"}};
+    else if(name=="drawcircle" || name=="circle")parameters={{Type::integer,"x"},{Type::integer,"y"},{Type::integer,"r"}};
     else if(name=="fillrectangle" || name=="fillrect" || name=="fillellipse")
         parameters={{Type::integer,"x1"},{Type::integer,"y1"},{Type::integer,"x2"},{Type::integer,"y2"}};
     else if(name=="fillcircle")parameters={{Type::integer,"x"},{Type::integer,"y"},{Type::integer,"r"}};
@@ -104,10 +105,12 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,Type point,std::
         }else for(unsigned parameter=0;parameter<4;++parameter)args.push_back(b.read(routine.signature.parameters[parameter].local));
         if(color_argument)args.push_back(packed(b.read(routine.signature.parameters[point_arguments ? 2 : 4].local)));
         call=b.builtin(color_argument ? "$graphabc_line_color" : "$graphabc_line_pen",std::move(args));
-    }else if(name=="drawrectangle" || name=="drawellipse" || name=="drawcircle"){
+    }else if(name=="drawrectangle" || name=="drawellipse" || name=="drawcircle"
+        || name=="rectangle" || name=="ellipse" || name=="circle"){
         for(const auto& parameter:routine.signature.parameters)args.push_back(b.read(parameter.local));
         call=b.builtin(name=="drawrectangle" ? "$graphabc_draw_rectangle"
-            : name=="drawellipse" ? "$graphabc_draw_ellipse" : "$graphabc_draw_circle",std::move(args));
+            : name=="drawellipse" ? "$graphabc_draw_ellipse" : name=="drawcircle" ? "$graphabc_draw_circle"
+            : name=="rectangle" ? "$graphabc_rectangle" : name=="ellipse" ? "$graphabc_ellipse" : "$graphabc_circle",std::move(args));
     }else if(name=="fillrectangle" || name=="fillrect" || name=="fillellipse" || name=="fillcircle"){
         for(const auto& parameter:routine.signature.parameters)args.push_back(b.read(parameter.local));
         call=b.builtin(name=="fillcircle" ? "$graphabc_fill_circle"

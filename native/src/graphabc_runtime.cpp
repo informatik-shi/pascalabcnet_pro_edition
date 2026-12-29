@@ -66,6 +66,23 @@ Value invoke_graphabc(std::string_view name,std::span<const Value> args,const Ex
         return std::int32_t{0};
     }
     initialize_graphabc(options,state,at);
+    if(name=="$graphabc_rectangle" || name=="$graphabc_ellipse" || name=="$graphabc_circle"){
+        if(name=="$graphabc_rectangle"){
+            const auto x1=std::get<std::int32_t>(args[0]),y1=std::get<std::int32_t>(args[1]);
+            const auto x2=std::get<std::int32_t>(args[2]),y2=std::get<std::int32_t>(args[3]);
+            const auto left=std::min(x1,x2),top=std::min(y1,y2);
+            const auto right=std::max(x1,x2),bottom=std::max(y1,y2);
+            const std::array<Value,4> fill_args{left,top,
+                std::bit_cast<std::int32_t>(std::bit_cast<std::uint32_t>(right)-1U),
+                std::bit_cast<std::int32_t>(std::bit_cast<std::uint32_t>(bottom)-1U)};
+            invoke_graphabc("$graphabc_fill_rectangle",fill_args,options,state,at);
+            invoke_graphabc("$graphabc_draw_rectangle",args,options,state,at);
+        }else{
+            invoke_graphabc(name=="$graphabc_circle" ? "$graphabc_fill_circle" : "$graphabc_fill_ellipse",args,options,state,at);
+            invoke_graphabc(name=="$graphabc_circle" ? "$graphabc_draw_circle" : "$graphabc_draw_ellipse",args,options,state,at);
+        }
+        return std::int32_t{0};
+    }
     if(name=="$graphabc_set_caption"){
         const auto& text=string_text(args[0]);const auto end=text.find(u'\0');
         state.caption=text.substr(0,end);

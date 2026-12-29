@@ -573,6 +573,9 @@ std::span<const Signature> signatures() {
         for(const auto name:{"$graphabc_fill_rectangle","$graphabc_fill_ellipse"})
             add(name,{Type::integer,Type::integer,Type::integer,Type::integer},Type::unit,Function::graph_abc);
         add("$graphabc_fill_circle",{Type::integer,Type::integer,Type::integer},Type::unit,Function::graph_abc);
+        for(const auto name:{"$graphabc_rectangle","$graphabc_ellipse"})
+            add(name,{Type::integer,Type::integer,Type::integer,Type::integer},Type::unit,Function::graph_abc);
+        add("$graphabc_circle",{Type::integer,Type::integer,Type::integer},Type::unit,Function::graph_abc);
         return entries;
     }();
     return catalog;

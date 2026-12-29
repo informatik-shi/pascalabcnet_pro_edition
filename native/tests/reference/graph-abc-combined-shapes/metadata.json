@@ -1,0 +1,32 @@
+{
+  "compiler_sha256": "B73CE38E98790B661DCC812D0114260F2C97AF9883279D244CB6CD3CC12C234B",
+  "graphabc_sha256": "EA17969D2C8B1B4FAB4C422ED37C60349279572771E107BAF59E481F782C203C",
+  "helper_sha256": "ED213D052A53B33ECDC36CD78EC2CB5F9198E121C145EC75F7C644513015A9EF",
+  "fixture_sha256": "2D9871D3306F3CFB327924D17D3799D5631B01B2ED1366BCE5FEE18834B291CF",
+  "fixture": "native/tests/fixtures/graph-abc-combined-shapes-compat.pas",
+  "original_png_sha256": "B01302A88F2944F55A12000D5B29D0BD6C7CD8CA3D3B0D432E6AF36C091C3A30",
+  "original_pixels_argb": {
+    "10,10": "FF0000FF",
+    "11,11": "FFFF0000",
+    "20,20": "FFFF0000",
+    "30,20": "FF0000FF",
+    "31,20": "FFFFFFFF",
+    "10,30": "FF0000FF",
+    "20,30": "FF0000FF",
+    "20,31": "FFFFFFFF",
+    "50,20": "FF0000FF",
+    "60,10": "FF0000FF",
+    "70,20": "FF0000FF",
+    "60,30": "FF0000FF",
+    "60,20": "FFFF0000",
+    "71,20": "FFFFFFFF",
+    "100,10": "FF0000FF",
+    "90,20": "FF0000FF",
+    "110,20": "FF0000FF",
+    "100,30": "FF0000FF",
+    "100,20": "FFFF0000",
+    "111,20": "FFFFFFFF"
+  },
+  "scope": "Rectangle, Ellipse and Circle use current brush for interior, current pen for border, fill before stroke and leave pen position unchanged",
+  "limitations": "Solid brush and standard pen only; styles/caps, degenerate/overflowed geometry, full cross-backend raster equivalence and complete GraphABC remain pending."
+}

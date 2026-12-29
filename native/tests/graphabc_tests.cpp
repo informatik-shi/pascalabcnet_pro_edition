@@ -209,5 +209,42 @@ int main(){
         if(status!=0 || output.str()!="False|True\nColor [Blue]\n")std::cerr<<"BrushColor state: status="<<status<<" output="<<output.str()<<'\n';
         check(status==0 && output.str()=="False|True\nColor [Blue]\n",
             "SolidBrush Color.Empty normalization or saved SetBrushColor differs");}
+    {std::vector<abc::GraphCommand> shapes;auto shape_options=options;
+        shape_options.graph=[&](const abc::GraphCommand& command,auto){
+            if(command.kind==abc::GraphCommand::Kind::rectangle || command.kind==abc::GraphCommand::Kind::ellipse)
+                shapes.push_back(command);
+        };
+        const auto drawing=abc::compile("uses GraphABC;begin SetBrushColor(clRed);SetPenColor(clBlue);SetPenWidth(1);"
+            "SetSmoothingOff;MoveTo(100,200);Rectangle(20,20,10,10);Ellipse(40,10,61,31);Circle(90,20,10);"
+            "Writeln(PenX,'|',PenY,'|',PenColor.ToString,'|',BrushColor.ToString);end.");
+        for(unsigned n=0;n<2;++n){std::istringstream input;std::ostringstream output;
+            check(abc::execute(drawing,input,output,shape_options)==0
+                && output.str()=="100|200|Color [Blue]|Color [Red]\n",
+                "Combined shapes changed pen or brush state");}
+        check(shapes.size()==12,"Combined shapes must fill before stroking");
+        if(shapes.size()==12)for(unsigned n=0;n<2;++n){
+            const auto& rect_fill=shapes[n*6];const auto& rect_stroke=shapes[n*6+1];
+            check(rect_fill.x==10 && rect_fill.y==10 && rect_fill.a==9 && rect_fill.b==9
+                && !rect_fill.stroke && rect_fill.fill && rect_fill.fill_argb==0xffff0000U,
+                "Rectangle interior geometry or brush differs");
+            check(rect_stroke.x==10 && rect_stroke.y==10 && rect_stroke.a==9 && rect_stroke.b==9
+                && rect_stroke.stroke && !rect_stroke.fill && rect_stroke.stroke_argb==0xff0000ffU,
+                "Rectangle border geometry or pen differs");
+            for(unsigned k=2;k<6;k+=2){
+                const auto& inside=shapes[n*6+k];const auto& border=shapes[n*6+k+1];
+                const auto center=k==2 ? 50 : 90;
+                check(inside.x==center && inside.y==20 && inside.a==10 && inside.b==10
+                    && !inside.stroke && inside.fill && inside.fill_argb==0xffff0000U,
+                    "Ellipse/Circle interior differs");
+                check(border.x==center && border.y==20 && border.a==10 && border.b==10
+                    && border.stroke && !border.fill && border.stroke_argb==0xff0000ffU,
+                    "Ellipse/Circle border differs");
+            }
+        }
+    }
+    for(const auto body:{"Rectangle(1,2,3)","Rectangle(1,2,3,4,clRed)","Ellipse(1.5,2,3,4)",
+        "Circle(1,2)","Circle(1,2,3,clRed)"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    (void)abc::compile("uses GraphABC,GraphWPF;begin GraphABC.Rectangle(1,2,3,4);GraphABC.Ellipse(1,2,3,4);GraphABC.Circle(1,2,3);end.");
     if(failures)return 1;std::cout<<"GraphABC typed commands, screen/view state, one pixel query, clipping, reuse and diagnostics passed\n";return 0;
 }

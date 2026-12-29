@@ -74,6 +74,17 @@ int main(int argc,char** argv){
             if(!pixel(image,point.x(),point.y(),Qt::red))return 1;
         for(const auto point:{QPoint(80,20),QPoint(110,20)})
             if(!pixel(image,point.x(),point.y(),Qt::darkGreen))return 1;
+    }else if(profile=="combined-shapes"){
+        const auto path=directory.filePath("graphabc-combined-shapes.png");const QImage image(path);
+        if(!png(path) || image.size()!=QSize(640,480))return 1;
+        for(const auto point:{QPoint(10,10),QPoint(30,20),QPoint(10,30),QPoint(20,30),
+            QPoint(50,20),QPoint(60,10),QPoint(70,20),QPoint(60,30),
+            QPoint(100,10),QPoint(90,20),QPoint(110,20),QPoint(100,30)})
+            if(!pixel(image,point.x(),point.y(),Qt::blue))return 1;
+        for(const auto point:{QPoint(11,11),QPoint(20,20),QPoint(60,20),QPoint(100,20)})
+            if(!pixel(image,point.x(),point.y(),Qt::red))return 1;
+        for(const auto point:{QPoint(31,20),QPoint(20,31),QPoint(71,20),QPoint(111,20)})
+            if(!pixel(image,point.x(),point.y(),Qt::white))return 1;
     }else if(profile=="title"){
         const QImage image(directory.filePath("graphabc-title.png"));
         if(image.size()!=QSize(640,480) || !pixel(image,0,0,Qt::white))return 1;
