@@ -16,6 +16,8 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,Type point,std::
     else if(name=="windowwidth" || name=="windowheight" || name=="screenwidth" || name=="screenheight")result=Type::integer;
     else if(name=="pencolor")result=color;
     else if(name=="setpencolor")parameters.push_back({color,"c"});
+    else if(name=="brushcolor")result=color;
+    else if(name=="setbrushcolor")parameters.push_back({color,"c"});
     else if(name=="penwidth" || name=="penx" || name=="peny")result=Type::integer;
     else if(name=="setpenwidth")parameters.push_back({Type::integer,"width"});
     else if(name=="moveto" || name=="moverel")parameters={{Type::integer,"x"},{Type::integer,"y"}};
@@ -30,6 +32,9 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,Type point,std::
     }
     else if(name=="drawrectangle" || name=="drawellipse")parameters={{Type::integer,"x1"},{Type::integer,"y1"},{Type::integer,"x2"},{Type::integer,"y2"}};
     else if(name=="drawcircle")parameters={{Type::integer,"x"},{Type::integer,"y"},{Type::integer,"r"}};
+    else if(name=="fillrectangle" || name=="fillrect" || name=="fillellipse")
+        parameters={{Type::integer,"x1"},{Type::integer,"y1"},{Type::integer,"x2"},{Type::integer,"y2"}};
+    else if(name=="fillcircle")parameters={{Type::integer,"x"},{Type::integer,"y"},{Type::integer,"r"}};
     else if(name=="smoothingison")result=Type::boolean;
     else if(name=="setsmoothing")parameters.push_back({Type::boolean,"value"});
     else if(name=="setsmoothingon" || name=="setsmoothingoff"){}
@@ -59,17 +64,21 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,Type point,std::
         args.push_back(b.read(routine.signature.parameters[0].local));call=b.builtin("$graphabc_save",std::move(args));
     }else if(name=="setwindowtitle" || name=="setwindowcaption"){
         args.push_back(b.read(routine.signature.parameters[0].local));call=b.builtin("$graphabc_set_caption",std::move(args));
-    }else if(name=="pencolor"){
+    }else if(name=="pencolor" || name=="brushcolor"){
         const auto output=routine.signature.result_local;
-        auto value=b.node(hir::ExprKind::user_call,color);value->local=unpack_color;value->arguments.push_back(b.builtin("$graphabc_pen_argb"));
+        const auto brush=name=="brushcolor";
+        auto value=b.node(hir::ExprKind::user_call,color);value->local=unpack_color;
+        value->arguments.push_back(b.builtin(brush ? "$graphabc_brush_argb" : "$graphabc_pen_argb"));
         routine.body.statements.push_back(b.assign(b.read(output),std::move(value)));
         for(unsigned field=4;field<6;++field){auto target=b.node(hir::ExprKind::field,field==4 ? Type::integer : Type::string);target->left=b.read(output);target->local=field;
-            routine.body.statements.push_back(b.assign(std::move(target),b.builtin(field==4 ? "$graphabc_pen_flags" : "$graphabc_pen_name")));}
+            routine.body.statements.push_back(b.assign(std::move(target),b.builtin(field==4
+                ? (brush ? "$graphabc_brush_flags" : "$graphabc_pen_flags")
+                : (brush ? "$graphabc_brush_name" : "$graphabc_pen_name"))));}
         call=b.read(output);
-    }else if(name=="setpencolor"){
+    }else if(name=="setpencolor" || name=="setbrushcolor"){
         const auto self=routine.signature.parameters[0].local;args.push_back(packed(b.read(self)));
         for(unsigned field=4;field<6;++field){auto value=b.node(hir::ExprKind::field,field==4 ? Type::integer : Type::string);value->left=b.read(self);value->local=field;args.push_back(std::move(value));}
-        call=b.builtin("$graphabc_set_pen_color",std::move(args));
+        call=b.builtin(name=="setbrushcolor" ? "$graphabc_set_brush_color" : "$graphabc_set_pen_color",std::move(args));
     }else if(name=="penwidth"){
         args.push_back(b.builtin("$graphabc_pen_width"));call=b.builtin("round",std::move(args));
     }else if(name=="penx" || name=="peny" || name=="smoothingison"){
@@ -99,6 +108,10 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,Type point,std::
         for(const auto& parameter:routine.signature.parameters)args.push_back(b.read(parameter.local));
         call=b.builtin(name=="drawrectangle" ? "$graphabc_draw_rectangle"
             : name=="drawellipse" ? "$graphabc_draw_ellipse" : "$graphabc_draw_circle",std::move(args));
+    }else if(name=="fillrectangle" || name=="fillrect" || name=="fillellipse" || name=="fillcircle"){
+        for(const auto& parameter:routine.signature.parameters)args.push_back(b.read(parameter.local));
+        call=b.builtin(name=="fillcircle" ? "$graphabc_fill_circle"
+            : name=="fillellipse" ? "$graphabc_fill_ellipse" : "$graphabc_fill_rectangle",std::move(args));
     }else if(name=="$wpf_moveto" || name=="$wpf_moverel"){
         for(const auto& parameter:routine.signature.parameters)args.push_back(b.read(parameter.local));args.push_back(b.integer(name=="$wpf_moverel" ? 1 : 0));
         call=b.builtin("$graph_pen_motion",std::move(args));

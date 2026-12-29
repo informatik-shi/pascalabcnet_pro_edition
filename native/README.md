@@ -198,6 +198,34 @@ Qt-тест сам запускает ту же фикстуру через `abc
 `native/tests/fixtures/graph-abc-draw-ellipses-compat.pas`; хеш исходного
 PNG и 18 контрольных цветов записаны в
 `native/tests/reference/graph-abc-draw-ellipses/metadata.json`.
+Кисть GraphABC по умолчанию белая и не меняет цвет или положение пера.
+`SetBrushColor` устанавливает цвет кисти, `BrushColor` его возвращает.
+Как у исходной `SolidBrush`, после `SetBrushColor(Color.Empty)` чтение цвета
+возвращает прозрачный ARGB, а не значение `Color.Empty`.
+`FillRectangle` и `FillRect` заполняют прямоугольник с исключёнными правой
+и нижней границами; `FillEllipse` и `FillCircle` заполняют фигуру внутри
+нормализованных углов. Для кисти пока доступна сплошная заливка.
+Пример: `examples/graphabc-brush-fills.pas`.
+Чтобы повторить сравнение, скомпилируйте исходным `bin/pabcnetc.exe`
+`native/tests/fixtures/graph-abc-brush-fills-compat.pas`, запустите
+полученный `.exe` из каталога фикстуры и проверьте PNG по хешу и цветам
+из `native/tests/reference/graph-abc-brush-fills/metadata.json`.
+После сборки нативных тестов команда `ctest --test-dir native/build/qt-editor
+-C Release -R graphabc --output-on-failure` запускает эту же программу через
+Qt и сверяет вывод, размер изображения, цвета заливки и её границы.
+В интерактивном PowerShell из корня репозитория:
+
+```powershell
+.\bin\pabcnetc.exe .\native\tests\fixtures\graph-abc-brush-fills-compat.pas
+Push-Location .\native\tests\fixtures
+.\graph-abc-brush-fills-compat.exe
+Get-FileHash .\graphabc-brush-fills.png -Algorithm SHA256
+Pop-Location
+.\native\build\tools\cmake\data\bin\cmake.exe --build native/build/qt-editor --config Release --target abc_graphabc_tests abc_graphabc_qt_tests
+.\native\build\tools\cmake\data\bin\ctest.exe --test-dir native/build/qt-editor -C Release -R graphabc --output-on-failure
+```
+
+Сверьте хеш с `original_png_sha256` в указанном файле метаданных.
 Перенесена основа целочисленного `GraphABC.Point`: `Pnt`, нулевой конструктор,
 конструкторы по двум координатам и упакованному `integer`, изменяемые `X/Y`,
 `IsEmpty`, обе перегрузки `Offset`, текст, равенство и хеширование.
@@ -222,7 +250,7 @@ PNG и 18 контрольных цветов записаны в
 Преобразования через `Size/PointF`, остальные геометрические
 операторы, полный набор статических методов и метаданных пока не перенесены.
 `Type.GetInterfaces` и выполнение методов через отражение остаются в работе.
-Остальные методы цвета, фигуры, перо, кисть, шрифт,
+Остальные методы цвета и фигур, дополнительные свойства пера и кисти, шрифт,
 изменение размеров, события, анимация, перенаправление ввода/вывода
 и полный жизненный цикл окна GraphABC пока не перенесены.
 `GraphABC` и вся стандартная библиотека остаются частично перенесёнными.

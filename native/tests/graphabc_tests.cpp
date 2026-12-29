@@ -168,5 +168,46 @@ int main(){
         "DrawCircle(1,2)","DrawCircle(1,2,3,clRed)"})
         error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
     (void)abc::compile("uses GraphABC,GraphWPF;begin GraphABC.DrawEllipse(1,2,3,4);GraphWPF.DrawCircle(1,2,3,Colors.Red);end.");
+    {std::vector<abc::GraphCommand> fills;auto fill_options=options;
+        fill_options.graph=[&](const abc::GraphCommand& command,auto){
+            if((command.kind==abc::GraphCommand::Kind::rectangle || command.kind==abc::GraphCommand::Kind::ellipse) && command.fill)
+                fills.push_back(command);
+        };
+        const auto drawing=abc::compile("uses GraphABC;begin MoveTo(100,200);Writeln(BrushColor.ToString,'|',PenColor.ToString);"
+            "SetSmoothingOff;FillRectangle(20,20,10,10);SetBrushColor(clRed);FillRect(30,10,40,20);"
+            "SetBrushColor(clGreen);FillEllipse(70,10,91,31);FillCircle(110,20,10);"
+            "Writeln(BrushColor.ToString,'|',PenColor.ToString,'|',PenX,'|',PenY);end.");
+        for(unsigned n=0;n<2;++n){std::istringstream input;std::ostringstream output;
+            check(abc::execute(drawing,input,output,fill_options)==0
+                && output.str()=="Color [White]|Color [Black]\nColor [Green]|Color [Black]|100|200\n",
+                "BrushColor default, independence from pen or execution reset differs");}
+        check(fills.size()==8,"GraphABC fill command count differs");
+        if(fills.size()==8)for(unsigned n=0;n<2;++n){
+            const auto& white=fills[n*4];const auto& red=fills[n*4+1];
+            const auto& ellipse=fills[n*4+2];const auto& circle=fills[n*4+3];
+            check(white.surface==abc::GraphSurface::abc && white.x==10 && white.y==10 && white.a==10 && white.b==10
+                && !white.stroke && white.fill && white.fill_argb==0xffffffffU && !white.antialias,
+                "FillRectangle reversed bounds or default brush differ");
+            check(red.x==30 && red.y==10 && red.a==10 && red.b==10 && red.fill_argb==0xffff0000U,
+                "FillRect alias or current brush differs");
+            check(ellipse.x==80 && ellipse.y==20 && ellipse.a==10 && ellipse.b==10 && !ellipse.stroke
+                && ellipse.fill && ellipse.fill_argb==0xff008000U && !ellipse.antialias,
+                "FillEllipse geometry or brush differs");
+            check(circle.x==110 && circle.y==20 && circle.a==10 && circle.b==10 && circle.fill_argb==0xff008000U,
+                "FillCircle geometry or brush differs");
+        }
+    }
+    for(const auto body:{"SetBrushColor(1)","BrushColor(1)","FillRectangle(1,2,3)","FillRect(1,2,3,4,clRed)",
+        "FillEllipse(1.5,2,3,4)","FillCircle(1,2)","FillCircle(1,2,3,clRed)"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    (void)abc::compile("uses GraphABC,GraphWPF;begin GraphABC.FillEllipse(1,2,3,4);GraphABC.FillCircle(1,2,3);end.");
+    {const auto color_state=abc::compile("uses GraphABC;begin SetBrushColor(Color.Empty);"
+        "Writeln(BrushColor.IsEmpty,'|',BrushColor=ARGB(0,0,0,0));"
+        "var setter:procedure(c:Color):=SetBrushColor;setter(clBlue);Writeln(BrushColor.ToString);end.");
+        std::istringstream input;std::ostringstream output;
+        const auto status=abc::execute(color_state,input,output);
+        if(status!=0 || output.str()!="False|True\nColor [Blue]\n")std::cerr<<"BrushColor state: status="<<status<<" output="<<output.str()<<'\n';
+        check(status==0 && output.str()=="False|True\nColor [Blue]\n",
+            "SolidBrush Color.Empty normalization or saved SetBrushColor differs");}
     if(failures)return 1;std::cout<<"GraphABC typed commands, screen/view state, one pixel query, clipping, reuse and diagnostics passed\n";return 0;
 }

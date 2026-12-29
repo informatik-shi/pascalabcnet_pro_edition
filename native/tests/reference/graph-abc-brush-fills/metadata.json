@@ -1,0 +1,27 @@
+{
+  "compiler_sha256": "B73CE38E98790B661DCC812D0114260F2C97AF9883279D244CB6CD3CC12C234B",
+  "graphabc_sha256": "EA17969D2C8B1B4FAB4C422ED37C60349279572771E107BAF59E481F782C203C",
+  "helper_sha256": "ED213D052A53B33ECDC36CD78EC2CB5F9198E121C145EC75F7C644513015A9EF",
+  "fixture_sha256": "2E152C53825864867ABBD4AFA19602FE8A0D2DC7C6228E3475329901720905F6",
+  "fixture": "native/tests/fixtures/graph-abc-brush-fills-compat.pas",
+  "original_png_sha256": "300F8DF67A9B4C4C7FFCD24E0E9B8AA932467FEF21AC3E031AD351BF1199C99C",
+  "original_pixels_argb": {
+    "5,5": "FFFFFFFF",
+    "14,14": "FFFFFFFF",
+    "15,5": "FF0000FF",
+    "30,10": "FFFF0000",
+    "39,19": "FFFF0000",
+    "40,15": "FF0000FF",
+    "50,10": "FFFF0000",
+    "59,19": "FFFF0000",
+    "60,15": "FF0000FF",
+    "80,20": "FF008000",
+    "110,20": "FF008000",
+    "70,20": "FF008000",
+    "90,20": "FF0000FF",
+    "110,10": "FF0000FF",
+    "110,30": "FF0000FF"
+  },
+  "scope": "Default white brush, SetBrushColor, FillRectangle/FillRect exclusive right and bottom edges, FillEllipse/FillCircle shape and unchanged pen state",
+  "limitations": "Solid brush only; hatch/gradient/texture brushes, exact cross-backend raster equivalence and complete GraphABC remain pending."
+}

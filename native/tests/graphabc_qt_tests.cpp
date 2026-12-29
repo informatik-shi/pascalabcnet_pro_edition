@@ -63,6 +63,17 @@ int main(int argc,char** argv){
             if(!pixel(image,point.x(),point.y(),Qt::red))return 1;
         for(const auto point:{QPoint(20,20),QPoint(31,20),QPoint(60,20),QPoint(71,20),QPoint(99,20),QPoint(110,20)})
             if(!pixel(image,point.x(),point.y(),Qt::white))return 1;
+    }else if(profile=="brush-fills"){
+        const auto path=directory.filePath("graphabc-brush-fills.png");const QImage image(path);
+        if(!png(path) || image.size()!=QSize(640,480))return 1;
+        for(const auto point:{QPoint(5,5),QPoint(14,14)})
+            if(!pixel(image,point.x(),point.y(),Qt::white))return 1;
+        for(const auto point:{QPoint(4,5),QPoint(15,5),QPoint(29,15),QPoint(40,15),QPoint(49,15),QPoint(60,15)})
+            if(!pixel(image,point.x(),point.y(),Qt::blue))return 1;
+        for(const auto point:{QPoint(30,10),QPoint(39,19),QPoint(50,10),QPoint(59,19)})
+            if(!pixel(image,point.x(),point.y(),Qt::red))return 1;
+        for(const auto point:{QPoint(80,20),QPoint(110,20)})
+            if(!pixel(image,point.x(),point.y(),Qt::darkGreen))return 1;
     }else if(profile=="title"){
         const QImage image(directory.filePath("graphabc-title.png"));
         if(image.size()!=QSize(640,480) || !pixel(image,0,0,Qt::white))return 1;

@@ -567,6 +567,12 @@ std::span<const Signature> signatures() {
         add("$graphabc_draw_rectangle",{Type::integer,Type::integer,Type::integer,Type::integer},Type::unit,Function::graph_abc);
         add("$graphabc_draw_ellipse",{Type::integer,Type::integer,Type::integer,Type::integer},Type::unit,Function::graph_abc);
         add("$graphabc_draw_circle",{Type::integer,Type::integer,Type::integer},Type::unit,Function::graph_abc);
+        for(const auto name:{"$graphabc_brush_argb","$graphabc_brush_flags"})add(name,{},Type::integer,Function::graph_abc);
+        add("$graphabc_brush_name",{},Type::string,Function::graph_abc);
+        add("$graphabc_set_brush_color",{Type::integer,Type::integer,Type::string},Type::unit,Function::graph_abc);
+        for(const auto name:{"$graphabc_fill_rectangle","$graphabc_fill_ellipse"})
+            add(name,{Type::integer,Type::integer,Type::integer,Type::integer},Type::unit,Function::graph_abc);
+        add("$graphabc_fill_circle",{Type::integer,Type::integer,Type::integer},Type::unit,Function::graph_abc);
         return entries;
     }();
     return catalog;

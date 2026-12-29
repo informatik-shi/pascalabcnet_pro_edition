@@ -27,18 +27,30 @@ Value invoke_graphabc(std::string_view name,std::span<const Value> args,const Ex
     if((name=="$graphabc_pen_argb" || name=="$graphabc_pen_flags" || name=="$graphabc_pen_name") && state.pen_flags==0){
         state.pen_flags=2;state.pen_name=NilString{};
     }
+    if((name=="$graphabc_brush_argb" || name=="$graphabc_brush_flags" || name=="$graphabc_brush_name") && state.brush_flags==0){
+        state.brush_flags=2;state.brush_name=NilString{};
+    }
     if(name=="$graphabc_width")return state.width;
     if(name=="$graphabc_height")return state.height;
     if(name=="$graphabc_caption")return state.caption;
     if(name=="$graphabc_pen_argb")return std::bit_cast<std::int32_t>(state.pen_argb);
     if(name=="$graphabc_pen_flags")return state.pen_flags;
     if(name=="$graphabc_pen_name")return state.pen_name;
+    if(name=="$graphabc_brush_argb")return std::bit_cast<std::int32_t>(state.brush_argb);
+    if(name=="$graphabc_brush_flags")return state.brush_flags;
+    if(name=="$graphabc_brush_name")return state.brush_name;
     if(name=="$graphabc_pen_width")return static_cast<double>(state.pen_width);
     if(name=="$graphabc_pen_x")return state.pen_x;
     if(name=="$graphabc_pen_y")return state.pen_y;
     if(name=="$graphabc_smoothing")return state.smoothing;
     if(name=="$graphabc_set_pen_color"){
         state.pen_argb=std::bit_cast<std::uint32_t>(std::get<std::int32_t>(args[0]));state.pen_flags=std::get<std::int32_t>(args[1]);state.pen_name=args[2];return std::int32_t{0};
+    }
+    if(name=="$graphabc_set_brush_color"){
+        state.brush_argb=std::bit_cast<std::uint32_t>(std::get<std::int32_t>(args[0]));
+        state.brush_flags=std::get<std::int32_t>(args[1]);state.brush_name=args[2];
+        if(state.brush_flags==0){state.brush_flags=2;state.brush_name=NilString{};}
+        return std::int32_t{0};
     }
     if(name=="$graphabc_set_pen_width"){state.pen_width=static_cast<float>(std::get<std::int32_t>(args[0]));return std::int32_t{0};}
     if(name=="$graphabc_set_smoothing"){state.smoothing=std::get<bool>(args[0]);return std::int32_t{0};}
@@ -103,10 +115,24 @@ Value invoke_graphabc(std::string_view name,std::span<const Value> args,const Ex
         rectangle.width=state.pen_width;rectangle.antialias=state.smoothing;
         options.graph(rectangle,at);return std::int32_t{0};
     }
-    if(name=="$graphabc_draw_ellipse" || name=="$graphabc_draw_circle"){
+    if(name=="$graphabc_fill_rectangle"){
+        const auto x1=std::get<std::int32_t>(args[0]),y1=std::get<std::int32_t>(args[1]);
+        const auto x2=std::get<std::int32_t>(args[2]),y2=std::get<std::int32_t>(args[3]);
+        const auto left=std::min(x1,x2),top=std::min(y1,y2);
+        const auto right=std::max(x1,x2),bottom=std::max(y1,y2);
+        GraphCommand rectangle{GraphCommand::Kind::rectangle};rectangle.surface=GraphSurface::abc;
+        rectangle.x=left;rectangle.y=top;
+        rectangle.a=std::bit_cast<std::int32_t>(std::bit_cast<std::uint32_t>(right)-std::bit_cast<std::uint32_t>(left));
+        rectangle.b=std::bit_cast<std::int32_t>(std::bit_cast<std::uint32_t>(bottom)-std::bit_cast<std::uint32_t>(top));
+        rectangle.stroke=false;rectangle.fill=true;rectangle.fill_argb=state.brush_argb;
+        rectangle.antialias=false;options.graph(rectangle,at);return std::int32_t{0};
+    }
+    if(name=="$graphabc_draw_ellipse" || name=="$graphabc_draw_circle"
+        || name=="$graphabc_fill_ellipse" || name=="$graphabc_fill_circle"){
         const auto wrap=[](std::uint32_t value){return std::bit_cast<std::int32_t>(value);};
         const auto x=std::get<std::int32_t>(args[0]),y=std::get<std::int32_t>(args[1]);
-        const auto circle=name=="$graphabc_draw_circle";
+        const auto circle=name=="$graphabc_draw_circle" || name=="$graphabc_fill_circle";
+        const auto fill=name=="$graphabc_fill_ellipse" || name=="$graphabc_fill_circle";
         const auto radius=circle ? std::get<std::int32_t>(args[2]) : 0;
         const auto x1=circle ? wrap(std::bit_cast<std::uint32_t>(x)-std::bit_cast<std::uint32_t>(radius)) : x;
         const auto y1=circle ? wrap(std::bit_cast<std::uint32_t>(y)-std::bit_cast<std::uint32_t>(radius)) : y;
@@ -121,8 +147,10 @@ Value invoke_graphabc(std::string_view name,std::span<const Value> args,const Ex
         GraphCommand ellipse{GraphCommand::Kind::ellipse};ellipse.surface=GraphSurface::abc;
         ellipse.x=double(left)+double(width)/2;ellipse.y=double(top)+double(height)/2;
         ellipse.a=double(width)/2;ellipse.b=double(height)/2;
-        ellipse.stroke_argb=state.pen_argb;ellipse.argb=state.pen_argb;
-        ellipse.width=state.pen_width;ellipse.antialias=state.smoothing;
+        ellipse.stroke=!fill;ellipse.fill=fill;
+        if(fill)ellipse.fill_argb=state.brush_argb;
+        else{ellipse.stroke_argb=state.pen_argb;ellipse.argb=state.pen_argb;ellipse.width=state.pen_width;}
+        ellipse.antialias=state.smoothing;
         options.graph(ellipse,at);return std::int32_t{0};
     }
     GraphCommand command{GraphCommand::Kind::pixel_cells};command.surface=GraphSurface::abc;
