@@ -171,6 +171,12 @@ PNG-пикселям и проверены в нативных тестах.
 `GraphABC.DrawRectangle` или `GraphWPF.DrawRectangle`. Для варианта GraphWPF
 при таком импорте пока используйте квалифицированное имя.
 Пример: `examples/graphabc-draw-rectangle.pas`.
+`DrawEllipse(x1,y1,x2,y2)` и `DrawCircle(x,y,r)` рисуют контур текущим
+пером. Для эллипса углы нормализуются независимо по каждой оси, а ширина
+и высота уменьшаются на один пиксель согласно исходному `GraphABCHelper`.
+Окружность использует тот же контур с границами `x-r`, `y-r`, `x+r+1`,
+`y+r+1`. Позиция пера остаётся прежней. Пример:
+`examples/graphabc-draw-ellipses.pas`.
 
 Проверка переноса `Line` воспроизводится в Windows из корня репозитория.
 Сначала исходный `bin/pabcnetc.exe` компилирует
@@ -188,6 +194,10 @@ Qt-тест сам запускает ту же фикстуру через `abc
 `native/tests/fixtures/graph-abc-draw-rectangle-compat.pas`; исходный хеш PNG
 и семь контрольных пикселей находятся в
 `native/tests/reference/graph-abc-draw-rectangle/metadata.json`.
+Для эллипсов и окружности используйте аналогичную фикстуру
+`native/tests/fixtures/graph-abc-draw-ellipses-compat.pas`; хеш исходного
+PNG и 18 контрольных цветов записаны в
+`native/tests/reference/graph-abc-draw-ellipses/metadata.json`.
 Перенесена основа целочисленного `GraphABC.Point`: `Pnt`, нулевой конструктор,
 конструкторы по двум координатам и упакованному `integer`, изменяемые `X/Y`,
 `IsEmpty`, обе перегрузки `Offset`, текст, равенство и хеширование.

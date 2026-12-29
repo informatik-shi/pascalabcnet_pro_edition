@@ -1,0 +1,29 @@
+{
+  "compiler_sha256": "B73CE38E98790B661DCC812D0114260F2C97AF9883279D244CB6CD3CC12C234B",
+  "graphabc_sha256": "EA17969D2C8B1B4FAB4C422ED37C60349279572771E107BAF59E481F782C203C",
+  "helper_sha256": "ED213D052A53B33ECDC36CD78EC2CB5F9198E121C145EC75F7C644513015A9EF",
+  "fixture": "native/tests/fixtures/graph-abc-draw-ellipses-compat.pas",
+  "original_png_sha256": "1F151FFB8249F03A02719CCA3493BB195F921E5EEDA4DF0D175DA3E51BC5B0D0",
+  "original_pixels_argb": {
+    "10,20": "FFFF0000",
+    "20,10": "FFFF0000",
+    "30,20": "FFFF0000",
+    "20,30": "FFFF0000",
+    "20,20": "FFFFFFFF",
+    "31,20": "FFFFFFFF",
+    "50,20": "FFFF0000",
+    "60,10": "FFFF0000",
+    "70,20": "FFFF0000",
+    "60,30": "FFFF0000",
+    "60,20": "FFFFFFFF",
+    "71,20": "FFFFFFFF",
+    "89,20": "FFFF0000",
+    "99,10": "FFFF0000",
+    "109,20": "FFFF0000",
+    "99,30": "FFFF0000",
+    "99,20": "FFFFFFFF",
+    "110,20": "FFFFFFFF"
+  },
+  "scope": "DrawEllipse normal and reversed corners, DrawCircle delegated bounds, current pen, unchanged position",
+  "limitations": "Pen styles/caps, degenerate or overflowed extents, exact cross-backend raster equivalence and complete GraphABC remain pending."
+}

@@ -145,5 +145,28 @@ int main(){
         error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
     (void)abc::compile("uses GraphABC,GraphWPF;begin GraphWPF.DrawRectangle(1,2,3,4,GraphWPF.Colors.Red);GraphABC.DrawRectangle(1,2,3,4);end.");
     (void)abc::compile("uses GraphWPF,GraphABC;begin DrawRectangle(1,2,3,4);GraphWPF.DrawRectangle(1,2,3,4,Colors.Red);end.");
+    {std::vector<abc::GraphCommand> ellipses;auto ellipse_options=options;
+        ellipse_options.graph=[&](const abc::GraphCommand& command,auto){if(command.kind==abc::GraphCommand::Kind::ellipse)ellipses.push_back(command);};
+        const auto drawing=abc::compile("uses GraphABC;begin SetPenColor(clRed);SetPenWidth(3);SetSmoothingOff;MoveTo(100,200);"
+            "DrawEllipse(10,10,31,31);DrawCircle(60,20,10);DrawEllipse(110,31,89,10);Writeln(PenX,'|',PenY,'|',PenWidth);end.");
+        for(unsigned n=0;n<2;++n){std::istringstream input;std::ostringstream output;
+            check(abc::execute(drawing,input,output,ellipse_options)==0 && output.str()=="100|200|3\n",
+                "DrawEllipse/DrawCircle changed the pen position or failed on reuse");}
+        check(ellipses.size()==6,"GraphABC ellipse count differs");
+        if(ellipses.size()==6)for(unsigned n=0;n<2;++n){
+            const auto& first=ellipses[n*3];const auto& circle=ellipses[n*3+1];const auto& reversed=ellipses[n*3+2];
+            check(first.surface==abc::GraphSurface::abc && first.x==20 && first.y==20 && first.a==10 && first.b==10
+                && first.stroke && !first.fill && first.stroke_argb==0xffff0000U && first.width==3 && !first.antialias,
+                "DrawEllipse bounds or pen differ");
+            check(circle.x==60 && circle.y==20 && circle.a==10 && circle.b==10 && circle.stroke_argb==0xffff0000U,
+                "DrawCircle did not match DrawEllipse bounds");
+            check(reversed.x==99 && reversed.y==20 && reversed.a==10 && reversed.b==10,
+                "DrawEllipse did not normalize reversed corners");
+        }
+    }
+    for(const auto body:{"DrawEllipse(1,2,3)","DrawEllipse(1,2,3,4,clRed)","DrawEllipse(1.5,2,3,4)",
+        "DrawCircle(1,2)","DrawCircle(1,2,3,clRed)"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    (void)abc::compile("uses GraphABC,GraphWPF;begin GraphABC.DrawEllipse(1,2,3,4);GraphWPF.DrawCircle(1,2,3,Colors.Red);end.");
     if(failures)return 1;std::cout<<"GraphABC typed commands, screen/view state, one pixel query, clipping, reuse and diagnostics passed\n";return 0;
 }

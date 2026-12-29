@@ -54,6 +54,15 @@ int main(int argc,char** argv){
         if(!pixel(image,10,15,Qt::red) || !pixel(image,19,15,Qt::red) || !pixel(image,20,15,Qt::white)
             || !pixel(image,30,35,Qt::red) || !pixel(image,39,35,Qt::red) || !pixel(image,40,35,Qt::white)
             || !pixel(image,15,15,Qt::white))return 1;
+    }else if(profile=="draw-ellipses"){
+        const auto path=directory.filePath("graphabc-draw-ellipses.png");const QImage image(path);
+        if(!png(path) || image.size()!=QSize(640,480))return 1;
+        for(const auto point:{QPoint(10,20),QPoint(20,10),QPoint(30,20),QPoint(20,30),
+            QPoint(50,20),QPoint(60,10),QPoint(70,20),QPoint(60,30),
+            QPoint(89,20),QPoint(99,10),QPoint(109,20),QPoint(99,30)})
+            if(!pixel(image,point.x(),point.y(),Qt::red))return 1;
+        for(const auto point:{QPoint(20,20),QPoint(31,20),QPoint(60,20),QPoint(71,20),QPoint(99,20),QPoint(110,20)})
+            if(!pixel(image,point.x(),point.y(),Qt::white))return 1;
     }else if(profile=="title"){
         const QImage image(directory.filePath("graphabc-title.png"));
         if(image.size()!=QSize(640,480) || !pixel(image,0,0,Qt::white))return 1;

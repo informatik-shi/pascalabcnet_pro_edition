@@ -565,6 +565,8 @@ std::span<const Signature> signatures() {
         add("$graphabc_line_pen",{Type::integer,Type::integer,Type::integer,Type::integer},Type::unit,Function::graph_abc);
         add("$graphabc_line_color",{Type::integer,Type::integer,Type::integer,Type::integer,Type::integer},Type::unit,Function::graph_abc);
         add("$graphabc_draw_rectangle",{Type::integer,Type::integer,Type::integer,Type::integer},Type::unit,Function::graph_abc);
+        add("$graphabc_draw_ellipse",{Type::integer,Type::integer,Type::integer,Type::integer},Type::unit,Function::graph_abc);
+        add("$graphabc_draw_circle",{Type::integer,Type::integer,Type::integer},Type::unit,Function::graph_abc);
         return entries;
     }();
     return catalog;
