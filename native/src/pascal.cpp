@@ -3348,10 +3348,12 @@ private:
             && name!="lineto" && name!="linerel" && name!="line" && name!="drawrectangle"
             && name!="drawellipse" && name!="drawcircle" && name!="fillrectangle" && name!="fillrect"
             && name!="fillellipse" && name!="fillcircle" && name!="rectangle" && name!="ellipse" && name!="circle"
+            && name!="arc" && name!="fillpie" && name!="drawpie" && name!="pie"
             && name!="smoothingison" && name!="setsmoothing" && name!="setsmoothingon" && name!="setsmoothingoff"))return {};
         if((name=="line" || name=="drawrectangle" || name=="drawellipse" || name=="drawcircle"
             || name=="fillrectangle" || name=="fillrect" || name=="fillellipse" || name=="fillcircle"
-            || name=="rectangle" || name=="ellipse" || name=="circle")
+            || name=="rectangle" || name=="ellipse" || name=="circle" || name=="arc"
+            || name=="fillpie" || name=="drawpie" || name=="pie")
             && global && imported_units_.contains("graphwpf") && !graphabc_preferred_)return {};
         if(!source.type_arguments.empty())throw Error("E_TYPE",at,"GraphABC graphics routines are not generic","Графические процедуры GraphABC не являются обобщёнными");
         const bool value=source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field;

@@ -36,6 +36,8 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,Type point,std::
     else if(name=="fillrectangle" || name=="fillrect" || name=="fillellipse")
         parameters={{Type::integer,"x1"},{Type::integer,"y1"},{Type::integer,"x2"},{Type::integer,"y2"}};
     else if(name=="fillcircle")parameters={{Type::integer,"x"},{Type::integer,"y"},{Type::integer,"r"}};
+    else if(name=="arc" || name=="fillpie" || name=="drawpie" || name=="pie")
+        parameters={{Type::integer,"x"},{Type::integer,"y"},{Type::integer,"r"},{Type::integer,"a1"},{Type::integer,"a2"}};
     else if(name=="smoothingison")result=Type::boolean;
     else if(name=="setsmoothing")parameters.push_back({Type::boolean,"value"});
     else if(name=="setsmoothingon" || name=="setsmoothingoff"){}
@@ -115,6 +117,10 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,Type point,std::
         for(const auto& parameter:routine.signature.parameters)args.push_back(b.read(parameter.local));
         call=b.builtin(name=="fillcircle" ? "$graphabc_fill_circle"
             : name=="fillellipse" ? "$graphabc_fill_ellipse" : "$graphabc_fill_rectangle",std::move(args));
+    }else if(name=="arc" || name=="fillpie" || name=="drawpie" || name=="pie"){
+        for(const auto& parameter:routine.signature.parameters)args.push_back(b.read(parameter.local));
+        call=b.builtin(name=="arc" ? "$graphabc_arc" : name=="fillpie" ? "$graphabc_fill_pie"
+            : name=="drawpie" ? "$graphabc_draw_pie" : "$graphabc_pie",std::move(args));
     }else if(name=="$wpf_moveto" || name=="$wpf_moverel"){
         for(const auto& parameter:routine.signature.parameters)args.push_back(b.read(parameter.local));args.push_back(b.integer(name=="$wpf_moverel" ? 1 : 0));
         call=b.builtin("$graph_pen_motion",std::move(args));

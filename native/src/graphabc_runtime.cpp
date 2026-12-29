@@ -83,6 +83,29 @@ Value invoke_graphabc(std::string_view name,std::span<const Value> args,const Ex
         }
         return std::int32_t{0};
     }
+    if(name=="$graphabc_pie"){
+        invoke_graphabc("$graphabc_fill_pie",args,options,state,at);
+        invoke_graphabc("$graphabc_draw_pie",args,options,state,at);
+        return std::int32_t{0};
+    }
+    if(name=="$graphabc_arc" || name=="$graphabc_fill_pie" || name=="$graphabc_draw_pie"){
+        const auto wrap=[](std::uint32_t value){return std::bit_cast<std::int32_t>(value);};
+        auto first=wrap(360U-std::bit_cast<std::uint32_t>(std::get<std::int32_t>(args[3])));
+        auto last=wrap(360U-std::bit_cast<std::uint32_t>(std::get<std::int32_t>(args[4])));
+        if(last<first)std::swap(first,last);
+        const auto sweep=wrap(std::bit_cast<std::uint32_t>(last)-std::bit_cast<std::uint32_t>(first));
+        const auto fill=name=="$graphabc_fill_pie";
+        GraphCommand command{fill || name=="$graphabc_draw_pie" ? GraphCommand::Kind::sector : GraphCommand::Kind::arc};
+        command.surface=GraphSurface::abc;
+        command.x=std::get<std::int32_t>(args[0]);command.y=std::get<std::int32_t>(args[1]);
+        command.a=command.b=std::get<std::int32_t>(args[2]);
+        command.start_angle=360.0-double(last);command.sweep_angle=sweep;
+        command.stroke=!fill;command.fill=fill;
+        if(fill)command.fill_argb=state.brush_argb;
+        else{command.stroke_argb=state.pen_argb;command.argb=state.pen_argb;command.width=state.pen_width;
+            command.round_cap=name=="$graphabc_arc";}
+        command.antialias=state.smoothing;options.graph(command,at);return std::int32_t{0};
+    }
     if(name=="$graphabc_set_caption"){
         const auto& text=string_text(args[0]);const auto end=text.find(u'\0');
         state.caption=text.substr(0,end);

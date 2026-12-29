@@ -441,6 +441,21 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
     case Kind::sector: {
         const auto radius=command.a;
         const QRectF bounds(command.x-radius,command.y-radius,2*radius,2*radius);
+        if(surface_==GraphSurface::abc){
+            const auto start=static_cast<int>(std::lround(std::fmod(command.start_angle,360.0)*16));
+            const auto sweep=static_cast<int>(std::lround(std::clamp(command.sweep_angle,-360.0,360.0)*16));
+            if(command.kind==Kind::arc)painter.drawArc(bounds,start,sweep);
+            else{
+                painter.drawPie(bounds,start,sweep);
+                if(command.stroke){
+                    constexpr auto radians=3.14159265358979323846/180.0;
+                    for(const auto angle:{command.start_angle,command.start_angle+command.sweep_angle})
+                        painter.drawPoint(QPointF(command.x+radius*std::cos(angle*radians),
+                            command.y-radius*std::sin(angle*radians)));
+                }
+            }
+            break;
+        }
         QPainterPath path;
         const auto direction=mathematical ? -1 : 1;
         path.arcMoveTo(bounds,direction*command.start_angle);

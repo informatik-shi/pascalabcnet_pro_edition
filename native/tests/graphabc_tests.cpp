@@ -246,5 +246,39 @@ int main(){
         "Circle(1,2)","Circle(1,2,3,clRed)"})
         error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
     (void)abc::compile("uses GraphABC,GraphWPF;begin GraphABC.Rectangle(1,2,3,4);GraphABC.Ellipse(1,2,3,4);GraphABC.Circle(1,2,3);end.");
+    {std::vector<abc::GraphCommand> angular;auto angular_options=options;
+        angular_options.graph=[&](const abc::GraphCommand& command,auto){
+            if(command.kind==abc::GraphCommand::Kind::arc || command.kind==abc::GraphCommand::Kind::sector)
+                angular.push_back(command);
+        };
+        const auto drawing=abc::compile("uses GraphABC;begin SetBrushColor(clRed);SetPenColor(clBlue);SetPenWidth(2);"
+            "SetSmoothingOff;MoveTo(100,200);Arc(20,20,10,0,90);FillPie(60,20,10,0,90);"
+            "DrawPie(100,20,10,0,90);Pie(140,20,10,0,90);"
+            "Writeln(PenX,'|',PenY,'|',PenColor.ToString,'|',BrushColor.ToString);end.");
+        for(unsigned n=0;n<2;++n){std::istringstream input;std::ostringstream output;
+            check(abc::execute(drawing,input,output,angular_options)==0
+                && output.str()=="100|200|Color [Blue]|Color [Red]\n",
+                "Angular GraphABC commands changed pen or brush state");}
+        check(angular.size()==10,"Arc and pie command count differs");
+        if(angular.size()==10)for(unsigned n=0;n<2;++n){
+            const auto& arc=angular[n*5];const auto& fill=angular[n*5+1];
+            const auto& outline=angular[n*5+2];const auto& pie_fill=angular[n*5+3];const auto& pie_outline=angular[n*5+4];
+            check(arc.surface==abc::GraphSurface::abc && arc.kind==abc::GraphCommand::Kind::arc
+                && arc.x==20 && arc.y==20 && arc.a==10 && arc.start_angle==0 && arc.sweep_angle==90
+                && arc.stroke && !arc.fill && arc.stroke_argb==0xff0000ffU && arc.width==2 && !arc.antialias,
+                "Arc bounds, angles or pen differ");
+            check(fill.kind==abc::GraphCommand::Kind::sector && fill.x==60 && !fill.stroke && fill.fill
+                && fill.fill_argb==0xffff0000U && fill.start_angle==0 && fill.sweep_angle==90,
+                "FillPie geometry or brush differs");
+            check(outline.kind==abc::GraphCommand::Kind::sector && outline.x==100 && outline.stroke && !outline.fill
+                && outline.stroke_argb==0xff0000ffU,"DrawPie outline differs");
+            check(pie_fill.x==140 && !pie_fill.stroke && pie_fill.fill && pie_fill.fill_argb==0xffff0000U
+                && pie_outline.x==140 && pie_outline.stroke && !pie_outline.fill,
+                "Pie must fill before stroking");
+        }
+    }
+    for(const auto body:{"Arc(1,2,3,4)","FillPie(1,2,3,4,5,clRed)","DrawPie(1.5,2,3,4,5)","Pie(1,2,3)"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    (void)abc::compile("uses GraphABC,GraphWPF;begin GraphABC.Arc(1,2,3,4,5);GraphABC.Pie(1,2,3,4,5);end.");
     if(failures)return 1;std::cout<<"GraphABC typed commands, screen/view state, one pixel query, clipping, reuse and diagnostics passed\n";return 0;
 }

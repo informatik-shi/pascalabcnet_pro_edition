@@ -85,6 +85,17 @@ int main(int argc,char** argv){
             if(!pixel(image,point.x(),point.y(),Qt::red))return 1;
         for(const auto point:{QPoint(31,20),QPoint(20,31),QPoint(71,20),QPoint(111,20)})
             if(!pixel(image,point.x(),point.y(),Qt::white))return 1;
+    }else if(profile=="angular-shapes"){
+        const auto path=directory.filePath("graphabc-angular-shapes.png");const QImage image(path);
+        if(!png(path) || image.size()!=QSize(640,480))return 1;
+        for(const auto point:{QPoint(20,10),QPoint(30,20),QPoint(100,10),QPoint(100,15),
+            QPoint(110,20),QPoint(105,20),QPoint(140,10),QPoint(140,15),QPoint(150,20),QPoint(145,20)})
+            if(!pixel(image,point.x(),point.y(),Qt::blue))return 1;
+        for(const auto point:{QPoint(60,12),QPoint(65,15),QPoint(68,18),QPoint(145,15)})
+            if(!pixel(image,point.x(),point.y(),Qt::red))return 1;
+        for(const auto point:{QPoint(20,20),QPoint(10,20),QPoint(20,30),QPoint(60,20),
+            QPoint(70,20),QPoint(105,15),QPoint(140,30)})
+            if(!pixel(image,point.x(),point.y(),Qt::white))return 1;
     }else if(profile=="title"){
         const QImage image(directory.filePath("graphabc-title.png"));
         if(image.size()!=QSize(640,480) || !pixel(image,0,0,Qt::white))return 1;
