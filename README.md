@@ -15,10 +15,11 @@ two compiler targets:
 
 ## Downloads
 
-Try the [experimental ABC Native Qt release for Windows x64](https://github.com/informatik-shi/pascalabcnet_pro_edition/releases/tag/native-cpp-qt-dev.229).
-Extract the [portable ZIP](https://github.com/informatik-shi/pascalabcnet_pro_edition/releases/download/native-cpp-qt-dev.229/ABC-Native-Qt-win-x64.zip)
-and run `Launch.cmd`. Open `examples/graphabc-window.pas` or
-`examples/graphabc-paths.pas` and press F9. This C++ build supports a
+Try the [experimental ABC Native Qt release for Windows x64](https://github.com/informatik-shi/pascalabcnet_pro_edition/releases/tag/native-cpp-qt-dev.230).
+Extract the [portable ZIP](https://github.com/informatik-shi/pascalabcnet_pro_edition/releases/download/native-cpp-qt-dev.230/ABC-Native-Qt-win-x64.zip)
+and run `Launch.cmd`. Open `examples/graphabc-animation.pas` and press F9 to see a
+planet in orbit. For static drawings, try `graphabc-window.pas` and
+`graphabc-paths.pas` in the same folder. This C++ build supports a
 [subset of PascalABC.NET](native/README.md) and runs without installing Qt or .NET.
 
 The [GitHub Releases page](https://github.com/informatik-shi/pascalabcnet_pro_edition/releases)
