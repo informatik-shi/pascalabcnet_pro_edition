@@ -41,9 +41,13 @@ double TimeContext::benchmark(std::int32_t repeats,const std::function<void()>& 
     const auto elapsed=(clock_()-start)/1'000'000;
     return static_cast<double>(elapsed)/static_cast<double>(repeats);
 }
-void TimeContext::sleep(std::int32_t duration,SourceLocation location,const ExecutionOptions& options) const {
+void TimeContext::sleep(std::int32_t duration,SourceLocation location,const ExecutionOptions& options,
+    const std::function<void()>& process_events) const {
     if (duration< -1) throw runtime_error(RuntimeError::sleep_duration,location);
-    const auto check=[&] {if (options.cancelled && options.cancelled()) throw runtime_error(RuntimeError::cancelled,location);};
+    const auto check=[&] {
+        if (options.cancelled && options.cancelled()) throw runtime_error(RuntimeError::cancelled,location);
+        if(process_events)process_events();
+    };
     if (!duration) {check();pause_(0);check();return;}
     const bool infinite=duration==-1;
     const auto begin=infinite ? 0 : clock_();

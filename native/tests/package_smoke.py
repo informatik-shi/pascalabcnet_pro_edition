@@ -78,6 +78,19 @@ end.
         data = (folder / name).read_bytes()
         if not data.startswith(b"\x89PNG\r\n\x1a\n") or struct.unpack_from(">II", data, 16) != size:
             raise RuntimeError(f"Wrong portable GraphABC PNG: {name}")
+    animation = (folder / "examples" / "graphabc-animation.pas").read_text(encoding="utf-8-sig")
+    body, end, trailing = animation.rpartition("end.")
+    if not end or trailing.strip():
+        raise RuntimeError("Unexpected GraphABC animation structure")
+    source.write_text(body + "  Window.Save('orbit.png'); Window.Close; end.\n", encoding="utf-8")
+    run = subprocess.run([str(folder / "bin" / "abc-qt.exe"), "run", str(source)],
+                         cwd=folder, env=dict(env, QT_QPA_PLATFORM="offscreen"),
+                         capture_output=True, timeout=30, **startup)
+    if run.returncode not in (-1, 255, 0xffffffff):
+        raise RuntimeError(f"Portable GraphABC animation failed: {run.returncode}, {run.stderr!r}")
+    frame = (folder / "orbit.png").read_bytes()
+    if not frame.startswith(b"\x89PNG\r\n\x1a\n") or struct.unpack_from(">II", frame, 16) != (520, 360):
+        raise RuntimeError("Wrong final GraphABC frame")
 
 
 def main():
@@ -2315,6 +2328,7 @@ def main():
             if name == "Qt":
                 check_graphabc_package(folder, env, startup)
                 results[-1]["graphabc_paths_and_window_images"] = "passed"
+                results[-1]["graphabc_animation"] = "passed"
                 results[-1]["native_file_logs_and_static_bootstrap"] = "passed"
                 results[-1]["pre_main_missing_dll_diagnostic"] = "passed"
     print(json.dumps(results, ensure_ascii=False, indent=2))

@@ -6,6 +6,7 @@
 #include "drawing_color_binding.hpp"
 #include "graphabc_binding.hpp"
 #include "graphabc_path.hpp"
+#include "graphabc_window.hpp"
 #include "generators.hpp"
 #include "random_sequence.hpp"
 #include "directory_sequence.hpp"
@@ -3434,6 +3435,7 @@ private:
             {"window","caption","windowcaption","setwindowcaption"},
             {"window","title","windowtitle","setwindowtitle"},
             {"window","center","windowcenter",{},true},
+            {"window","centeronscreen","centerwindow",{},true},
             {"window","setsize","setwindowsize",{},true},
             {"window","clear","clearwindow",{},true},
             {"window","save","savewindow",{},true},
@@ -3474,7 +3476,7 @@ private:
             && name!="savewindow" && name!="windowwidth" && name!="windowheight" && name!="windowcaption"
             && name!="setwindowsize" && name!="setwindowwidth" && name!="setwindowheight" && name!="windowcenter"
             && name!="graphboxwidth" && name!="graphboxheight" && name!="graphboxleft" && name!="graphboxtop"
-            && name!="loadwindow" && name!="fillwindow"
+            && name!="loadwindow" && name!="fillwindow" && !graphabc_window_action(name)
             && name!="screenwidth" && name!="screenheight" && name!="closewindow" && name!="windowtitle"
             && name!="setwindowtitle" && name!="setwindowcaption" && name!="pencolor" && name!="setpencolor"
             && name!="brushcolor" && name!="setbrushcolor"

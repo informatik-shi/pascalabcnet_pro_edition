@@ -1,5 +1,6 @@
 #include "graphabc_binding.hpp"
 #include "graphabc_path.hpp"
+#include "graphabc_window.hpp"
 #include "native_class_builder.hpp"
 
 namespace abc {
@@ -68,7 +69,7 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,Type point,std::
     else if(name=="setsmoothing")parameters.push_back({Type::boolean,"value"});
     else if(name=="setsmoothingon" || name=="setsmoothingoff"){}
     else if(name=="$wpf_moveto" || name=="$wpf_moverel")parameters={{Type::real,"x"},{Type::real,"y"}};
-    else if(name!="closewindow")throw Error("E_HIR",at,"Unknown native GraphABC routine","Неизвестная нативная процедура GraphABC");
+    else if(name!="closewindow" && !graphabc_window_action(name))throw Error("E_HIR",at,"Unknown native GraphABC routine","Неизвестная нативная процедура GraphABC");
     if(module.routines.size()>=256 || module.locals.size()+parameters.size()+1>4096)
         throw Error("E_LIMIT",at,"GraphABC helper limit exceeded","Превышен лимит помощников GraphABC");
     NativeClassBuilder b{module,at,color,Type::invalid,Type::invalid,0,0};b.prefix="graphabc";
@@ -97,6 +98,8 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,Type point,std::
         args.push_back(name=="setwindowheight" ? b.builtin("$graphabc_width") : b.read(routine.signature.parameters.front().local));
         args.push_back(name=="setwindowwidth" ? b.builtin("$graphabc_height") : b.read(routine.signature.parameters.back().local));
         call=b.builtin("$graphabc_resize",std::move(args));
+    }else if(const auto* action=graphabc_window_action(name)){
+        call=b.builtin(action->builtin);
     }else if(name=="windowcenter"){
         const auto output=routine.signature.result_local;
         for(unsigned axis=0;axis<2;++axis){

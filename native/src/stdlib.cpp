@@ -1,5 +1,6 @@
 #include "stdlib.hpp"
 #include "graph_runtime.hpp"
+#include "graphabc_window.hpp"
 #include "graph_style_members.hpp"
 #include "turtle_calls.hpp"
 #include "matrix_spectral.hpp"
@@ -586,6 +587,8 @@ std::span<const Signature> signatures() {
             add(name,{},Type::integer,Function::graph_abc);
         for(const auto name:{"$graphabc_load","$graphabc_tile"})
             add(name,{Type::string},Type::unit,Function::graph_abc);
+        for(const auto& action:graphabc_window_actions)
+            add(action.builtin,{},Type::unit,Function::graph_abc);
         return entries;
     }();
     return catalog;
@@ -961,7 +964,19 @@ Value invoke(std::size_t id, std::span<const Value> arguments, SourceLocation lo
     }
     if (function==Function::milliseconds) return context.timing.milliseconds(location);
     if (function==Function::milliseconds_delta) return context.timing.delta(location);
-    if (function==Function::sleep) {context.timing.sleep(std::get<std::int32_t>(arguments[0]),location,context.options);return std::int32_t{0};}
+    if (function==Function::sleep) {
+        const auto duration=std::get<std::int32_t>(arguments[0]);
+        if(context.graph_abc.initialized && context.options.graph){
+            // TimeContext checks cancellation at most every 20 ms, even for Sleep(-1).
+            context.timing.sleep(duration,location,context.options,[&]{
+                GraphCommand command{};
+                command.kind=GraphCommand::Kind::process_events;
+                command.surface=GraphSurface::abc;
+                context.options.graph(command,location);
+            });
+        }else context.timing.sleep(duration,location,context.options);
+        return std::int32_t{0};
+    }
     if (function==Function::assertion) {
         if (std::get<bool>(arguments[0])) return false;
         std::string details;

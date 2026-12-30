@@ -5,6 +5,8 @@
 #include "qt_plot_chart.hpp"
 #include <QHash>
 #include <QImage>
+#include <QDialog>
+#include <QLabel>
 #include <QString>
 #include <vector>
 #include <memory>
@@ -32,6 +34,9 @@ private:
     QImage rendered_scene(int factor,SourceLocation location) const;
 
     QImage rendered_canvas() const;
+    void present();
+    void process_events();
+    void center_window();
     const QImage& load_image(std::u16string_view path,SourceLocation location);
 
     QImage image_;
@@ -52,6 +57,10 @@ private:
     GraphSurface surface_=GraphSurface::wpf;
     std::unique_ptr<QtGraphHost> abc_;
     int view_width_=640,view_height_=480;
+    std::unique_ptr<QDialog> window_;
+    QLabel* canvas_=nullptr;
+    bool drawing_locked_=false,center_pending_=false;
+    qint64 presented_key_=0;
 };
 
 } // namespace abc

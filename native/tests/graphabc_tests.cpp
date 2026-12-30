@@ -496,5 +496,29 @@ int main(){
             && colors==std::vector<std::uint32_t>{0x03040506U,0xff0000ffU,0xff00ff2aU},
             "Packed pixels lost argument order, alpha, narrowing or user function identity");
     }
-    if(failures)return 1;std::cout<<"GraphABC typed commands, screen/view state, paths, clipping, reuse and diagnostics passed\n";return 0;
+    {
+        using Kind=abc::GraphCommand::Kind;
+        std::vector<Kind> sent;
+        auto frames=options;
+        frames.graph=[&](const abc::GraphCommand& command,auto){
+            check(command.surface==abc::GraphSurface::abc,"Window command escaped the GraphABC surface");
+            sent.push_back(command.kind);
+        };
+        std::istringstream input;std::ostringstream output;
+        const auto animation=abc::compile(R"(uses GraphABC;
+            procedure Redraw;begin Writeln('local');end;
+            begin
+              var center:procedure:=Window.CenterOnScreen;
+              var refresh:procedure:=GraphABC.Redraw;
+              center();LockDrawing;Redraw;refresh();FullRedraw;GraphABC.UnlockDrawing;
+              CenterWindow;Sleep(0);
+            end.)");
+        check(abc::execute(animation,input,output,frames)==0 && output.str()=="local\n"
+            && sent==std::vector<Kind>{Kind::canvas_init,Kind::caption,Kind::center_window,Kind::lock_drawing,
+                Kind::redraw,Kind::full_redraw,Kind::unlock_drawing,Kind::center_window,Kind::process_events,Kind::process_events},
+            "GraphABC frame commands, priority, event processing or procedure values differ");
+    }
+    for(const auto body:{"LockDrawing(1)","UnlockDrawing(0)","Redraw(1)","FullRedraw(1)","Window.CenterOnScreen(1)","CenterWindow(0)"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    if(failures)return 1;std::cout<<"GraphABC typed commands, screen/view state, paths, frames, clipping, reuse and diagnostics passed\n";return 0;
 }

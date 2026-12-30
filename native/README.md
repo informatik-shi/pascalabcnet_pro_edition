@@ -143,7 +143,7 @@ GraphWPF и LinearAlgebraML, имя `Vector` выбирается по поря�
 ### Размер окна и файлы GraphABC
 
 В [graphabc-window.pas](examples/graphabc-window.pas) измените параметры
-`SetWindowSize` и нажмите F9. Координаты луны вычисляются от центра окна.
+`Window.SetSize` и нажмите F9. Координаты луны вычисляются от центра окна.
 `SetWindowWidth` и `SetWindowHeight` меняют одну сторону. `WindowCenter`
 возвращает копию `Point` с координатами `WindowWidth div 2` и `WindowHeight div 2`.
 `GraphBoxWidth` и `GraphBoxHeight` дают размер клиентской области. Начало
@@ -205,6 +205,46 @@ begin
 end.
 ```
 
+### Покадровая анимация GraphABC
+
+Откройте [graphabc-animation.pas](examples/graphabc-animation.pas) и нажмите
+F9. Планета сделает один оборот. Меняйте задержку в `Sleep(20)`, чтобы
+сравнить скорость движения. Закрыть окно можно во время показа.
+
+`CenterWindow` и `Window.CenterOnScreen` размещают окно в центре основного
+экрана. `Window.Center` возвращает точку в координатах рисунка.
+`LockDrawing` оставляет на экране последний кадр. Пока программа изменяет
+буфер, `GetPixel` и `SaveWindow` уже видят изменения. `Redraw` и `FullRedraw`
+показывают новый кадр и оставляют блокировку включённой. Qt выводит только
+видимую область буфера, поэтому для этих двух команд результат одинаков.
+`UnlockDrawing` показывает кадр и снимает блокировку.
+
+```pascal
+uses GraphABC;
+begin
+  Window.SetSize(320,210);
+  CenterWindow;
+  LockDrawing;
+  Brush.Color := clBlue;
+  for var i := 0 to 70 do
+  begin
+    Window.Clear;
+    FillCircle(20+4*i,100,14);
+    Redraw;
+    Sleep(20);
+  end;
+  UnlockDrawing;
+end.
+```
+
+Для показа кадра во время выполнения используйте явный вызов `Redraw`.
+При снятой блокировке окно также обновляется во время `Sleep` и при
+завершении программы. Во время паузы обработка событий выполняется
+примерно каждые 20 мс. Закрытие окна во время показа завершает программу
+с кодом −1. В длинном вычислительном цикле вызывайте `Redraw` или `Sleep(0)`,
+чтобы окно могло обработать закрытие. Лимиты инструкций и памяти сохраняются.
+Пользовательские обработчики событий мыши и клавиатуры пока не перенесены.
+
 ### Перо и фигуры GraphABC
 
 Перенесены состояние пера и текущая позиция: `SetPenColor/PenColor`,
@@ -219,8 +259,8 @@ end.
 перо шириной 1 и не меняет цвет и ширину текущего пера; относительные координаты
 оборачивают переполнение `integer`. Сохранённые процедуры с точной сигнатурой
 и переключение сглаживания поддержаны. Исходная GraphABC-программа проверена
-по PNG и значениям пикселей. Стиль и окончания пера, объект `GraphABC.Pen`,
-полный жизненный цикл окна пока в работе. `Line` поддерживает обе формы
+по PNG и значениям пикселей. Настройка стиля и окончаний пера и полный
+жизненный цикл окна пока в работе. `Line` поддерживает обе формы
 исходной GraphABC: четыре целых координаты или две точки `Point`, каждую
 с текущим пером либо с явным цветом. В отличие от `LineTo`, `Line` не меняет
 `PenX` и `PenY`. Эти четыре перегрузки сверены с исходным компилятором по
@@ -373,13 +413,18 @@ end.
 в исходной реализации `FillWindow`.
 Профиль `members` проверяет совместное использование методов и глобальных
 процедур, сравнивает четыре строки вывода и все 200 880 пикселей PNG 540×372.
+Профиль `frames` сверяет вывод и два изображения 320×210, сохранённые
+при включённой блокировке и после её снятия. В каталоге
+`native/tests/reference/graph-abc-frames` находятся снимки `locked.png`
+и `original.png`. Тест `qt_graphabc_windows` проверяет видимые кадры в Qt,
+совместную работу окон GraphABC и GraphWPF и закрытие окна во время паузы.
 
 Чтобы повторно получить исходный рисунок и вывод в PowerShell, выполните
 следующие команды в корне проекта. Переменная `PABC_NOTEBOOK_INLINE`
 включает консольный вывод оригинальной GraphABC для дочерней программы.
 
 ```powershell
-foreach ($profile in 'paths','curves','viewport','members') {
+foreach ($profile in 'paths','curves','viewport','members','frames') {
     $folder = New-Item -ItemType Directory -Force "native/build/graphabc-$profile-original"
     $source = "graph-abc-$profile-compat.pas"
     Copy-Item "native/tests/fixtures/$source" $folder.FullName -Force
@@ -394,6 +439,7 @@ foreach ($profile in 'paths','curves','viewport','members') {
         if ($process.ExitCode -ne -1) { throw "Неожиданный код завершения $source" }
         Get-Content $out
         Get-FileHash (Join-Path $folder.FullName "graphabc-$profile.png") -Algorithm SHA256
+        if ($profile -eq 'frames') { Get-FileHash (Join-Path $folder.FullName 'locked.png') }
     } finally {
         $env:PABC_NOTEBOOK_INLINE = $saved
     }
@@ -425,7 +471,7 @@ foreach ($profile in 'paths','curves','viewport','members') {
 операторы, полный набор статических методов и метаданных пока не перенесены.
 `Type.GetInterfaces` и выполнение методов через отражение остаются в работе.
 Остальные методы цвета и фигур, дополнительные свойства пера и кисти, шрифт,
-события, анимация, перенаправление ввода/вывода
+обработчики событий мыши и клавиатуры, перенаправление ввода/вывода
 и полный жизненный цикл окна GraphABC пока не перенесены.
 `GraphABC` и вся стандартная библиотека остаются частично перенесёнными.
 Пример: `examples/graphwpf-vectors.pas`. Преобразования матрицами, остальные

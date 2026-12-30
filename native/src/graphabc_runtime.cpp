@@ -1,5 +1,6 @@
 #include "graphabc_runtime.hpp"
 #include "graphabc_path.hpp"
+#include "graphabc_window.hpp"
 #include "abc/graph_command.hpp"
 #include "runtime_values.hpp"
 #include <array>
@@ -115,6 +116,12 @@ Value invoke_graphabc(std::string_view name,std::span<const Value> args,const Ex
         return std::int32_t{0};
     }
     initialize_graphabc(options,state,at);
+    for(const auto& action:graphabc_window_actions){
+        if(name!=action.builtin)continue;
+        GraphCommand command{};command.kind=action.kind;command.surface=GraphSurface::abc;
+        options.graph(command,at);
+        return std::int32_t{0};
+    }
     if(name=="$graphabc_resize"){
         const auto width=std::get<std::int32_t>(args[0]),height=std::get<std::int32_t>(args[1]);
         check_view_size(width,height,at);

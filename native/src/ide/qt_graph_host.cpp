@@ -1,6 +1,7 @@
 #include "qt_graph_host.hpp"
 #include "message_dialog.hpp"
 #include "../graph3d_scene.hpp"
+#include "../termination.hpp"
 
 #include <QDialog>
 #include <QBrush>
@@ -238,6 +239,8 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
             throw Error("E_LIMIT",location,"Invalid GraphABC screen buffer size","Недопустимый размер экранного буфера GraphABC");
         image_=make_canvas(static_cast<int>(command.x),static_cast<int>(command.y),location);
         view_width_=static_cast<int>(command.a);view_height_=static_cast<int>(command.b);
+        window_.reset();canvas_=nullptr;
+        drawing_locked_=center_pending_=false;presented_key_=0;
         coordinates_={};closed_=false;return;
     }
     case Kind::read_pixel: throw Error("E_GRAPHICS",location,"A pixel query is not a drawing command","Запрос пикселя не является командой рисования");
@@ -247,8 +250,37 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
             throw Error("E_LIMIT",location,"Invalid GraphABC window dimensions","Недопустимый размер окна GraphABC");
         // GraphABC retains the screen bitmap, including pixels outside the view.
         view_width_=static_cast<int>(command.x);view_height_=static_cast<int>(command.y);
+        presented_key_=0;
         return;
-    case Kind::caption: ensure_image(location); title_=QStringView(command.text).toString(); return;
+    case Kind::caption:
+        ensure_image(location);title_=QStringView(command.text).toString();
+        if(window_)window_->setWindowTitle(title_);
+        return;
+    case Kind::center_window:
+        center_pending_=true;
+        if(window_){
+            if(!drawing_locked_)present();
+            else center_window();
+        }
+        return;
+    case Kind::lock_drawing:
+        // Freeze the displayed frame. GetPixel and SaveWindow still use image_.
+        if(!drawing_locked_)present();
+        drawing_locked_=true;
+        process_events();
+        return;
+    case Kind::unlock_drawing:
+        drawing_locked_=false;
+        [[fallthrough]];
+    case Kind::redraw:
+    case Kind::full_redraw:
+        present();
+        process_events();
+        return;
+    case Kind::process_events:
+        if(!drawing_locked_)present();
+        process_events();
+        return;
     case Kind::turtle:
         ensure_image(location);
         turtle_visible_=command.visible;
@@ -343,7 +375,10 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
         activate_scene(location);
         save_canvas(rendered_scene(2,location),command.text,location);
         return;
-    case Kind::close: closed_=true; return;
+    case Kind::close:
+        closed_=true;
+        if(window_)window_->close();
+        return;
     default: break;
     }
     ensure_image(location);
@@ -616,25 +651,58 @@ std::uint32_t QtGraphHost::pixel(const GraphCommand& command,SourceLocation loca
     return image_.pixelColor(static_cast<int>(command.x),static_cast<int>(command.y)).rgba();
 }
 
+void QtGraphHost::center_window(){
+    const auto* screen=QGuiApplication::primaryScreen();
+    if(!screen)return;
+    window_->move(screen->geometry().center()-QRect(QPoint(),window_->frameGeometry().size()).center());
+    center_pending_=false;
+}
+
+void QtGraphHost::present(){
+    if(closed_ || image_.isNull())return;
+    if(!window_){
+        ensure_qt_application({},surface_==GraphSurface::abc ? "GraphABC" : "GraphWPF");
+        window_=std::make_unique<QDialog>();
+        window_->setWindowTitle(title_);
+        auto* layout=new QVBoxLayout(window_.get());
+        layout->setContentsMargins(0,0,0,0);
+        canvas_=new QLabel(window_.get());
+        layout->addWidget(canvas_);
+        QObject::connect(window_.get(),&QDialog::finished,window_.get(),[this]{closed_=true;});
+    }
+    if(surface_!=GraphSurface::abc || presented_key_!=image_.cacheKey()){
+        const auto frame=scene_active_ ? rendered_scene(1,{}) : rendered_canvas();
+        canvas_->setPixmap(QPixmap::fromImage(frame));
+        if(surface_==GraphSurface::abc)window_->resize(frame.size());
+        presented_key_=image_.cacheKey();
+    }
+    if(!window_->isVisible())window_->show();
+    if(center_pending_)center_window();
+}
+
+void QtGraphHost::process_events(){
+    if(!window_)return;
+    QCoreApplication::processEvents();
+    // Closing a live GraphABC window has the same exit status as CloseWindow.
+    if(closed_)throw ProgramTermination{-1};
+}
+
 void QtGraphHost::show() {
     if(closed_)return;
-    std::vector<const QtGraphHost*> surfaces;
+    std::vector<QtGraphHost*> surfaces;
     if(!image_.isNull())surfaces.push_back(this);
     if(abc_ && !abc_->closed_ && !abc_->image_.isNull())surfaces.push_back(abc_.get());
     if(surfaces.empty())return;
     ensure_qt_application({},plots_.empty() ? "GraphWPF" : "PlotWPF");
     std::cout.flush();
-    QEventLoop loop;std::size_t remaining=surfaces.size();std::vector<std::unique_ptr<QDialog>> windows;
-    for(const auto* surface:surfaces){
-        auto window=std::make_unique<QDialog>();window->setWindowTitle(surface->title_);
-        auto* layout=new QVBoxLayout(window.get());layout->setContentsMargins(0,0,0,0);
-        auto* canvas=new QLabel(window.get());
-        canvas->setPixmap(QPixmap::fromImage(surface->scene_active_ ? surface->rendered_scene(1,{}) : surface->rendered_canvas()));
-        layout->addWidget(canvas);
-        QObject::connect(window.get(),&QDialog::finished,&loop,[&](int){if(!--remaining)loop.quit();});
-        window->show();windows.push_back(std::move(window));
+    QEventLoop loop;std::size_t remaining=0;
+    for(auto* surface:surfaces){
+        if(!surface->drawing_locked_)surface->present();
+        if(!surface->window_ || surface->closed_)continue;
+        ++remaining;
+        QObject::connect(surface->window_.get(),&QDialog::finished,&loop,[&](int){if(!--remaining)loop.quit();});
     }
-    loop.exec();
+    if(remaining)loop.exec();
 }
 
 } // namespace abc

@@ -11,7 +11,8 @@ public:
     explicit TimeContext(Clock clock={},Pause pause={});
     std::int32_t milliseconds(SourceLocation location) const;
     std::int32_t delta(SourceLocation location);
-    void sleep(std::int32_t duration,SourceLocation location,const ExecutionOptions& options) const;
+    void sleep(std::int32_t duration,SourceLocation location,const ExecutionOptions& options,
+        const std::function<void()>& process_events={}) const;
     double benchmark(std::int32_t repeats,const std::function<void()>& body,
         SourceLocation location,const ExecutionOptions& options) const;
 private:

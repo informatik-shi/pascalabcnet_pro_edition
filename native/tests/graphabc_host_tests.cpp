@@ -3,9 +3,11 @@
 #include <QDialog>
 #include <QFile>
 #include <QImage>
+#include <QScreen>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <iostream>
+#include <sstream>
 
 int main(int argc,char** argv){
     QApplication app(argc,argv);app.setQuitOnLastWindowClosed(false);
@@ -48,6 +50,39 @@ int main(int argc,char** argv){
     }
     resize.x=321;resize.y=201;host.submit(resize,{});
     auto caption=abc::GraphCommand{abc::GraphCommand::Kind::caption};caption.surface=abc::GraphSurface::abc;caption.text=u"Ночной холст";host.submit(caption,{});
+    using Kind=abc::GraphCommand::Kind;
+    const auto send=[&](Kind kind,QRgb argb=0){
+        abc::GraphCommand command{kind};command.surface=abc::GraphSurface::abc;command.argb=argb;host.submit(command,{});
+    };
+    send(Kind::center_window);
+    send(Kind::clear,qRgb(255,255,255));
+    send(Kind::lock_drawing);
+    QDialog* live=nullptr;
+    for(auto* widget:app.topLevelWidgets())
+        if(widget->isVisible() && widget->windowTitle()==QString::fromUtf8("Ночной холст"))live=qobject_cast<QDialog*>(widget);
+    if(!live || (live->frameGeometry().center()-app.primaryScreen()->geometry().center()).manhattanLength()>2){
+        std::cerr<<"GraphABC was not centered on the screen during execution\n";return 1;
+    }
+    const auto displayed=[&](QColor expected){
+        auto* label=live->findChild<QLabel*>();
+        if(!label || !live->isVisible())return false;
+        const auto image=label->pixmap().toImage();
+        return image.size()==QSize(321,201) && image.pixelColor(5,5)==expected;
+    };
+    send(Kind::clear,qRgb(255,0,0));
+    send(Kind::lock_drawing);
+    send(Kind::process_events);
+    if(!displayed(Qt::white)){std::cerr<<"LockDrawing leaked a partial frame\n";return 1;}
+    send(Kind::redraw);
+    if(!displayed(Qt::red)){std::cerr<<"Redraw did not present a frame\n";return 1;}
+    send(Kind::clear,qRgb(0,0,255));send(Kind::process_events);
+    if(!displayed(Qt::red)){std::cerr<<"Redraw released the lock\n";return 1;}
+    send(Kind::full_redraw);
+    if(!displayed(Qt::blue)){std::cerr<<"FullRedraw did not present a frame\n";return 1;}
+    send(Kind::clear,qRgb(0,255,0));send(Kind::unlock_drawing);
+    if(!displayed(Qt::green)){std::cerr<<"UnlockDrawing did not present the back buffer\n";return 1;}
+    send(Kind::clear,qRgb(255,255,0));send(Kind::process_events);
+    if(!displayed(Qt::yellow)){std::cerr<<"Drawing stayed locked after UnlockDrawing\n";return 1;}
     unsigned windows=0;bool graphabc=false,wpf_window=false,timed_out=false;
     const auto close=[&]{for(auto* widget:app.topLevelWidgets())if(auto* dialog=qobject_cast<QDialog*>(widget))dialog->close();};
     QTimer::singleShot(30,&app,[&]{for(auto* widget:app.topLevelWidgets())if(auto* dialog=qobject_cast<QDialog*>(widget);dialog && dialog->isVisible()){
@@ -56,5 +91,17 @@ int main(int argc,char** argv){
     QTimer::singleShot(3000,&app,[&]{timed_out=true;close();});
     host.show();
     if(timed_out || windows!=2 || !graphabc || !wpf_window){std::cerr<<"Independent drawing windows were not shown together\n";return 1;}
+    // Close via the window while the Pascal program is sleeping. No other
+    // Pascal drawing command should be necessary to deliver the close event.
+    abc::QtGraphHost animation;
+    abc::ExecutionOptions options;
+    options.graph_screen_size=[](auto){return abc::GraphImageSize{800,600};};
+    options.graph=[&](const auto& command,auto at){animation.submit(command,at);};
+    std::istringstream input;std::ostringstream output;
+    const auto program=abc::compile("uses GraphABC;begin LockDrawing;Window.Clear(clRed);Redraw;Sleep(500);Writeln(42);end.");
+    QTimer::singleShot(40,&app,close);
+    if(abc::execute(program,input,output,options)!=-1 || !output.str().empty()){
+        std::cerr<<"Closing the animation did not interrupt Sleep\n";return 1;
+    }
     std::cout<<"Independent GraphABC and WPF windows opened and closed together\n";return 0;
 }

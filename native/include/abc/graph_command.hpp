@@ -71,7 +71,7 @@ struct GraphCommand {
         camera_3d, background_3d, box_3d, ellipsoid_3d, hide_guides_3d, save_3d, update_solid_3d,
         plot_create, plot_title, plot_range, plot_line, plot_markers, plot_change, plot_color, plot_thickness, plot_marker,
         plot_grid_create, plot_grid_resize, truncated_cone_3d, triangle_3d, text_out, coordinates, pixels, pixel_cells, canvas_init, read_pixel,
-        curve, closed_curve };
+        curve, closed_curve, lock_drawing, unlock_drawing, redraw, full_redraw, center_window, process_events };
     Kind kind;
     double x=0, y=0, a=0, b=0;
     std::uint32_t argb=0xff000000;

@@ -142,6 +142,13 @@ int main(int argc,char** argv){
             if(!pixel(image,point.x(),point.y(),Qt::red))return 1;
         for(const auto point:{QPoint(10,20),QPoint(20,10),QPoint(29,20)})
             if(!pixel(image,point.x(),point.y(),Qt::blue))return 1;
+    }else if(profile=="frames"){
+        const auto reference=QFileInfo(arguments[2]).dir().filePath("../reference/graph-abc-frames/");
+        for(const auto& item:{"locked.png","graphabc-frames.png"}){
+            const auto path=directory.filePath(item);
+            const auto original=reference+(QString(item)=="locked.png" ? "locked.png" : "original.png");
+            if(!png(path) || !matches_reference(QImage(path),QImage(original),QSize(320,210),false))return 1;
+        }
     }else if(profile=="paths" || profile=="curves" || profile=="viewport" || profile=="members"){
         const auto path=directory.filePath("graphabc-"+profile+".png");
         const auto original=QFileInfo(arguments[2]).dir().filePath("../reference/graph-abc-"+profile+"/original.png");
