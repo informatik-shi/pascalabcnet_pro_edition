@@ -438,5 +438,63 @@ int main(){
         abc::execute(abc::compile("uses GraphABC;var a:array of Point;begin Polyline(a);end."),input,output,options);},"E_NIL");
     (void)abc::compile("uses GraphABC,GraphWPF;begin GraphABC.Polygon((1,1),(3,4),(1,4));"
         "GraphWPF.Polyline(Arr(GraphWPF.Pnt(1,2),GraphWPF.Pnt(3,4)));end.");
+    {
+        std::istringstream input;std::ostringstream output;
+        const auto props=abc::compile(R"(uses GraphABC;
+            type T=record Width:integer; end;
+            var calls:=0;
+            function Next:integer;begin Inc(calls);Result:=7;end;
+            begin
+              var Window:T;Window.Width:=42;
+              Pen.Width:=Next();SetPenColor(clBlue);Brush.Color:=Pen.Color;
+              Writeln(Window.Width,'|',GraphABC.Window.Center.X,'|',PenWidth,'|',calls,'|',Brush.Color.ToString);
+            end.)");
+        check(abc::execute(props,input,output)==0 && output.str()=="42|320|7|1|Color [Blue]\n",
+            "GraphABC member shadowing, single evaluation or shared state differs");
+    }
+    for(const auto body:{"Window.Width:=2.5","Window.Title:=1","Pen.X:=10","Pen.Y:=20",
+            "Window.Center:=Pnt(0,0)","Window.Width()","Brush.Color:=17","Window.SetSize(2)","Pen.Color:=1"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    (void)abc::compile("uses GraphWPF,GraphABC;begin Window.Width:=301;GraphWPF.Window.Width:=501.5;"
+        "Pen.Color:=clBlue;GraphWPF.Pen.Color:=GraphWPF.Colors.Red;var p:GraphABC.Point:=Window.Center;end.");
+    (void)abc::compile("uses GraphABC,GraphWPF;begin Window.Width:=501.5;GraphABC.Window.Width:=301;"
+        "GraphABC.Pen.Color:=clBlue;Pen.Color:=GraphWPF.Colors.Red;var p:GraphWPF.Point:=Window.Center;end.");
+    {
+        std::istringstream input;std::ostringstream output;
+        auto pixel_options=options;
+        unsigned writes=0;
+        pixel_options.graph=[&](const abc::GraphCommand& command,auto){
+            if(command.kind!=abc::GraphCommand::Kind::pixel_cells)return;
+            const auto x=static_cast<int>(writes/480),y=static_cast<int>(writes%480);
+            const auto expected=0xff000000U | (unsigned((2*x-y)&255)<<16) | (unsigned((x-3*y)&255)<<8) | unsigned((x+y)&255);
+            check(command.x==x && command.y==y && command.pixels.size()==1 && command.pixels.front()==expected,
+                "RGB coordinate or narrowing differs");
+            ++writes;
+        };
+        const auto raster=abc::compile("uses GraphABC;begin for var x:=0 to Window.Width-1 do "
+            "for var y:=0 to Window.Height-1 do SetPixel(x,y,RGB(2*x-y,x-3*y,x+y));end.");
+        check(abc::execute(raster,input,output,pixel_options)==0 && writes==640*480,
+            "SetPixel.pas must complete under the default budgets");
+    }
+    {
+        std::istringstream input;std::ostringstream output;
+        auto pixel_options=options;
+        std::vector<std::uint32_t> colors;
+        pixel_options.graph=[&](const abc::GraphCommand& command,auto){
+            if(command.kind==abc::GraphCommand::Kind::pixel_cells)colors.push_back(command.pixels.front());
+        };
+        const auto channels=abc::compile(R"(uses GraphABC;
+            var n:=0;
+            function Next:integer;begin Inc(n);Result:=n;end;
+            function RGB(a,b,c:integer):Color:=clBlue;
+            begin
+              PutPixel(Next(),Next(),ARGB(Next(),Next(),Next(),Next()));
+              SetPixel(1,2,RGB(1,2,3));SetPixel(1,2,GraphABC.RGB(256,-1,42));
+              Writeln(n);
+            end.)");
+        check(abc::execute(channels,input,output,pixel_options)==0 && output.str()=="6\n"
+            && colors==std::vector<std::uint32_t>{0x03040506U,0xff0000ffU,0xff00ff2aU},
+            "Packed pixels lost argument order, alpha, narrowing or user function identity");
+    }
     if(failures)return 1;std::cout<<"GraphABC typed commands, screen/view state, paths, clipping, reuse and diagnostics passed\n";return 0;
 }

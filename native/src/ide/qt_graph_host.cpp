@@ -429,6 +429,12 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
         break;
     }
     case Kind::line:
+        // A non-smoothed one-pixel GDI+ line covers both endpoints.
+        if(surface_==GraphSurface::abc && command.width==1 && !command.antialias){
+            auto pen=painter.pen();
+            pen.setCapStyle(Qt::SquareCap);
+            painter.setPen(pen);
+        }
         painter.drawLine(QPointF(command.x,command.y),QPointF(command.a,command.b));
         break;
     case Kind::rectangle:

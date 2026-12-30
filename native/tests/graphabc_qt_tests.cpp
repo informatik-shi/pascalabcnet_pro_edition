@@ -142,14 +142,17 @@ int main(int argc,char** argv){
             if(!pixel(image,point.x(),point.y(),Qt::red))return 1;
         for(const auto point:{QPoint(10,20),QPoint(20,10),QPoint(29,20)})
             if(!pixel(image,point.x(),point.y(),Qt::blue))return 1;
-    }else if(profile=="paths" || profile=="curves" || profile=="viewport"){
+    }else if(profile=="paths" || profile=="curves" || profile=="viewport" || profile=="members"){
         const auto path=directory.filePath("graphabc-"+profile+".png");
         const auto original=QFileInfo(arguments[2]).dir().filePath("../reference/graph-abc-"+profile+"/original.png");
         const QImage image(path);
         const QImage reference(original);
-        const auto expected_size=profile=="viewport" ? QSize(573,359) : QSize(640,480);
+        const auto expected_size=profile=="viewport" ? QSize(573,359) : profile=="members" ? QSize(540,372) : QSize(640,480);
         if(!png(path) || !matches_reference(image,reference,expected_size,profile=="curves"))return 1;
-        if(profile=="viewport"){
+        if(profile=="members"){
+            if(!pixel(image,20,15,Qt::blue) || !pixel(image,431,266,Qt::blue)
+                || !pixel(image,450,305,Qt::red) || !pixel(image,500,340,Qt::white))return 1;
+        }else if(profile=="viewport"){
             const QImage tile(directory.filePath("tile.png"));
             if(tile.size()!=QSize(272,165) || !pixel(tile,11,12,Qt::black) || !pixel(image,572,358,Qt::green))return 1;
             for(int y=12;y<359;y+=165)for(int x=11;x<573;x+=272)

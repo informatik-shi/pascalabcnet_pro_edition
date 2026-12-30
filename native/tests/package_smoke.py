@@ -63,10 +63,10 @@ def check_graphabc_package(folder, env, startup):
   ClearWindow;
   LoadWindow('source.png');
   Writeln(WindowWidth,'x',WindowHeight);
-  SetWindowSize(423,291);
-  FillWindow('source.png');
-  SaveWindow('result.png');
-  CloseWindow;
+  Window.SetSize(423,291);
+  Window.Fill('source.png');
+  Window.Save('result.png');
+  Window.Close;
 end.
 """, encoding="utf-8")
     run = subprocess.run([str(folder / "bin" / "abc-qt.exe"), "run", str(source)],

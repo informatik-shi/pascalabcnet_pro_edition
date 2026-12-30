@@ -174,6 +174,37 @@ PNG, в том числе полупрозрачную заливку и пов�
 двуязычную диагностику `E_IO`. Изменение размеров мышью во время выполнения
 и события WinForms пока не поддерживаются.
 
+В программах можно обращаться к тем же настройкам через `Window`, `Pen` и
+`Brush`. Например, после `Window.Width := 411` функция `WindowWidth` вернёт 411.
+Поддерживаются `Window.Width`, `Height`, `Caption`, `Title`, методы `Center`,
+`SetSize`, обе формы `Clear`, `Save`, `Load`, `Fill`, `Close`, свойства
+`Pen.Width`, `Pen.Color`, `Brush.Color` и чтение `Pen.X`, `Pen.Y`.
+При совместном импорте GraphWPF и GraphABC для этих имён учитывается порядок
+модулей. Используйте `GraphABC.Window` и `GraphWPF.Window` для явного выбора.
+Поддержаны прямые обращения. Сохранять сам объект окна, пера или кисти в
+переменной пока нельзя.
+
+Для проверки откройте в редакторе `InstallerSamples/Graphics/GraphABC/Star.pas`
+или `SetPixel.pas` из репозитория и нажмите F9. Первый пример рисует звезду,
+второй заполняет окно 640×480 цветным узором. При передаче `RGB(...)`,
+`ARGB(...)` или именованного цвета напрямую в `SetPixel` и `PutPixel`
+компилятор упаковывает каналы без временного объекта `Color` на каждый
+пиксель. Для примера хватает стандартных лимитов выполнения.
+
+```pascal
+uses GraphABC;
+begin
+  Window.Title := 'GraphABC';
+  Window.SetSize(411,251);
+  Window.Clear(clWhite);
+  Pen.Width := 3;
+  Pen.Color := clBlue;
+  Brush.Color := clYellow;
+  var p := Window.Center;
+  Circle(p.X,p.Y,75);
+end.
+```
+
 ### Перо и фигуры GraphABC
 
 Перенесены состояние пера и текущая позиция: `SetPenColor/PenColor`,
@@ -340,13 +371,15 @@ end.
 573×359. Задержка перед сохранением даёт исходному окну WinForms завершить
 перерисовку. Отдельный файл `pattern.png` нужен из-за блокировки картинки
 в исходной реализации `FillWindow`.
+Профиль `members` проверяет совместное использование методов и глобальных
+процедур, сравнивает четыре строки вывода и все 200 880 пикселей PNG 540×372.
 
 Чтобы повторно получить исходный рисунок и вывод в PowerShell, выполните
 следующие команды в корне проекта. Переменная `PABC_NOTEBOOK_INLINE`
 включает консольный вывод оригинальной GraphABC для дочерней программы.
 
 ```powershell
-foreach ($profile in 'paths','curves','viewport') {
+foreach ($profile in 'paths','curves','viewport','members') {
     $folder = New-Item -ItemType Directory -Force "native/build/graphabc-$profile-original"
     $source = "graph-abc-$profile-compat.pas"
     Copy-Item "native/tests/fixtures/$source" $folder.FullName -Force

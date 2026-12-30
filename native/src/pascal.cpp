@@ -376,6 +376,7 @@ struct SyntaxStmt {
     bool turtle_precedes_graph=false;
     bool graph_vector_preferred=false;
     bool graphabc_preferred=false;
+    bool graphabc_window_preferred=false;
     bool collections_imported = false;
     bool declares_control = false, descending = false;
     Token assignment_operator{};
@@ -444,6 +445,8 @@ public:
                 if(module.text=="graphwpf" || module.text=="linearalgebraml")
                     root.graph_vector_preferred=module.text=="graphwpf";
                 if(module.text=="graphwpf" || module.text=="graphabc")root.graphabc_preferred=module.text=="graphabc";
+                if(module.text=="graphwpf" || module.text=="graphabc" || module.text=="graph3d")
+                    root.graphabc_window_preferred=module.text=="graphabc";
                 root.imported_units.insert(module.text);
             } while (accept(","));
             expect(";");
@@ -3388,13 +3391,80 @@ private:
         return result;
     }
 
-    NativeExpr bind_graphabc_graphics(const SyntaxExpr& source,Type expected){
+    // For a direct pixel write only the packed channels are observable.
+    // Match the resolved helpers, never just the spelling of a user's RGB.
+    NativeExpr direct_graphabc_pixel(NativeExpr call){
+        const auto& color=*call->arguments[2];
+        if(color.kind!=hir::ExprKind::user_call || color.type!=*graphabc_color_type_)return call;
+        const auto matches=[&](const char* name){
+            const auto found=graphabc_color_routines_.find(name);
+            return found!=graphabc_color_routines_.end() && found->second==color.local;
+        };
+        const bool rgb=matches("rgb");
+        if(!rgb && !matches("argb") && !matches("$named"))return call;
+        NativeClassBuilder b{module_,call->location,*graphabc_color_type_,Type::invalid,Type::invalid,0,0};
+        auto channels=std::move(call->arguments[2]->arguments);
+        if(rgb)channels.insert(channels.begin(),b.literal(Type::byte,std::uint8_t{255}));
+        // The extra arguments of $named are compiler-generated constant metadata.
+        channels.resize(4);
+        call->arguments[2]=b.builtin("$drawing_color_argb",std::move(channels));
+        return b.builtin("$graphabc_set_pixel",std::move(call->arguments));
+    }
+
+    struct GraphABCMember {
+        std::string_view owner,member,routine;
+        std::string_view setter={};
+        bool method=false;
+    };
+    const GraphABCMember* graphabc_member(const SyntaxExpr& source)const{
+        if(!imported_units_.contains("graphabc") || !source.left ||
+            (source.kind!=SyntaxExprKind::field && source.kind!=SyntaxExprKind::member_call))return nullptr;
+        const auto& owner=*source.left;
+        const auto& object=owner.token.text;
+        if((object!="window" && object!="pen" && object!="brush") || !owner.type_arguments.empty())return nullptr;
+        if(owner.kind==SyntaxExprKind::name){
+            if(metrics_shadowed(owner.token))return nullptr;
+            if(object=="window" ? !syntax_root_->graphabc_window_preferred : !graphabc_preferred_)return nullptr;
+        }else if(owner.kind!=SyntaxExprKind::field || !owner.left || owner.left->kind!=SyntaxExprKind::name
+                || owner.left->token.text!="graphabc" || !owner.left->type_arguments.empty() || metrics_shadowed(owner.left->token))
+            return nullptr;
+        static constexpr GraphABCMember members[]{
+            {"window","width","windowwidth","setwindowwidth"},
+            {"window","height","windowheight","setwindowheight"},
+            {"window","caption","windowcaption","setwindowcaption"},
+            {"window","title","windowtitle","setwindowtitle"},
+            {"window","center","windowcenter",{},true},
+            {"window","setsize","setwindowsize",{},true},
+            {"window","clear","clearwindow",{},true},
+            {"window","save","savewindow",{},true},
+            {"window","load","loadwindow",{},true},
+            {"window","fill","fillwindow",{},true},
+            {"window","close","closewindow",{},true},
+            {"pen","width","penwidth","setpenwidth"},
+            {"pen","color","pencolor","setpencolor"},
+            {"pen","x","penx"},
+            {"pen","y","peny"},
+            {"brush","color","brushcolor","setbrushcolor"}
+        };
+        for(const auto& item:members)
+            if(object==item.owner && source.token.text==item.member)return &item;
+        return nullptr;
+    }
+
+    NativeExpr bind_graphabc_graphics(const SyntaxExpr& source,Type expected,const SyntaxExpr* assigned=nullptr){
         if(!imported_units_.contains("graphabc"))return {};
-        const auto name=source.token.text;const auto at=source.token.location;
+        const auto at=source.token.location;
+        const auto* member=graphabc_member(source);
+        if(assigned && !member)return {};
+        if(member && assigned && member->setter.empty())
+            throw Error("E_TYPE",at,"GraphABC member is read-only","Член GraphABC доступен только для чтения");
+        if(member && !member->method && source.kind==SyntaxExprKind::member_call)
+            throw Error("E_TYPE",at,"GraphABC property cannot be called","Свойство GraphABC нельзя вызвать как метод");
+        const auto name=member ? std::string(assigned ? member->setter : member->routine) : source.token.text;
         const bool global=(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::call) && !metrics_shadowed(source.token);
         const bool qualified=(source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call) && source.left
             && source.left->kind==SyntaxExprKind::name && source.left->token.text=="graphabc" && !metrics_shadowed(source.left->token);
-        if(!global && !qualified)return {};
+        if(!global && !qualified && !member)return {};
         for(std::size_t i=0;i<std::size(graphabc_paths);++i){
             if(name!=graphabc_paths[i].name)continue;
             if(global && imported_units_.contains("graphwpf") && !graphabc_preferred_ && graph_path_flags(name))return {};
@@ -3422,8 +3492,10 @@ private:
             || name=="drawroundrect" || name=="fillroundrect" || name=="roundrect")
             && global && imported_units_.contains("graphwpf") && !graphabc_preferred_)return {};
         if(!source.type_arguments.empty())throw Error("E_TYPE",at,"GraphABC graphics routines are not generic","Графические процедуры GraphABC не являются обобщёнными");
-        const bool value=source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field;
-        const auto count=value && callable_type(expected) ? info(expected,at).parameters.size() : source.arguments.size();
+        const bool value=!assigned && (!member || member->method) &&
+            (source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field);
+        const auto actual_count=assigned ? std::size_t{1} : source.arguments.size();
+        const auto count=value && callable_type(expected) ? info(expected,at).parameters.size() : actual_count;
         const bool point_arguments=name=="line" && (count==2 || count==3);
         const bool color_argument=(name=="clearwindow" && count==1) || ((name=="lineto" || name=="linerel" || name=="line") && (count==3 || count==5));
         const auto key=name+((name=="clearwindow" || name=="lineto" || name=="linerel" || name=="line") ? std::to_string(count) : "");std::size_t id;
@@ -3465,13 +3537,16 @@ private:
         }
         const auto signature=module_.routines[id].signature;
         if(value && (!signature.parameters.empty() || callable_type(expected)))return graph_routine_value(id,at,expected);
-        if(source.arguments.size()!=signature.parameters.size())throw Error("E_TYPE",at,"Wrong GraphABC graphics signature","Неподходящая сигнатура графической процедуры GraphABC");
+        if(actual_count!=signature.parameters.size())throw Error("E_TYPE",at,"Wrong GraphABC graphics signature","Неподходящая сигнатура графической процедуры GraphABC");
         auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;result->type=signature.result;result->location=at;result->local=id;
-        for(std::size_t n=0;n<source.arguments.size();++n){
-            const auto target=signature.parameters[n].type;auto argument=selected_arguments.empty() ? expression(*source.arguments[n],target) : std::move(selected_arguments[n]);
+        for(std::size_t n=0;n<actual_count;++n){
+            const auto target=signature.parameters[n].type;
+            auto argument=selected_arguments.empty() ? expression(assigned ? *assigned : *source.arguments[n],target) : std::move(selected_arguments[n]);
             if(integer_type(target) && integer_type(argument->type) && !can_widen(argument->type,target))argument=subrange_integer_cast(std::move(argument),target);
             else argument=convert(std::move(argument),target);result->arguments.push_back(std::move(argument));
         }
+        if((name=="setpixel" || name=="putpixel") && signature.parameters[2].type==*graphabc_color_type_)
+            return direct_graphabc_pixel(std::move(result));
         return result;
     }
 
@@ -10610,7 +10685,7 @@ private:
         std::vector<const SyntaxExpr*> chain;const auto* base=&source;
         while((base->kind==SyntaxExprKind::field || base->kind==SyntaxExprKind::member_call) && base->left){
             if(!base->type_arguments.empty())break;
-            if(graph_style_member(*base) || graph_center(*base) || graph_palette_owner(*base->left)
+            if(graphabc_member(*base) || graph_style_member(*base) || graph_center(*base) || graph_palette_owner(*base->left)
                 || graph_camera_property(*base) || graph_scene_property(*base))break;
             if(graph3d_namespace(*base->left) &&
                 (base->token.text=="p3d" || base->token.text=="v3d" || base->token.text=="sz3d"))break;
@@ -17408,6 +17483,11 @@ private:
         case SyntaxStmtKind::assignment:
             if(source.target->kind==SyntaxExprKind::field&&source.assignment_operator.text==":="){
                 const auto member=source.target->token.text;
+                if(auto write=bind_graphabc_graphics(*source.target,Type::invalid,source.expression.get())){
+                    result.kind=hir::StmtKind::call;
+                    result.expression=std::move(write);
+                    break;
+                }
                 if(const auto item=graph_camera_property(*source.target)){
                     result.kind=hir::StmtKind::call;
                     result.expression=graph_camera_set(*item,*source.expression,result.location);
