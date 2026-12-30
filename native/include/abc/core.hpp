@@ -659,6 +659,8 @@ struct ExecutionOptions {
     std::function<GraphImageSize(std::u16string_view,SourceLocation)> graph_image_size;
     std::function<GraphImageSize(SourceLocation)> graph_screen_size;
     std::function<std::uint32_t(const GraphCommand&,SourceLocation)> graph_pixel;
+    // LoadWindow and FillWindow decode a fresh image and report its pixel dimensions.
+    std::function<GraphImageSize(const GraphCommand&,SourceLocation)> graph_window_image;
 };
 
 // Returns the native program exit code; Halt stops this execution, not the host.

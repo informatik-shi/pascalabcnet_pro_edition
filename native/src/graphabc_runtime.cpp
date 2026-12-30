@@ -9,6 +9,10 @@
 
 namespace abc {
 namespace {
+void check_view_size(std::int32_t width,std::int32_t height,SourceLocation at){
+    if(width<1 || height<1 || width>16384 || height>16384 || std::uint64_t(width)*height>67108864)
+        throw Error("E_LIMIT",at,"Invalid GraphABC window dimensions","Недопустимый размер окна GraphABC");
+}
 void initialize_graphabc(const ExecutionOptions& options,GraphABCState& state,SourceLocation at){
     if(state.initialized)return;
     if(!options.graph || !options.graph_screen_size)
@@ -75,6 +79,8 @@ Value invoke_graphabc(std::string_view name,std::span<const Value> args,const Ex
     }
     if(name=="$graphabc_width")return state.width;
     if(name=="$graphabc_height")return state.height;
+    if(name=="$graphabc_center_x")return state.width/2;
+    if(name=="$graphabc_center_y")return state.height/2;
     if(name=="$graphabc_caption")return state.caption;
     if(name=="$graphabc_pen_argb")return std::bit_cast<std::int32_t>(state.pen_argb);
     if(name=="$graphabc_pen_flags")return state.pen_flags;
@@ -109,6 +115,15 @@ Value invoke_graphabc(std::string_view name,std::span<const Value> args,const Ex
         return std::int32_t{0};
     }
     initialize_graphabc(options,state,at);
+    if(name=="$graphabc_resize"){
+        const auto width=std::get<std::int32_t>(args[0]),height=std::get<std::int32_t>(args[1]);
+        check_view_size(width,height,at);
+        GraphCommand resize{GraphCommand::Kind::resize};resize.surface=GraphSurface::abc;
+        resize.x=width;resize.y=height;
+        options.graph(resize,at);
+        state.width=width;state.height=height;
+        return std::int32_t{0};
+    }
     if(name=="$graphabc_flood_fill"){
         const auto x=std::get<std::int32_t>(args[0]),y=std::get<std::int32_t>(args[1]);
         if(x<0 || y<0 || x>=state.screen_width || y>=state.screen_height)
@@ -290,12 +305,22 @@ Value invoke_graphabc(std::string_view name,std::span<const Value> args,const Ex
         command.stroke=false;command.fill=true;command.fill_argb=std::bit_cast<std::uint32_t>(std::get<std::int32_t>(args[0]));
         options.graph(command,at);return std::int32_t{0};
     }
-    if(name=="$graphabc_save"){
+    if(name=="$graphabc_save" || name=="$graphabc_load" || name=="$graphabc_tile"){
         const auto& text=string_text(args[0]);
         if(std::holds_alternative<NilString>(args[0]) || text.empty() || text.find(u'\0')!=std::u16string::npos)
             throw Error("E_ARGUMENT",at,"GraphABC image filename must be nonempty and contain no null characters",
                 "Имя файла изображения GraphABC должно быть непустым и не содержать нулевых символов");
-        command.kind=GraphCommand::Kind::save;command.text=text;options.graph(command,at);return std::int32_t{0};
+        command.text=text;
+        if(name=="$graphabc_save"){
+            command.kind=GraphCommand::Kind::save;options.graph(command,at);return std::int32_t{0};
+        }
+        if(!options.graph_window_image)
+            throw Error("E_GRAPHICS",at,"GraphABC image loading requires a graphical host","Для загрузки изображений GraphABC нужна графическая среда");
+        command.kind=GraphCommand::Kind::image;command.fill=name=="$graphabc_tile";command.stroke=false;
+        const auto size=options.graph_window_image(command,at);
+        check_view_size(size.width,size.height,at);
+        if(!command.fill){state.width=size.width;state.height=size.height;}
+        return std::int32_t{0};
     }
     throw runtime_error(RuntimeError::invalid_bytecode,at);
 }

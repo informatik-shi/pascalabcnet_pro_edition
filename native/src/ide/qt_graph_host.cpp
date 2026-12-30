@@ -3,6 +3,7 @@
 #include "../graph3d_scene.hpp"
 
 #include <QDialog>
+#include <QBrush>
 #include <QEventLoop>
 #include <QGuiApplication>
 #include <QScreen>
@@ -29,6 +30,11 @@
 
 namespace abc {
 namespace {
+
+bool valid_abc_size(double width,double height){
+    const auto side=[](double n){return std::isfinite(n) && n>=1 && n<=16384 && std::floor(n)==n;};
+    return side(width) && side(height) && width*height<=67108864;
+}
 
 constexpr int canvas_side_limit=4096;
 
@@ -127,7 +133,8 @@ const QImage& QtGraphHost::load_image(std::u16string_view path,SourceLocation lo
 }
 
 QImage QtGraphHost::rendered_canvas() const {
-    if(surface_==GraphSurface::abc)return image_.copy(0,0,view_width_,view_height_);
+    if(surface_==GraphSurface::abc)
+        return image_.copy(0,0,std::min(image_.width(),view_width_),std::min(image_.height(),view_height_));
     if(!plot_root_.empty()){
         QImage result=image_;
         QPainter painter(&result);
@@ -227,16 +234,20 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
     using Kind=GraphCommand::Kind;
     switch(command.kind){
     case Kind::canvas_init: {
-        const auto valid=[](double n){return std::isfinite(n) && n>=1 && n<=16384 && std::floor(n)==n;};
-        if(surface_!=GraphSurface::abc || !valid(command.x) || !valid(command.y) || !valid(command.a) || !valid(command.b)
-            || command.x*command.y>67108864)
+        if(surface_!=GraphSurface::abc || !valid_abc_size(command.x,command.y) || !valid_abc_size(command.a,command.b))
             throw Error("E_LIMIT",location,"Invalid GraphABC screen buffer size","Недопустимый размер экранного буфера GraphABC");
         image_=make_canvas(static_cast<int>(command.x),static_cast<int>(command.y),location);
         view_width_=static_cast<int>(command.a);view_height_=static_cast<int>(command.b);
         coordinates_={};closed_=false;return;
     }
     case Kind::read_pixel: throw Error("E_GRAPHICS",location,"A pixel query is not a drawing command","Запрос пикселя не является командой рисования");
-    case Kind::resize: resize(command.x,command.y,location); return;
+    case Kind::resize:
+        if(surface_!=GraphSurface::abc){resize(command.x,command.y,location);return;}
+        if(!valid_abc_size(command.x,command.y))
+            throw Error("E_LIMIT",location,"Invalid GraphABC window dimensions","Недопустимый размер окна GraphABC");
+        // GraphABC retains the screen bitmap, including pixels outside the view.
+        view_width_=static_cast<int>(command.x);view_height_=static_cast<int>(command.y);
+        return;
     case Kind::caption: ensure_image(location); title_=QStringView(command.text).toString(); return;
     case Kind::turtle:
         ensure_image(location);
@@ -545,6 +556,35 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
 GraphImageSize QtGraphHost::image_size(std::u16string_view path,SourceLocation location) {
     const auto& image=load_image(path,location);
     return {image.width(),image.height()};
+}
+
+GraphImageSize QtGraphHost::window_image(const GraphCommand& command,SourceLocation location){
+    if(surface_!=GraphSurface::abc)return abc_surface().window_image(command,location);
+    // LoadWindow and FillWindow reopen the file on every call, even if a
+    // GraphWPF drawing or an earlier SaveWindow used the same path.
+    QImageReader reader(QStringView(command.text).toString());
+    const auto check=[&](QSize size){
+        if(!valid_abc_size(size.width(),size.height()))
+            throw Error("E_LIMIT",location,"Invalid GraphABC image dimensions","Недопустимый размер изображения GraphABC");
+    };
+    const auto size=reader.size();
+    if(size.isValid())check(size);
+    const auto bitmap=reader.read();
+    if(bitmap.isNull()){
+        const auto detail=reader.errorString().toStdString();
+        throw Error("E_IO",location,"Cannot read the GraphABC image ("+detail+")",
+            "Не удалось прочитать изображение GraphABC ("+detail+")");
+    }
+    check(bitmap.size());
+    ensure_image(location);
+    QPainter painter(&image_);
+    if(command.fill){
+        painter.fillRect(0,0,view_width_,view_height_,QBrush(bitmap));
+    }else{
+        painter.drawImage(0,0,bitmap);
+        view_width_=bitmap.width();view_height_=bitmap.height();
+    }
+    return {bitmap.width(),bitmap.height()};
 }
 
 GraphTextMetrics QtGraphHost::text_metrics(const GraphCommand& command,SourceLocation location){

@@ -67,6 +67,9 @@ int cli(const std::vector<std::string>& arguments,const std::vector<std::u16stri
         };
         options.graph_screen_size=[&](abc::SourceLocation location){return graph.screen_size(location);};
         options.graph_pixel=[&](const abc::GraphCommand& command,abc::SourceLocation location){return graph.pixel(command,location);};
+        options.graph_window_image=[&](const abc::GraphCommand& command,abc::SourceLocation location){
+            return graph.window_image(command,location);
+        };
 #endif
         bool limit_present=false;
         std::optional<std::string> source_name;

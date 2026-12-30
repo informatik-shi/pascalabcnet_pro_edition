@@ -3402,6 +3402,9 @@ private:
         }
         if((name!="setpixel" && name!="putpixel" && name!="getpixel" && name!="floodfill" && name!="clearwindow"
             && name!="savewindow" && name!="windowwidth" && name!="windowheight" && name!="windowcaption"
+            && name!="setwindowsize" && name!="setwindowwidth" && name!="setwindowheight" && name!="windowcenter"
+            && name!="graphboxwidth" && name!="graphboxheight" && name!="graphboxleft" && name!="graphboxtop"
+            && name!="loadwindow" && name!="fillwindow"
             && name!="screenwidth" && name!="screenheight" && name!="closewindow" && name!="windowtitle"
             && name!="setwindowtitle" && name!="setwindowcaption" && name!="pencolor" && name!="setpencolor"
             && name!="brushcolor" && name!="setbrushcolor"
@@ -3430,7 +3433,7 @@ private:
             if(name=="setpixel" || name=="putpixel" || name=="floodfill" || name=="setpencolor" || name=="setbrushcolor" || color_argument)
                 pack=graphabc_color_routine("toargb",at);
             if(name=="getpixel" || name=="pencolor" || name=="brushcolor")unpack=graphabc_fromargb_factory(1,at);
-            const auto point=point_arguments ? graphabc_point_type(at) : Type::invalid;
+            const auto point=(point_arguments || name=="windowcenter") ? graphabc_point_type(at) : Type::invalid;
             const auto first=module_.locals.size();id=add_graphabc_routine(module_,color,point,name,color_argument,point_arguments,pack,unpack,at);
             graphabc_graph_routines_.emplace(key,id);for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
         }

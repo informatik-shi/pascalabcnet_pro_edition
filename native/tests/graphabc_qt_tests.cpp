@@ -16,8 +16,8 @@ bool pixel(const QImage& image,int x,int y,QColor color){
 bool png(const QString& path){QFile file(path);return file.open(QIODevice::ReadOnly) && file.read(8)==QByteArray::fromHex("89504e470d0a1a0a");}
 // Non-antialiased GDI+ and Qt strokes can land on adjacent pixels. Compare
 // the whole view in both directions so extra marks and missing marks both fail.
-bool matches_reference(const QImage& image,const QImage& reference,bool allow_adjacent){
-    if(reference.size()!=QSize(640,480) || image.size()!=reference.size()){
+bool matches_reference(const QImage& image,const QImage& reference,QSize expected_size,bool allow_adjacent){
+    if(reference.size()!=expected_size || image.size()!=reference.size()){
         std::cerr<<"Missing or incorrectly sized GraphABC image\n";return false;
     }
     const auto nearby=[](const QImage& target,int x,int y,QRgb color){
@@ -142,13 +142,19 @@ int main(int argc,char** argv){
             if(!pixel(image,point.x(),point.y(),Qt::red))return 1;
         for(const auto point:{QPoint(10,20),QPoint(20,10),QPoint(29,20)})
             if(!pixel(image,point.x(),point.y(),Qt::blue))return 1;
-    }else if(profile=="paths" || profile=="curves"){
+    }else if(profile=="paths" || profile=="curves" || profile=="viewport"){
         const auto path=directory.filePath("graphabc-"+profile+".png");
         const auto original=QFileInfo(arguments[2]).dir().filePath("../reference/graph-abc-"+profile+"/original.png");
         const QImage image(path);
         const QImage reference(original);
-        if(!png(path) || !matches_reference(image,reference,profile=="curves"))return 1;
-        if(profile=="paths"){
+        const auto expected_size=profile=="viewport" ? QSize(573,359) : QSize(640,480);
+        if(!png(path) || !matches_reference(image,reference,expected_size,profile=="curves"))return 1;
+        if(profile=="viewport"){
+            const QImage tile(directory.filePath("tile.png"));
+            if(tile.size()!=QSize(272,165) || !pixel(tile,11,12,Qt::black) || !pixel(image,572,358,Qt::green))return 1;
+            for(int y=12;y<359;y+=165)for(int x=11;x<573;x+=272)
+                if(!pixel(image,x,y,Qt::black))return 1;
+        }else if(profile=="paths"){
             if(!pixel(image,10,20,Qt::white) || !pixel(image,60,20,Qt::blue)
                 || !pixel(image,125,20,Qt::red) || !pixel(image,175,20,Qt::red)
                 || !pixel(image,190,20,Qt::blue) || !pixel(image,210,20,Qt::blue)

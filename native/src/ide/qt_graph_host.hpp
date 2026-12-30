@@ -17,6 +17,7 @@ public:
     void submit(const GraphCommand& command, SourceLocation location);
     GraphTextMetrics text_metrics(const GraphCommand& command,SourceLocation location);
     GraphImageSize image_size(std::u16string_view path,SourceLocation location);
+    GraphImageSize window_image(const GraphCommand& command,SourceLocation location);
     GraphImageSize screen_size(SourceLocation location);
     std::uint32_t pixel(const GraphCommand&,SourceLocation);
     void show();

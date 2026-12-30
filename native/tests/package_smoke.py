@@ -50,6 +50,36 @@ def assert_native_binaries(folder):
     return checked
 
 
+def check_graphabc_package(folder, env, startup):
+    """Render the shipped example, then round-trip the result inside the temporary folder."""
+    example = (folder / "examples" / "graphabc-paths.pas").read_text(encoding="utf-8-sig")
+    body, end, trailing = example.rpartition("end.")
+    if not end or trailing.strip():
+        raise RuntimeError("Unexpected GraphABC example structure")
+    source = folder / "Проверка графики.pas"
+    source.write_text(body + """
+  SaveWindow('source.png');
+  SetWindowSize(321,201);
+  ClearWindow;
+  LoadWindow('source.png');
+  Writeln(WindowWidth,'x',WindowHeight);
+  SetWindowSize(423,291);
+  FillWindow('source.png');
+  SaveWindow('result.png');
+  CloseWindow;
+end.
+""", encoding="utf-8")
+    run = subprocess.run([str(folder / "bin" / "abc-qt.exe"), "run", str(source)],
+                         cwd=folder, env=dict(env, QT_QPA_PLATFORM="offscreen"),
+                         capture_output=True, timeout=30, **startup)
+    if run.returncode not in (-1, 255, 0xffffffff) or run.stdout.strip() != b"640x480":
+        raise RuntimeError(f"Portable GraphABC failed: {run.returncode}, {run.stdout!r}, {run.stderr!r}")
+    for name, size in [("source.png", (640, 480)), ("result.png", (423, 291))]:
+        data = (folder / name).read_bytes()
+        if not data.startswith(b"\x89PNG\r\n\x1a\n") or struct.unpack_from(">II", data, 16) != size:
+            raise RuntimeError(f"Wrong portable GraphABC PNG: {name}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("dist", type=Path)
@@ -2283,6 +2313,8 @@ def main():
             results[-1]["native_set_literals_empty_ranges_and_bilingual_errors"] = "passed"
             results[-1]["typed_print_extensions_streaming_and_set_mutation"] = "passed"
             if name == "Qt":
+                check_graphabc_package(folder, env, startup)
+                results[-1]["graphabc_paths_and_window_images"] = "passed"
                 results[-1]["native_file_logs_and_static_bootstrap"] = "passed"
                 results[-1]["pre_main_missing_dll_diagnostic"] = "passed"
     print(json.dumps(results, ensure_ascii=False, indent=2))

@@ -48,8 +48,55 @@ int main(){
         error([&]{std::istringstream input;std::ostringstream output;abc::execute(abc::compile("uses GraphABC;begin "+std::string(body)+";end."),input,output,options);},"E_BOUNDS");
     auto invalid=options;invalid.graph_screen_size=[](auto){return abc::GraphImageSize{0,600};};
     error([&]{std::istringstream input;std::ostringstream output;abc::execute(program,input,output,invalid);},"E_LIMIT");
-    for(const auto body:{"SaveWindow('')","SaveWindow(nil)","SaveWindow('a'+#0+'b')"})
+    for(const auto body:{"SaveWindow('')","SaveWindow(nil)","SaveWindow('a'+#0+'b')","LoadWindow('')","FillWindow(nil)","LoadWindow('a'+#0+'b')"})
         error([&]{std::istringstream input;std::ostringstream output;abc::execute(abc::compile("uses GraphABC;begin "+std::string(body)+";end."),input,output,options);},"E_ARGUMENT");
+    for(const auto body:{"SetWindowSize(80)","SetWindowHeight(2.5)","SetWindowWidth('test')","WindowCenter(1)","LoadWindow(12)","FillWindow(1,2)"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    for(const auto body:{"SetWindowWidth(0)","SetWindowHeight(-1)","SetWindowSize(16385,1)","SetWindowSize(8192,8193)"})
+        error([&]{std::istringstream input;std::ostringstream output;
+            abc::execute(abc::compile("uses GraphABC;begin "+std::string(body)+";end."),input,output,options);},"E_LIMIT");
+    error([&]{std::istringstream input;std::ostringstream output;
+        abc::execute(abc::compile("uses GraphABC;begin LoadWindow('missing.png');end."),input,output,options);},"E_GRAPHICS");
+    {
+        using Kind=abc::GraphCommand::Kind;
+        auto view=options;
+        unsigned starts=0,images=0;
+        std::vector<std::pair<int,int>> sizes;
+        view.graph=[&](const abc::GraphCommand& command,auto){
+            check(command.surface==abc::GraphSurface::abc,"Wrong resize surface");
+            if(command.kind==Kind::canvas_init)++starts;
+            if(command.kind==Kind::resize)sizes.emplace_back(int(command.x),int(command.y));
+        };
+        view.graph_window_image=[&](const abc::GraphCommand& command,auto){
+            check(command.kind==Kind::image && command.surface==abc::GraphSurface::abc && command.text==u"фото.png"
+                && command.fill==(images%2==0),"Wrong GraphABC image operation or name");
+            ++images;
+            return abc::GraphImageSize{305,211};
+        };
+        const auto viewport=abc::compile(R"(uses GraphABC;
+          begin
+            var center: function: Point := WindowCenter;
+            var old := center();
+            var resize: procedure(w,h: integer) := GraphABC.SetWindowSize;
+            resize(321,201);
+            SetWindowWidth(541);
+            SetWindowHeight(377);
+            var tile:procedure(s:string):=FillWindow;
+            tile('фото.png');
+            Writeln(GraphBoxWidth,'|',GraphBoxHeight,'|',old.X,'|',old.Y);
+            LoadWindow('фото.png');
+            var current:=WindowCenter;
+            Writeln(WindowWidth,'|',WindowHeight,'|',current.X,'|',current.Y);
+          end.)");
+        for(unsigned n=0;n<2;++n){
+            std::istringstream input;std::ostringstream output;sizes.clear();
+            check(abc::execute(viewport,input,output,view)==0 && output.str()=="541|377|320|240\n305|211|152|105\n",
+                "Window view, center snapshot or reset differs");
+            check(sizes==std::vector<std::pair<int,int>>{{321,201},{541,201},{541,377}},
+                "Single-axis resize must preserve the other dimension");
+        }
+        check(starts==2 && images==4,"Window image or backing allocation count differs");
+    }
     {std::istringstream input;std::ostringstream output;
         check(abc::execute(abc::compile("uses GraphABC;begin Write('before');CloseWindow;Write('after');end."),input,output)==-1 && output.str()=="before","CloseWindow must stop only this execution with source exit code");}
     {std::istringstream input;std::ostringstream output;const auto shadowed=abc::compile("uses GraphABC;procedure SetPixel(x,y:integer;c:Color);begin Writeln('user');end;begin SetPixel(1,2,clRed);end.");

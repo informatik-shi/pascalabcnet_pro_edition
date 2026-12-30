@@ -28,7 +28,11 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,Type point,std::
         parameters={{coordinate,"x"},{coordinate,"y"}};
         if(name=="getpixel")result=color;else parameters.push_back({color,"c"});
     }else if(name=="clearwindow"){if(color_argument)parameters.push_back({color,"c"});}
-    else if(name=="savewindow")parameters.push_back({Type::string,"fname"});
+    else if(name=="savewindow" || name=="loadwindow" || name=="fillwindow")parameters.push_back({Type::string,"fname"});
+    else if(name=="setwindowsize")parameters={{Type::integer,"w"},{Type::integer,"h"}};
+    else if(name=="setwindowwidth" || name=="setwindowheight")parameters.push_back({Type::integer,name=="setwindowwidth" ? "w" : "h"});
+    else if(name=="windowcenter")result=point;
+    else if(name=="graphboxwidth" || name=="graphboxheight" || name=="graphboxleft" || name=="graphboxtop")result=Type::integer;
     else if(name=="setwindowtitle" || name=="setwindowcaption")parameters.push_back({Type::string,"s"});
     else if(name=="windowcaption" || name=="windowtitle")result=Type::string;
     else if(name=="windowwidth" || name=="windowheight" || name=="screenwidth" || name=="screenheight")result=Type::integer;
@@ -86,8 +90,23 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,Type point,std::
     }else if(name=="clearwindow"){
         args.push_back(color_argument ? packed(b.read(routine.signature.parameters[0].local)) : b.integer(-1));
         call=b.builtin("$graphabc_clear",std::move(args));
-    }else if(name=="savewindow"){
-        args.push_back(b.read(routine.signature.parameters[0].local));call=b.builtin("$graphabc_save",std::move(args));
+    }else if(name=="savewindow" || name=="loadwindow" || name=="fillwindow"){
+        args.push_back(b.read(routine.signature.parameters[0].local));
+        call=b.builtin(name=="savewindow" ? "$graphabc_save" : name=="loadwindow" ? "$graphabc_load" : "$graphabc_tile",std::move(args));
+    }else if(name=="setwindowsize" || name=="setwindowwidth" || name=="setwindowheight"){
+        args.push_back(name=="setwindowheight" ? b.builtin("$graphabc_width") : b.read(routine.signature.parameters.front().local));
+        args.push_back(name=="setwindowwidth" ? b.builtin("$graphabc_height") : b.read(routine.signature.parameters.back().local));
+        call=b.builtin("$graphabc_resize",std::move(args));
+    }else if(name=="windowcenter"){
+        const auto output=routine.signature.result_local;
+        for(unsigned axis=0;axis<2;++axis){
+            auto field=b.node(hir::ExprKind::field,Type::integer);
+            field->left=b.read(output);field->local=axis;
+            routine.body.statements.push_back(b.assign(std::move(field),b.builtin(axis==0 ? "$graphabc_center_x" : "$graphabc_center_y")));
+        }
+        call=b.read(output);
+    }else if(name=="graphboxleft" || name=="graphboxtop"){
+        call=b.integer(0);
     }else if(name=="setwindowtitle" || name=="setwindowcaption"){
         args.push_back(b.read(routine.signature.parameters[0].local));call=b.builtin("$graphabc_set_caption",std::move(args));
     }else if(name=="pencolor" || name=="brushcolor"){
@@ -152,7 +171,8 @@ std::size_t add_graphabc_routine(hir::Module& module,Type color,Type point,std::
         for(const auto& parameter:routine.signature.parameters)args.push_back(b.read(parameter.local));args.push_back(b.integer(name=="$wpf_moverel" ? 1 : 0));
         call=b.builtin("$graph_pen_motion",std::move(args));
     }else{
-        const auto builtin=name=="windowwidth" ? "$graphabc_width" : name=="windowheight" ? "$graphabc_height"
+        const auto builtin=(name=="windowwidth" || name=="graphboxwidth") ? "$graphabc_width"
+            : (name=="windowheight" || name=="graphboxheight") ? "$graphabc_height"
             : (name=="windowcaption" || name=="windowtitle") ? "$graphabc_caption" : name=="screenwidth" ? "$graphabc_screen_width"
             : name=="screenheight" ? "$graphabc_screen_height" : "$graphabc_close";
         call=b.builtin(builtin);
