@@ -40,6 +40,11 @@ try/finally remains pending. Large fault observers explicitly request bounded
 cleanup reserves of 1000000 instructions and 262144 cells/list positions;
 production defaults remain 10000/4096 with the same shared one-second deadline.
 Native tests verify both default exhaustion and configured successful cleanup.
+The observer uses StringBuilder and reuses formatted text for aliased arrays
+so the 1024-element error cases fit the same deadline under instrumentation.
+Run `ctest --test-dir native/build/qt-editor -C Release -R "^paired_sorting$" --output-on-failure`
+after building `abc_paired_sorting_tests`. The output and exception codes
+are still checked against every row in the independent TSV files.
 
 Floating tests call the typed native sorting ABI with compiler-verified closed
 metadata and inspect values directly. They do not claim source BitConverter or

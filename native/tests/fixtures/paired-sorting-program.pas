@@ -20,7 +20,16 @@ type
 var keys,items,oldKeys,oldItems:array of Item;mode,calls,scenario,size,kind,nils,start,length:integer;
 function Tag(x:Item):string;begin if x=nil then Result:='nil' else Result:=IntToStr(x.id)+':'+IntToStr(x.score);end;
 function Dump(a:array of Item):string;
-begin if a=nil then begin Result:='nil';Exit;end;Result:='[';for var i:=0 to a.Length-1 do begin if i<>0 then Result+=',';Result+=Tag(a[i]);end;Result+=']';end;
+begin
+ if a=nil then begin Result:='nil';Exit;end;
+ var buffer:=new StringBuilder('[');
+ for var i:=0 to a.Length-1 do
+ begin
+  if i<>0 then buffer.Append(',');
+  buffer.Append(Tag(a[i]));
+ end;
+ Result:=buffer.Append(']').ToString;
+end;
 procedure Touch(text:string);
 begin
  Write(text);calls+=1;if (mode=2) or (mode=3) then Write(Dump(keys),' ',Dump(items),';');
@@ -44,7 +53,14 @@ function CompareItems(a,b:Item):integer:=Compare(a,b,'F');
 function CompareOrder(a,b:Item):integer:=Compare(a,b,'I');
 function CompareNamed(a,b:Item):integer:=Compare(a,b,'N');
 procedure Finish;
-begin Write('|',Dump(keys),' ',Dump(items),' ',Dump(oldKeys),' ',Dump(oldItems),' ',keys=oldKeys,' ',items=oldItems);end;
+begin
+ // Dispose has a shared deadline. Reuse the text for aliased references.
+ var k:=Dump(keys);
+ var v:=if items=keys then k else Dump(items);
+ var previousKeys:=if oldKeys=keys then k else Dump(oldKeys);
+ var previousItems:=if oldItems=items then v else Dump(oldItems);
+ Write('|',k,' ',v,' ',previousKeys,' ',previousItems,' ',keys=oldKeys,' ',items=oldItems);
+end;
 function Killer(i,n:integer):integer;
 begin if i<n div 2 then Result:=2*i else Result:=2*(n-i)-1;end;
 begin
