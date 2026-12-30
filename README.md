@@ -15,6 +15,12 @@ two compiler targets:
 
 ## Downloads
 
+Try the [experimental ABC Native Qt release for Windows x64](https://github.com/informatik-shi/pascalabcnet_pro_edition/releases/tag/native-cpp-qt-dev.228).
+Extract the [portable ZIP](https://github.com/informatik-shi/pascalabcnet_pro_edition/releases/download/native-cpp-qt-dev.228/ABC-Native-Qt-win-x64.zip)
+and run `Launch.cmd`. Open `examples/graphabc-window.pas` or
+`examples/graphabc-paths.pas` and press F9. This C++ build supports a
+[subset of PascalABC.NET](native/README.md) and runs without installing Qt or .NET.
+
 The [GitHub Releases page](https://github.com/informatik-shi/pascalabcnet_pro_edition/releases)
 contains ready-to-use builds. Download the
 [Windows x64 portable ZIP](https://github.com/informatik-shi/pascalabcnet_pro_edition/releases/download/portable-2026-10-16.1/PascalABCNET-Portable-win-x64.zip)
