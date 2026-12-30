@@ -267,6 +267,64 @@ Pop-Location
 запустите исполняемый файл из каталога фикстуры и сравните сохранённый PNG с
 `native/tests/reference/graph-abc-flood-fill/metadata.json`.
 Команда `ctest -R graphabc` сверяет 11 пикселей Qt-версии с исходным движком.
+
+### Ломаные, многоугольники и кривые GraphABC
+
+Откройте [graphabc-paths.pas](examples/graphabc-paths.pas) в редакторе и нажмите F9.
+Пример рисует парусник на фоне гор. Закройте окно рисунка, чтобы закончить запуск.
+`Polyline` соединяет точки отрезками, `Curve` проводит через них плавную кривую.
+`DrawPolygon` и `DrawClosedCurve` замыкают контур. `FillPolygon` и
+`FillClosedCurve` заполняют фигуру. `Polygon` и `ClosedCurve` выполняют
+обе операции, начиная с заливки. Положение пера сохраняется.
+
+```pascal
+uses GraphABC;
+begin
+  var points := Arr(Pnt(10,80), Pnt(60,10), Pnt(110,80));
+  Polyline(points);
+  SetBrushColor(clYellow);
+  Polygon((130,80), (180,10), (230,80));
+  Curve(Arr((250,80), (300,10), (350,80)));
+end.
+```
+
+Для проверки из корня проекта соберите цели `abc_graphabc_tests`,
+`abc_graphabc_qt_tests` и `abc_graphabc_host_tests`. Затем выполните
+`ctest --test-dir native/build/qt-editor -C Release -R graphabc --output-on-failure`.
+Эталоны хранятся в `native/tests/reference/graph-abc-paths` и
+`native/tests/reference/graph-abc-curves`. Тест сравнивает вывод с файлом
+`.out` и весь PNG 640×480 с `original.png`. Для каждого цвета на обоих
+изображениях кривых допускается сдвиг на один пиксель по каждой оси.
+Отдельно проверяются точные цвета на границах и внутри фигур. Для ломаных
+и многоугольников проверяется каждый пиксель без допуска. В эталонных
+программах сглаживание отключено.
+
+Чтобы повторно получить исходный рисунок и вывод в PowerShell, выполните
+следующие команды в корне проекта. Переменная `PABC_NOTEBOOK_INLINE`
+включает консольный вывод оригинальной GraphABC для дочерней программы.
+
+```powershell
+foreach ($profile in 'paths','curves') {
+    $folder = New-Item -ItemType Directory -Force "native/build/graphabc-$profile-original"
+    $source = "graph-abc-$profile-compat.pas"
+    Copy-Item "native/tests/fixtures/$source" $folder.FullName -Force
+    & .\bin\pabcnetc.exe (Join-Path $folder.FullName $source)
+    if ($LASTEXITCODE) { throw "Ошибка сборки $source" }
+    $saved = $env:PABC_NOTEBOOK_INLINE
+    try {
+        $env:PABC_NOTEBOOK_INLINE = '1'
+        $exe = Join-Path $folder.FullName "graph-abc-$profile-compat.exe"
+        $out = Join-Path $folder.FullName 'stdout.txt'
+        $process = Start-Process $exe -WorkingDirectory $folder.FullName -WindowStyle Hidden -RedirectStandardOutput $out -Wait -PassThru
+        if ($process.ExitCode -ne -1) { throw "Неожиданный код завершения $source" }
+        Get-Content $out
+        Get-FileHash (Join-Path $folder.FullName "graphabc-$profile.png") -Algorithm SHA256
+    } finally {
+        $env:PABC_NOTEBOOK_INLINE = $saved
+    }
+}
+```
+
 Перенесена основа целочисленного `GraphABC.Point`: `Pnt`, нулевой конструктор,
 конструкторы по двум координатам и упакованному `integer`, изменяемые `X/Y`,
 `IsEmpty`, обе перегрузки `Offset`, текст, равенство и хеширование.

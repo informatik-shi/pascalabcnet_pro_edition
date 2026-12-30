@@ -338,5 +338,58 @@ int main(){
         error([&]{std::istringstream input;std::ostringstream output;
             abc::execute(abc::compile("uses GraphABC;begin "+std::string(body)+";end."),input,output,options);},"E_BOUNDS");
     (void)abc::compile("uses GraphABC,GraphWPF;begin GraphABC.FloodFill(1,2,clRed);end.");
-    if(failures)return 1;std::cout<<"GraphABC typed commands, screen/view state, one pixel query, clipping, reuse and diagnostics passed\n";return 0;
+    {
+        using Kind=abc::GraphCommand::Kind;
+        auto paths=options;
+        std::vector<Kind> operations;
+        paths.graph=[&](const abc::GraphCommand& command,auto){
+            if(command.kind==Kind::canvas_init || command.kind==Kind::caption)return;
+            operations.push_back(command.kind);
+            const auto v=command.vertices;
+            check(command.surface==abc::GraphSurface::abc && !command.antialias
+                && v.size()==3 && v[0].x==-5 && v[0].y==3 && v[1].x==8 && v[1].y==4
+                && v[2].x==13 && v[2].y==9,"GraphABC did not preserve the path or its drawing mode");
+            const auto index=(operations.size()-1)%10;
+            const bool fill=index==2 || index==3 || index==7 || index==8;
+            check(command.fill==fill && command.stroke!=fill
+                && (fill ? command.fill_argb==0xffff0000U : command.stroke_argb==0xff0000ffU && command.width==4),
+                "Path fill/stroke order or color differs");
+        };
+        const auto drawing=abc::compile(R"(
+            uses GraphABC;
+            var calls:=0;
+            function Next(x,y:integer):(integer,integer);
+            begin calls+=1;Result:=(x,y);end;
+            begin
+              SetSmoothingOff;SetPenColor(clBlue);SetPenWidth(4);SetBrushColor(clRed);
+              var a:=Arr(Pnt(-5,3),Pnt(8,4),Pnt(13,9));
+              var b:=Arr((-5,3),(8,4),(13,9));
+              Polyline(a);DrawPolygon(b);FillPolygon(a);
+              Polygon(Next(-5,3),Next(8,4),Next(13,9));
+              Curve(b);DrawClosedCurve(a);FillClosedCurve(b);
+              var saved:procedure(p:array of Point):=GraphABC.ClosedCurve;
+              saved(a);
+              Writeln(calls,'|',a[0].X,'|',a[2].Y);
+            end.
+        )");
+        for(unsigned n=0;n<2;++n){
+            operations.clear();std::istringstream input;std::ostringstream output;
+            check(abc::execute(drawing,input,output,paths)==0 && output.str()=="3|-5|9\n",
+                "GraphABC path arguments must be evaluated once and preserve the input");
+            check(operations==std::vector<Kind>{Kind::polyline,Kind::polygon,Kind::polygon,Kind::polygon,
+                Kind::polygon,Kind::curve,Kind::closed_curve,Kind::closed_curve,Kind::closed_curve,Kind::closed_curve},
+                "Open or closed GraphABC path command sequence differs");
+        }
+    }
+    for(const auto body:{"Polygon(1,2,3)","Curve((1,2),(3.5,4))","Polyline(Arr(1,2))",
+        "FillClosedCurve((1,2,3),(3,4,5))","DrawPolygon(Arr(Pnt(2,3)),clRed)"})
+        error([&]{(void)abc::compile("uses GraphABC;begin "+std::string(body)+";end.");},"E_TYPE");
+    for(const auto body:{"Curve((1,2))","DrawPolygon(Arr(Pnt(1,2)))","ClosedCurve((1,2),(3,4))"})
+        error([&]{std::istringstream input;std::ostringstream output;
+            abc::execute(abc::compile("uses GraphABC;begin "+std::string(body)+";end."),input,output,options);},"E_ARGUMENT");
+    error([&]{std::istringstream input;std::ostringstream output;
+        abc::execute(abc::compile("uses GraphABC;var a:array of Point;begin Polyline(a);end."),input,output,options);},"E_NIL");
+    (void)abc::compile("uses GraphABC,GraphWPF;begin GraphABC.Polygon((1,1),(3,4),(1,4));"
+        "GraphWPF.Polyline(Arr(GraphWPF.Pnt(1,2),GraphWPF.Pnt(3,4)));end.");
+    if(failures)return 1;std::cout<<"GraphABC typed commands, screen/view state, paths, clipping, reuse and diagnostics passed\n";return 0;
 }

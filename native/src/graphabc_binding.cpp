@@ -1,7 +1,25 @@
 #include "graphabc_binding.hpp"
+#include "graphabc_path.hpp"
 #include "native_class_builder.hpp"
 
 namespace abc {
+std::size_t add_graphabc_path(hir::Module& module,Type array,std::size_t path,bool variadic,SourceLocation at){
+    if(module.routines.size()>=256 || module.locals.size()>=4096)
+        throw Error("E_LIMIT",at,"GraphABC helper limit exceeded","Превышен лимит помощников GraphABC");
+    NativeClassBuilder b{module,at,Type::invalid,Type::invalid,Type::invalid,0,0};
+    b.prefix="graphabc";
+    auto routine=b.routine(std::string(graphabc_paths[path].name),Type::unit,{{array,"points"}},false);
+    auto& parameter=routine.signature.parameters.front();
+    parameter.variadic=variadic;
+    auto call=b.node(hir::ExprKind::array_operation,Type::unit);
+    call->operation_type=array;
+    call->local=static_cast<std::size_t>(ArrayOperation::graphabc_path);
+    call->arguments.push_back(b.read(parameter.local));
+    call->arguments.push_back(b.integer(static_cast<std::int32_t>(path)));
+    routine.body.statements.push_back(b.call(std::move(call)));
+    return b.add(std::move(routine));
+}
+
 std::size_t add_graphabc_routine(hir::Module& module,Type color,Type point,std::string name,bool color_argument,bool point_arguments,
     std::size_t pack_color,std::size_t unpack_color,SourceLocation at){
     std::vector<std::pair<Type,std::string>> parameters;Type result=Type::unit;

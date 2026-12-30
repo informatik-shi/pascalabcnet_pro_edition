@@ -1,9 +1,11 @@
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
 #include <QProcess>
 #include <QTemporaryDir>
+#include <algorithm>
 #include <iostream>
 
 namespace {
@@ -12,6 +14,29 @@ bool pixel(const QImage& image,int x,int y,QColor color){
     std::cerr<<"GraphABC pixel differs at "<<x<<','<<y<<": "<<image.pixelColor(x,y).name().toStdString()<<'\n';return false;
 }
 bool png(const QString& path){QFile file(path);return file.open(QIODevice::ReadOnly) && file.read(8)==QByteArray::fromHex("89504e470d0a1a0a");}
+// Non-antialiased GDI+ and Qt strokes can land on adjacent pixels. Compare
+// the whole view in both directions so extra marks and missing marks both fail.
+bool matches_reference(const QImage& image,const QImage& reference,bool allow_adjacent){
+    if(reference.size()!=QSize(640,480) || image.size()!=reference.size()){
+        std::cerr<<"Missing or incorrectly sized GraphABC image\n";return false;
+    }
+    const auto nearby=[](const QImage& target,int x,int y,QRgb color){
+        for(int j=std::max(0,y-1);j<=std::min(target.height()-1,y+1);++j)
+            for(int i=std::max(0,x-1);i<=std::min(target.width()-1,x+1);++i)
+                if(target.pixel(i,j)==color)return true;
+        return false;
+    };
+    int differing=0,unmatched=0;
+    for(int y=0;y<image.height();++y)for(int x=0;x<image.width();++x){
+        const auto actual=image.pixel(x,y),expected=reference.pixel(x,y);
+        if(actual==expected)continue;
+        ++differing;
+        if(allow_adjacent && nearby(image,x,y,expected) && nearby(reference,x,y,actual))continue;
+        if(++unmatched<=5)std::cerr<<"Unmatched GraphABC pixel at "<<x<<','<<y<<'\n';
+    }
+    std::cout<<differing<<" different pixels, "<<unmatched<<" outside tolerance\n";
+    return unmatched==0;
+}
 }
 int main(int argc,char** argv){
     QCoreApplication app(argc,argv);const auto arguments=app.arguments();
@@ -117,6 +142,23 @@ int main(int argc,char** argv){
             if(!pixel(image,point.x(),point.y(),Qt::red))return 1;
         for(const auto point:{QPoint(10,20),QPoint(20,10),QPoint(29,20)})
             if(!pixel(image,point.x(),point.y(),Qt::blue))return 1;
+    }else if(profile=="paths" || profile=="curves"){
+        const auto path=directory.filePath("graphabc-"+profile+".png");
+        const auto original=QFileInfo(arguments[2]).dir().filePath("../reference/graph-abc-"+profile+"/original.png");
+        const QImage image(path);
+        const QImage reference(original);
+        if(!png(path) || !matches_reference(image,reference,profile=="curves"))return 1;
+        if(profile=="paths"){
+            if(!pixel(image,10,20,Qt::white) || !pixel(image,60,20,Qt::blue)
+                || !pixel(image,125,20,Qt::red) || !pixel(image,175,20,Qt::red)
+                || !pixel(image,190,20,Qt::blue) || !pixel(image,210,20,Qt::blue)
+                || !pixel(image,30,65,Qt::red) || !pixel(image,15,80,Qt::white))return 1;
+        }else{
+            if(!pixel(image,50,20,Qt::blue) || !pixel(image,160,15,Qt::blue)
+                || !pixel(image,160,40,Qt::white) || !pixel(image,208,40,Qt::red)
+                || !pixel(image,300,15,Qt::blue) || !pixel(image,300,40,Qt::red)
+                || !pixel(image,65,90,Qt::blue))return 1;
+        }
     }else if(profile=="title"){
         const QImage image(directory.filePath("graphabc-title.png"));
         if(image.size()!=QSize(640,480) || !pixel(image,0,0,Qt::white))return 1;

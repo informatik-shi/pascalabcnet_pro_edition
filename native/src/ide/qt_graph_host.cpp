@@ -478,6 +478,26 @@ void QtGraphHost::submit(const GraphCommand& command, SourceLocation location) {
         painter.drawImage(QRectF(command.x,command.y,width,height),bitmap);
         break;
     }
+    case Kind::curve:
+    case Kind::closed_curve: {
+        const auto vertices=command.vertices;
+        const bool closed=command.kind==Kind::closed_curve;
+        const auto n=vertices.size();
+        if(n<(closed ? 3U : 2U))break;
+        const auto point=[&](std::size_t index){return QPointF(vertices[index].x,vertices[index].y);};
+        // GDI+ cardinal splines use tension 0.5. A cubic Bezier handle
+        // is one third of the tangent. Open paths repeat their end points.
+        QPainterPath path(point(0));
+        for(std::size_t i=0;i<(closed ? n : n-1);++i){
+            const auto a=point(i),b=point((i+1)%n);
+            const auto before=point(i ? i-1 : closed ? n-1 : 0);
+            const auto after=point(closed ? (i+2)%n : std::min(i+2,n-1));
+            path.cubicTo(a+(b-before)/6.0,b-(after-a)/6.0,b);
+        }
+        if(closed)path.closeSubpath();
+        painter.drawPath(path);
+        break;
+    }
     case Kind::polyline:
     case Kind::polygon: {
         QPolygonF points;

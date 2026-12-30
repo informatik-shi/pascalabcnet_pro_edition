@@ -5,6 +5,7 @@
 #include "drawing_point.hpp"
 #include "drawing_color_binding.hpp"
 #include "graphabc_binding.hpp"
+#include "graphabc_path.hpp"
 #include "generators.hpp"
 #include "random_sequence.hpp"
 #include "directory_sequence.hpp"
@@ -3333,13 +3334,73 @@ private:
         for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);return id;
     }
 
+    NativeExpr bind_graphabc_path(const SyntaxExpr& source,Type expected,std::size_t path){
+        const auto at=source.token.location;
+        if(!source.type_arguments.empty())
+            throw Error("E_TYPE",at,"GraphABC paths are not generic","Процедуры рисования GraphABC не являются обобщёнными");
+        const auto point=graphabc_point_type(at);
+        const auto points=sequence_type(CompoundKind::array,point);
+        const auto pair=tuple_type({Type::integer,Type::integer},at);
+        const auto pairs=sequence_type(CompoundKind::array,pair);
+        const bool value=source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::field;
+        Type array=points;
+        NativeExpr argument;
+        if(value){
+            if(callable_type(expected)){
+                const auto& parameters=info(expected,at).parameters;
+                if(parameters.size()==1 && parameters[0].type==pairs)array=pairs;
+            }
+        }else{
+            if(source.arguments.size()==1)argument=expression(*source.arguments.front());
+            if(argument && (argument->type==points || argument->type==pairs)){
+                array=argument->type;
+            }else if(argument && (argument->type==Type::nil || fixed(argument->type)
+                || (compound(argument->type) && info(argument->type,at).kind==CompoundKind::empty_collection))){
+                if(fixed(argument->type) && info(argument->type,at).element==pair)array=pairs;
+                argument=convert(std::move(argument),array);
+            }else{
+                // A params call materializes its vertices once, in source order.
+                array=pairs;
+                auto packed=std::make_unique<hir::Expr>();
+                packed->kind=hir::ExprKind::array_literal;packed->type=pairs;packed->location=at;
+                for(const auto& item:source.arguments){
+                    auto vertex=argument ? std::move(argument) : expression(*item,pair);
+                    if(vertex->type!=point && vertex->type!=pair)
+                        throw Error("E_TYPE",item->token.location,"Expected Point or an (integer, integer) pair",
+                            "Ожидается Point или пара (integer, integer)");
+                    packed->arguments.push_back(convert(std::move(vertex),pair));
+                }
+                argument=std::move(packed);
+            }
+        }
+        const auto key=source.token.text+(array==pairs ? "$pairs" : "$points");
+        auto found=graphabc_graph_routines_.find(key);
+        if(found==graphabc_graph_routines_.end()){
+            const auto first=module_.locals.size();
+            const auto id=add_graphabc_path(module_,array,path,array==pairs,at);
+            found=graphabc_graph_routines_.emplace(key,id).first;
+            for(auto n=first;n<module_.locals.size();++n)lambda_locals_.insert(n);
+        }
+        if(value)return graph_routine_value(found->second,at,expected);
+        auto result=std::make_unique<hir::Expr>();result->kind=hir::ExprKind::user_call;
+        result->type=Type::unit;result->location=at;result->local=found->second;
+        result->arguments.push_back(std::move(argument));
+        return result;
+    }
+
     NativeExpr bind_graphabc_graphics(const SyntaxExpr& source,Type expected){
         if(!imported_units_.contains("graphabc"))return {};
         const auto name=source.token.text;const auto at=source.token.location;
         const bool global=(source.kind==SyntaxExprKind::name || source.kind==SyntaxExprKind::call) && !metrics_shadowed(source.token);
         const bool qualified=(source.kind==SyntaxExprKind::field || source.kind==SyntaxExprKind::member_call) && source.left
             && source.left->kind==SyntaxExprKind::name && source.left->token.text=="graphabc" && !metrics_shadowed(source.left->token);
-        if((!global && !qualified) || (name!="setpixel" && name!="putpixel" && name!="getpixel" && name!="floodfill" && name!="clearwindow"
+        if(!global && !qualified)return {};
+        for(std::size_t i=0;i<std::size(graphabc_paths);++i){
+            if(name!=graphabc_paths[i].name)continue;
+            if(global && imported_units_.contains("graphwpf") && !graphabc_preferred_ && graph_path_flags(name))return {};
+            return bind_graphabc_path(source,expected,i);
+        }
+        if((name!="setpixel" && name!="putpixel" && name!="getpixel" && name!="floodfill" && name!="clearwindow"
             && name!="savewindow" && name!="windowwidth" && name!="windowheight" && name!="windowcaption"
             && name!="screenwidth" && name!="screenheight" && name!="closewindow" && name!="windowtitle"
             && name!="setwindowtitle" && name!="setwindowcaption" && name!="pencolor" && name!="setpencolor"

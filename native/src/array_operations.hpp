@@ -6,6 +6,7 @@
 namespace abc {
 inline std::vector<Type> array_operation_parameters(const Program& program,Type array,ArrayOperation method) {
     if(method==ArrayOperation::graph_path)return {array,Type::int64,Type::integer};
+    if(method==ArrayOperation::graphabc_path)return {array,Type::integer};
     if(method==ArrayOperation::graph_pixels){
         if(type_info(program,array).kind==CompoundKind::callable)
             return {Type::real,Type::real,Type::integer,Type::integer,array};

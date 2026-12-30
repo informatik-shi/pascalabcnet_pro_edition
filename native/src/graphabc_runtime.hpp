@@ -3,6 +3,7 @@
 #include <span>
 
 namespace abc {
+struct Values;
 struct GraphABCState {
     bool initialized=false;
     std::int32_t width=640,height=480,screen_width=0,screen_height=0;
@@ -17,4 +18,5 @@ struct GraphABCState {
     bool smoothing=true;
 };
 Value invoke_graphabc(std::string_view,std::span<const Value>,const ExecutionOptions&,GraphABCState&,SourceLocation);
+void invoke_graphabc_path(Values&,std::span<const Value>,const ExecutionOptions&,GraphABCState&);
 }

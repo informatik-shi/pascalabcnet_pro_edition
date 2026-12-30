@@ -1,4 +1,5 @@
 #include "array_operations.hpp"
+#include "drawing_point.hpp"
 #include "equality.hpp"
 #include "value_hash.hpp"
 #include <algorithm>
@@ -33,6 +34,14 @@ bool array_operation_signature_valid(const Program& program,Type array,Type resu
             return input.parameters.size()==2 && std::all_of(input.parameters.begin(),input.parameters.end(),
                 [](const auto& parameter){return parameter.type==Type::integer && !parameter.by_reference;});
         return input.kind==CompoundKind::array && input.rank==2;
+    }
+    if(method==ArrayOperation::graphabc_path){
+        if(result!=Type::unit || !compound(array))return false;
+        const auto& input=type_info(program,array);
+        if(input.kind!=CompoundKind::array || input.rank!=1 || !compound(input.element))return false;
+        const auto& element=type_info(program,input.element);
+        return drawing_point_type(element) || (element.kind==CompoundKind::tuple && element.fields.size()==2
+            && element.fields[0].type==Type::integer && element.fields[1].type==Type::integer);
     }
     if(method==ArrayOperation::graph_path){
         if(result!=Type::unit || !compound(array))return false;

@@ -1,9 +1,11 @@
 #include "graphabc_runtime.hpp"
+#include "graphabc_path.hpp"
 #include "abc/graph_command.hpp"
 #include "runtime_values.hpp"
 #include <array>
 #include <algorithm>
 #include <bit>
+#include <vector>
 
 namespace abc {
 namespace {
@@ -23,6 +25,47 @@ void initialize_graphabc(const ExecutionOptions& options,GraphABCState& state,So
     options.graph(command,at);state.initialized=true;
 }
 }
+void invoke_graphabc_path(Values& values,std::span<const Value> args,const ExecutionOptions& options,GraphABCState& state){
+    const auto at=values.location;
+    const auto id=std::get<std::int32_t>(args[1]);
+    if(id<0 || static_cast<std::size_t>(id)>=std::size(graphabc_paths))
+        throw runtime_error(RuntimeError::invalid_bytecode,at);
+    const auto& path=graphabc_paths[id];
+    const auto& input=std::get<std::shared_ptr<Aggregate>>(args[0]);
+    if(!input || input->nil)throw runtime_error(RuntimeError::nil_reference,at);
+    const auto count=input->items.size();
+    const auto minimum=!path.stroke ? 1U : path.kind==GraphCommand::Kind::closed_curve ? 3U : 2U;
+    if(count<minimum)
+        throw Error("E_ARGUMENT",at,"Too few points for GraphABC "+std::string(path.name),
+            "Недостаточно точек для GraphABC "+std::string(path.name));
+    if(count>options.instruction_limit)throw runtime_error(RuntimeError::instruction_limit,at);
+    if(count>values.remaining)throw runtime_error(RuntimeError::allocation_limit,at);
+    std::vector<GraphPoint> vertices;
+    try { vertices.reserve(count); }
+    catch(const std::bad_alloc&) { throw runtime_error(RuntimeError::allocation_limit,at); }
+    values.remaining-=count;
+    for(std::size_t i=0;i<count;++i){
+        if((i&255U)==0 && options.cancelled && options.cancelled())
+            throw runtime_error(RuntimeError::cancelled,at);
+        const auto& p=std::get<std::shared_ptr<Aggregate>>(input->items[i]->value);
+        if(!p || p->nil)throw runtime_error(RuntimeError::nil_reference,at);
+        vertices.push_back({double(std::get<std::int32_t>(p->items[0]->value)),
+                            double(std::get<std::int32_t>(p->items[1]->value))});
+    }
+    initialize_graphabc(options,state,at);
+    GraphCommand command{path.kind};
+    command.surface=GraphSurface::abc;command.vertices=vertices;command.antialias=state.smoothing;
+    if(path.fill && count>=3){
+        command.fill=true;command.stroke=false;command.argb=command.fill_argb=state.brush_argb;
+        options.graph(command,at);
+    }
+    if(path.stroke){
+        command.fill=false;command.stroke=true;command.argb=command.stroke_argb=state.pen_argb;
+        command.width=state.pen_width;
+        options.graph(command,at);
+    }
+}
+
 Value invoke_graphabc(std::string_view name,std::span<const Value> args,const ExecutionOptions& options,GraphABCState& state,SourceLocation at){
     if((name=="$graphabc_pen_argb" || name=="$graphabc_pen_flags" || name=="$graphabc_pen_name") && state.pen_flags==0){
         state.pen_flags=2;state.pen_name=NilString{};
